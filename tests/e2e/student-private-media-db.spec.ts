@@ -840,6 +840,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(otherSummary.courses).toHaveLength(0);
     expect(otherSummary.displayedApprovedPractices).toBe(0);
     expect(otherSummary.displayedAnsweredPractices).toBe(0);
+    expect(otherSummary.weeklyMarkedVideos).toBe(0);
+    expect(otherSummary.weeklyAnsweredPractices).toBe(0);
     await otherOverviewClient.dispose();
     const dashboard = await student.get("/student");
     expect(dashboard.status()).toBe(200);
@@ -851,6 +853,12 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(dashboardHtml).not.toContain("دوره بدون تایید مؤسسه");
     expect(dashboardHtml).not.toContain(videoIds.withdrawn);
     expect(dashboardHtml).not.toContain("objectKey");
+    expect(dashboardHtml).toContain("مسیر رشد من");
+    expect(dashboardHtml).toContain("/student/growth");
+    expect(dashboardHtml).toContain("/student/notifications");
+    expect(dashboardHtml).toContain("/student/elite-club");
+    expect(firstSummary.weeklyMarkedVideos).toBe(0);
+    expect(firstSummary.weeklyAnsweredPractices).toBe(1);
     const manifest = await student.get(listAssets(ids.live));
     expect(manifest.status()).toBe(200);
     const manifestText = await manifest.text();
@@ -890,6 +898,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const markedSummary = await (await student.get("/api/student/progress")).json();
     expect(markedSummary).toMatchObject({
       displayedReadyVideos: 1, displayedMarkedVideos: 1,
+      weeklyMarkedVideos: 1, weeklyAnsweredPractices: 1,
       courses: [expect.objectContaining({
         courseId: ids.live, readyVideos: 1, markedVideos: 1,
       })],
@@ -902,6 +911,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const homeAfterMark = await (await student.get("/student")).text();
     expect(homeAfterMark).toContain("مرور محتوای دوره");
     expect(homeAfterMark).not.toContain("#next-unmarked-video");
+    expect(homeAfterMark).toContain("این هفته (از شنبه به وقت تهران)");
     expect(privateOverviewHtml).not.toContain("objectKey");
     expect(privateOverviewHtml).not.toContain(videoIds.withdrawn);
     expect(JSON.stringify(ownProgress)).not.toContain("studentUserId");

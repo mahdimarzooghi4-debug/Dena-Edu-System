@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
   coursePracticeQuestions, courses, privateMediaAssets, studentEnrollments,
@@ -14,14 +14,36 @@ import { listedFreeCourse } from "./entitlement";
  * Counts cover up to 20 most recently enrolled accessible courses, not all
  * historical courses. No third-party identities or object storage keys.
  */
+export function tehranWeekStart(now: Date) {
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => dateParts.find((item) => item.type === type)?.value ?? "";
+  const year = Number(part("year"));
+  const month = Number(part("month"));
+  const day = Number(part("day"));
+  const localMidnight = Date.UTC(year, month - 1, day);
+  const daysSinceSaturday = (new Date(localMidnight).getUTCDay() + 1) % 7;
+  const offsetText = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tehran", timeZoneName: "longOffset",
+  }).formatToParts(now).find((item) => item.type === "timeZoneName")?.value ;
+  if (!offsetText || !/^GMT[+-]\d{2}:\d{2}$/.test(offsetText)) throw new Error("Tehran UTC offset unavailable");
+  const offsetParts = offsetText.slice(4).split(":").map(Number);
+  const offsetMinutes = (offsetText[3] === "-" ? -1 : 1) * (offsetParts[0] * 60 + offsetParts[1]);
+  return new Date(localMidnight - daysSinceSaturday * 24 * 60 * 60 * 1000 - offsetMinutes * 60 * 1000);
+}
+
 export async function getStudentProgressOverview(studentUserId: string) {
   const db = getDb();
+  const now = new Date();
+  const weekCutoff = tehranWeekStart(now);
   const rows = await db.select({
     courseId: courses.id,
     title: courses.title,
     enrolledAt: studentEnrollments.enrolledAt,
     readyVideos: count(privateMediaAssets.id),
     markedVideos: count(studentVideoCompletions.id),
+    weeklyMarkedVideos: sql<number>`count(${studentVideoCompletions.id}) filter (where ${studentVideoCompletions.completedAt} >= ${weekCutoff.toISOString()}::timestamptz and ${studentVideoCompletions.completedAt} <= ${now.toISOString()}::timestamptz)`.mapWith(Number),
   }).from(studentEnrollments)
     .innerJoin(courses, eq(courses.id, studentEnrollments.courseId))
     .innerJoin(supervisionGrants, eq(supervisionGrants.courseId, courses.id))
@@ -90,5 +112,8 @@ export async function getStudentProgressOverview(studentUserId: string) {
       row.practice.state !== "not_available").length,
     displayedAnsweredPractices: visible.filter((row) =>
       row.practice.state === "answered").length,
+    weeklyMarkedVideos: visibleRows.reduce((total, row) => total + row.weeklyMarkedVideos, 0),
+    weeklyAnsweredPractices: visible.filter((row) => row.practice.state === "answered" &&
+      new Date(row.practice.submittedAt) >= weekCutoff && new Date(row.practice.submittedAt) <= now).length,
   };
 }

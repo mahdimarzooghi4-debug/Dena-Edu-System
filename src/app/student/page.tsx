@@ -83,6 +83,12 @@ export default async function StudentHomePage() {
             <Link href="/student/assessments" className={buttonClassName("outline")}>
               آزمون‌ها و ارزیابی‌ها
             </Link>
+            <Link href="/student/notifications" className={buttonClassName("outline")}>
+              اعلان‌ها
+            </Link>
+            <Link href="/student/elite-club" className={buttonClassName("outline")}>
+              باشگاه نخبگان
+            </Link>
             <Link href="/student/services" className={buttonClassName("outline")}>
               مرکز خدمات
             </Link>
@@ -229,6 +235,25 @@ export default async function StudentHomePage() {
                 خوداظهاری؛ اثبات تماشا یا نمره نیست
               </p>
             </Card>
+          </div>
+        </section>
+
+        <section aria-labelledby="home-growth" className="rounded-[22px] border border-dena-border bg-white p-5 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="home-growth" className="text-lg font-extrabold text-dena-deep">مسیر رشد من</h2>
+            <Link href="/student/growth" className="text-sm font-bold text-dena-brand hover:underline">مشاهده مسیر رشد</Link>
+          </div>
+          <p className="mt-4 text-sm leading-7 text-dena-deep">
+            این هفته (از شنبه به وقت تهران): {progressOverview.weeklyMarkedVideos.toLocaleString("fa-IR")} جلسه را خودت تکمیل‌شده علامت زدی / {progressOverview.weeklyAnsweredPractices.toLocaleString("fa-IR")} تمرین پاسخ دادی
+          </p>
+          <p className="mt-2 text-xs leading-6 text-dena-muted">
+            فقط دوره‌های دارای دسترسی فعلی در فهرست حداکثر ۲۰ دورهٔ اخیر و علامت‌های فعلی شمارش می‌شوند؛ این شمار اثبات تماشا یا یادگیری نیست.
+          </p>
+          <div className="mt-5 space-y-2">
+            <div role="progressbar" aria-label="درصد جلسه‌های علامت‌خورده در فهرست دوره‌های من" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(progressOverview.displayedMarkedVideos, progressOverview.displayedReadyVideos)} className="h-2 overflow-hidden rounded-full bg-dena-lavender">
+              <div className="h-full rounded-full bg-dena-brand" style={{ width: `${progressPercent(progressOverview.displayedMarkedVideos, progressOverview.displayedReadyVideos)}%` }} />
+            </div>
+            <p className="text-xs font-semibold text-dena-brand">نسبت علامت‌های تکمیل در فهرست دوره‌ها</p>
           </div>
         </section>
 
