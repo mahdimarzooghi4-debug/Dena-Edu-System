@@ -1693,6 +1693,10 @@ test.describe("free enrollment and private video access must stay course-scoped"
       data: confirmation, headers: origin,
     })).status()).toBe(403);
     expect((await provider.get("/student/privacy")).status()).toBe(404);
+    expect((await provider.get("/student/profile/phone-change")).status()).toBe(404);
+    const noVerifiedPhone = await student.get("/student/profile/phone-change", { maxRedirects: 0 });
+    expect(noVerifiedPhone.status()).toBe(307);
+    expect(noVerifiedPhone.headers().location).toBe("/student/profile");
 
     const ownCount = await student.get(apiPath);
     expect(ownCount.status()).toBe(200);
@@ -1703,6 +1707,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
 
     const privacyHtml = await (await student.get("/student/privacy")).text();
     expect(privacyHtml).toContain("مدیریت یادداشت‌های شخصی");
+    expect(privacyHtml).toContain("اطلاعات ثبت‌شده حساب");
+    expect(privacyHtml).toContain("محدوده نمایش داده‌های آموزشی");
     expect(privacyHtml).not.toContain("یادداشت فقط در دوره مجاز");
     expect(privacyHtml).not.toContain(videoIds.ready);
     expect(privacyHtml).not.toContain("یادداشت در زمان دسترسی");

@@ -6,7 +6,6 @@ import { buttonClassName } from "@/components/ui/button";
 import { StudentShell } from "@/components/student/student-shell";
 import { getServerAccessContext } from "@/server/access/actor";
 import { getStudentProfile } from "@/server/student/profile";
-import { StudentPhoneChangeForm } from "@/components/student/phone-change-form";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,10 +55,9 @@ export default async function StudentProfilePage() {
             </div>
           </dl>
 
-          {profile.phoneNumberVerified && <div className="mt-6">
-            <StudentPhoneChangeForm />
-          </div>}
-          {!profile.phoneNumberVerified && <p className="mt-5 text-xs leading-7 text-dena-muted">
+          {profile.phoneNumber && profile.phoneNumberVerified ? <div className="mt-6">
+            <Link href="/student/profile/phone-change" className={buttonClassName("secondary")}>تغییر شماره همراه</Link>
+          </div> : <p className="mt-5 text-xs leading-7 text-dena-muted">
             برای تغییر شماره، ابتدا باید شمارهٔ فعلی حساب تأیید شده باشد.
           </p>}
         </Card>

@@ -77,6 +77,19 @@ test.describe("verified mobile onboarding (disposable DB + SMS mock)", () => {
         .where(eq(memberships.userId, data.userId));
       expect(records).toHaveLength(1);
 
+      const profilePage = await browser.get("/student/profile");
+      expect(profilePage.status()).toBe(200);
+      expect(await profilePage.text()).toContain("/student/profile/phone-change");
+      const changePage = await browser.get("/student/profile/phone-change");
+      expect(changePage.status()).toBe(200);
+      expect(await changePage.text()).toContain("ارسال کد تأیید");
+      const privacyPage = await browser.get("/student/privacy");
+      expect(privacyPage.status()).toBe(200);
+      const privacyHtml = await privacyPage.text();
+      expect(privacyHtml).toContain("شماره همراه (پوشیده)");
+      // The privacy view masks the number; a temporary phone-derived account
+      // display name may itself contain it, so do not assert global HTML absence.
+      expect(privacyHtml).toContain(phone.replace(/\D/g, "").slice(0, 3) + "••••" + phone.slice(-3));
       const changePath = "/api/student/profile/phone-change/request";
       expect((await browser.post(changePath, { data: { phoneNumber: replacementPhone },
         headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
