@@ -65,6 +65,7 @@ export default async function StudentServicesPage() {
             <h4 className="text-sm font-bold text-dena-deep">شرایط لغو و بازپرداخت</h4>
             <p className="mt-1 text-sm leading-7 text-dena-muted">{service.cancellationPolicy}</p>
           </div>
+          <Link href={`/student/services/${service.id}`} className="block text-sm font-bold text-dena-brand hover:underline">مشاهده جزئیات خدمت</Link>
           <ServiceOrderAction
             serviceId={service.id}
             guardianConsentRequired={service.guardianConsentRequired}

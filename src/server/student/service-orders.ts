@@ -20,7 +20,7 @@ export class StudentServiceOrderError extends Error {
     "order_pending_exists" | "idempotency_conflict") { super(kind); }
 }
 
-export async function getStudentServiceOrders(studentUserId: string, orderId?: string) {
+export async function getStudentServiceOrders(studentUserId: string, orderId?: string, serviceId?: string) {
   const db = getDb();
   const [activeStudent] = await db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, studentUserId), eq(memberships.role, "student"),
@@ -43,10 +43,11 @@ export async function getStudentServiceOrders(studentUserId: string, orderId?: s
     eq(verifiedEntities.role, "institute"),
   )).where(and(eq(instituteServiceOrders.studentUserId, studentUserId),
     orderId ? eq(instituteServiceOrders.id, orderId) : undefined,
+    serviceId ? eq(instituteServiceOrders.serviceId, serviceId) : undefined,
     sql<boolean>`exists (select 1 from ${memberships}
       where ${memberships.userId} = ${studentUserId}
         and ${memberships.role} = 'student' and ${memberships.status} = 'active')`,
-  )).orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id)).limit(orderId ? 1 : 100);
+  )).orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id)).limit(orderId || serviceId ? 1 : 100);
   const result = await addInstituteServiceCallSchedules(await addRecordedServiceTimeBalances(orders));
   const [stillActive] = await db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, studentUserId), eq(memberships.role, "student"),
@@ -56,6 +57,11 @@ export async function getStudentServiceOrders(studentUserId: string, orderId?: s
 
 export async function getStudentServiceOrder(studentUserId: string, orderId: string) {
   const [order] = await getStudentServiceOrders(studentUserId, orderId);
+  return order ?? null;
+}
+
+export async function getLatestStudentServiceOrder(studentUserId: string, serviceId: string) {
+  const [order] = await getStudentServiceOrders(studentUserId, undefined, serviceId);
   return order ?? null;
 }
 

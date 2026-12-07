@@ -140,6 +140,17 @@ test.describe("institute service order guardian consent", () => {
     const student = await client("student");
     expect((await post(student, consentPath, { consentConfirmed: true })).status()).toBe(404);
     const detailPath = "/student/services/orders/" + orderId;
+    const catalog = await student.get("/student/services");
+    expect(catalog.status()).toBe(200);
+    expect(await catalog.text()).toContain("/student/services/" + serviceId);
+    const servicePage = await student.get("/student/services/" + serviceId);
+    expect(servicePage.status()).toBe(200);
+    const serviceHtml = await servicePage.text();
+    expect(serviceHtml).toContain("مشاورهٔ آزمایشی");
+    expect(serviceHtml).toContain("هزینهٔ فعلی اعلام‌شده");
+    expect(serviceHtml).toContain(detailPath);
+    expect(serviceHtml).toContain("در انتظار تأیید مؤسسه دربارهٔ رضایت");
+    expect((await student.get("/student/services/" + randomUUID())).status()).toBe(404);
     const pendingDetail = await student.get(detailPath);
     expect(pendingDetail.status()).toBe(200);
     expect(await pendingDetail.text()).toContain("پیگیری رضایت سرپرست");
@@ -155,6 +166,7 @@ test.describe("institute service order guardian consent", () => {
     const institute = await client("institute");
     expect((await institute.get("/student/services/orders/" + orderId)).status()).toBe(404);
     expect((await institute.get("/student/services/orders/" + orderId + "/consent")).status()).toBe(404);
+    expect((await institute.get("/student/services/" + serviceId)).status()).toBe(404);
     const inbox = await institute.get("/institute/service-orders");
     expect(inbox.status()).toBe(200);
     expect(await inbox.text()).toContain(
@@ -695,6 +707,19 @@ test.describe("institute service order guardian consent", () => {
       .where(eq(instituteServiceOrders.id, createdOrderId));
     expect(storedOrder?.paidAt).toBeNull();
     expect(storedOrder?.status).toBe("cancelled");
+    const servicePage = await student.get("/student/services/" + noConsentServiceId);
+    expect(servicePage.status()).toBe(200);
+    expect(await servicePage.text()).toContain("آخرین درخواست");
+    await db.update(instituteServiceCatalog).set({ status: "paused" }).where(eq(instituteServiceCatalog.id, noConsentServiceId));
+    try {
+      expect((await student.get("/student/services/" + noConsentServiceId)).status()).toBe(404);
+      const oldOrder = await student.get("/student/services/orders/" + createdOrderId);
+      expect(oldOrder.status()).toBe(200);
+      expect(await oldOrder.text()).toContain("لغوشده");
+      expect((await post(student, path, { idempotencyKey: randomUUID() })).status()).not.toBe(201);
+    } finally {
+      await db.update(instituteServiceCatalog).set({ status: "active" }).where(eq(instituteServiceCatalog.id, noConsentServiceId));
+    }
     await student.dispose();
   });
 });
