@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { canReadTechnicalTicket } from "../../domain/access/policy";
 import { toAccessContext } from "../access/membership";
@@ -65,7 +65,7 @@ async function activeActor(db: Pick<ReturnType<typeof getDb>, "select">, userId:
   return toAccessContext(userId, rows);
 }
 
-export async function listTechnicalSupportNotifications(userId: string) {
+export async function listTechnicalSupportNotifications(userId: string, requesterOnly = false) {
   const db = getDb();
   const actor = await activeActor(db, userId);
   if (!actor) return null;
@@ -80,8 +80,9 @@ export async function listTechnicalSupportNotifications(userId: string) {
   }).from(technicalSupportNotifications)
     .innerJoin(technicalSupportTickets,
       eq(technicalSupportTickets.id, technicalSupportNotifications.ticketId))
-    .where(eq(technicalSupportNotifications.recipientUserId, userId))
-    .orderBy(desc(technicalSupportNotifications.createdAt))
+    .where(and(eq(technicalSupportNotifications.recipientUserId, userId),
+      requesterOnly ? eq(technicalSupportTickets.requesterUserId, userId) : undefined))
+    .orderBy(desc(technicalSupportNotifications.createdAt), desc(technicalSupportNotifications.id))
     .limit(50);
   return rows.filter((row) => canReadTechnicalTicket(actor, {
     ticketId: row.ticketId,
@@ -194,6 +195,7 @@ export async function createTechnicalSupportTicket(
 
 export async function listRequesterTechnicalSupportTickets(
   userId: string, cursorToken?: string,
+  filters: { status?: SupportStatus; query?: string } = {},
 ) {
   const actor = await activeActor(getDb(), userId);
   if (!actor) return null;
@@ -215,6 +217,8 @@ export async function listRequesterTechnicalSupportTickets(
     updatedAt: technicalSupportTickets.updatedAt,
   }).from(technicalSupportTickets).where(and(
     eq(technicalSupportTickets.requesterUserId, userId),
+    filters.status ? eq(technicalSupportTickets.status, filters.status) : undefined,
+    filters.query ? sql<boolean>`strpos(lower(${technicalSupportTickets.subject}), lower(${filters.query})) > 0` : undefined,
     ...(cursor ? [or(
       lt(technicalSupportTickets.updatedAt, cursor.updatedAt),
       and(eq(technicalSupportTickets.updatedAt, cursor.updatedAt),

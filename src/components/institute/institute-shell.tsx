@@ -22,6 +22,7 @@ const sections = [
   { href: "/institute/service-orders", label: "درخواست‌های خدمات" },
   { href: "/institute/assessments", label: "آزمون‌ها و ارزیابی‌ها" },
   { href: "/institute/learning", label: "مسیر رشد دانش‌آموزان" },
+  { href: "/institute/notifications", label: "اعلان‌ها" },
   { href: "/institute/access", label: "اعضا و دسترسی‌ها" },
   { href: "/institute/profile", label: "پروفایل مؤسسه" },
 ] as const;
@@ -81,7 +82,7 @@ export function InstituteShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="space-y-1 border-t border-white/15 pt-4">
-          <Link href={demoMode ? "/institute/demo?section=support" : "/support"} className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#382973]">
+          <Link href={demoMode ? "/institute/demo?section=support" : "/institute/support"} className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#382973]">
             پشتیبانی آنلاین
           </Link>
           <Link href={demoMode ? "/institutes/request" : "/account"} className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#382973]">
