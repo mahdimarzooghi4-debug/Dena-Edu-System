@@ -230,6 +230,29 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
+  test("institute question bank filters exact course and lesson with literal search", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const path = "/institute/question-bank";
+    const prompt = "پرسش آزمون مؤسسه چیست؟";
+    try {
+      const own = await institute.get(path + "?" + new URLSearchParams({ courseId, lessonId: assetIds[0], search: prompt }));
+      expect(own.status()).toBe(200);
+      expect(await own.text()).toContain(prompt);
+      const wrongLesson = await institute.get(path + "?" + new URLSearchParams({ courseId, lessonId: assetIds[1] }));
+      expect(wrongLesson.status()).toBe(200);
+      expect(await wrongLesson.text()).not.toContain(prompt);
+      const literal = await institute.get(path + "?" + new URLSearchParams({ search: "%" }));
+      expect(literal.status()).toBe(200);
+      expect(await literal.text()).not.toContain(prompt);
+      expect((await institute.get(path + "?courseId=invalid")).status()).toBe(404);
+      expect((await institute.get(path + "?search=a&search=b")).status()).toBe(404);
+      expect((await student.get(path)).status()).toBe(404);
+      expect((await provider.get(path)).status()).toBe(404);
+    } finally { await institute.dispose(); await student.dispose(); await provider.dispose(); }
+  });
+
   test("AI tutor enforces student access, blocks both exam types, and uses its starter corpus", async () => {
     const student = await client("student");
     const otherStudent = await client("other");
