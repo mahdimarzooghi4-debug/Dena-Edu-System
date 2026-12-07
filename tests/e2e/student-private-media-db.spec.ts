@@ -1230,6 +1230,47 @@ test.describe("free enrollment and private video access must stay course-scoped"
       name: "یادداشت شخصی برای بخش اول دوره",
     })).toHaveValue("");
     await expect(page.getByText("هنوز انجام‌شده علامت نخورده")).toBeVisible();
+
+    // A withdrawn or unrelated query parameter must not select an inaccessible asset.
+    const watchUrl = `http://localhost:3000/student/courses/${ids.live}/watch`;
+    await page.goto(`${watchUrl}?video=${videoIds.withdrawn}`);
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+    await expect(page.getByRole("button", { name: /ویدئوی حذف‌شده/ })).toHaveCount(0);
+    await db.update(privateMediaAssets).set({ status: "ready" })
+      .where(eq(privateMediaAssets.id, videoIds.withdrawn));
+    try {
+      await page.goto(`${watchUrl}?video=${videoIds.withdrawn}`);
+      await expect(page.locator("video")).toHaveCount(1);
+      await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.withdrawn));
+      await page.getByRole("textbox", { name: "یادداشت شخصی برای ویدئوی حذف‌شده" }).fill("پیش‌نویس جلسه دوم");
+      await page.getByRole("button", { name: /بخش اول دوره/ }).click();
+      await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+      const firstEditor = page.getByRole("textbox", { name: "یادداشت شخصی برای بخش اول دوره" });
+      await expect(firstEditor).toHaveValue("");
+      await firstEditor.fill("پیش‌نویس جلسه اول");
+      await page.getByRole("button", { name: /ویدئوی حذف‌شده/ }).click();
+      await expect(page.getByRole("textbox", { name: "یادداشت شخصی برای ویدئوی حذف‌شده" })).toHaveValue("پیش‌نویس جلسه دوم");
+      await page.getByRole("button", { name: /بخش اول دوره/ }).click();
+      await expect(firstEditor).toHaveValue("پیش‌نویس جلسه اول");
+      const saved = page.waitForResponse((response) =>
+        response.url().endsWith(notePath(ids.live, videoIds.ready)) && response.request().method() === "PUT");
+      await page.getByRole("button", { name: "ذخیره یادداشت شخصی" }).click();
+      expect((await saved).status()).toBe(200);
+      const deleted = page.waitForResponse((response) =>
+        response.url().endsWith(notePath(ids.live, videoIds.ready)) && response.request().method() === "DELETE");
+      await page.getByRole("button", { name: "حذف یادداشت شخصی" }).click();
+      expect((await deleted).status()).toBe(200);
+      const scoped = await client("otherStudent");
+      try {
+        expect((await (await scoped.get(listAssets(ids.live))).json()).assets.every(
+          (asset: { note: string | null }) => asset.note === null)).toBe(true);
+      } finally { await scoped.dispose(); }
+    } finally {
+      await db.update(privateMediaAssets).set({ status: "withdrawn" })
+        .where(eq(privateMediaAssets.id, videoIds.withdrawn));
+    }
+    await page.goto(watchUrl);
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
     const markResponse = page.waitForResponse((response) =>
       response.url().endsWith(progressPath(ids.live, videoIds.ready)) &&
       response.request().method() === "POST",
