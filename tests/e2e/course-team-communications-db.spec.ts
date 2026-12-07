@@ -260,6 +260,23 @@ test.describe("course team communication and problem-solving stay course-scoped"
     ]);
     expect(supporterMemberships).toHaveLength(0);
     expect(counselorMemberships).toHaveLength(0);
+    const teachers = await institute.get("/institute/instructors?" + new URLSearchParams({ query: "مدرس آزمون", status: "active" }));
+    expect(teachers.status()).toBe(200);
+    const teacherHtml = await teachers.text();
+    expect(teacherHtml).toContain("مدرس آزمون");
+    expect(teacherHtml).toContain(`/institute/courses/${courseId}#institute-course-team`);
+    expect(teacherHtml).not.toContain("پشتیبان آزمون");
+    expect(teacherHtml).not.toContain(users.teacher + "@example.test");
+    const supporters = await institute.get("/institute/academic-supporters");
+    expect(supporters.status()).toBe(200);
+    const supporterHtml = await supporters.text();
+    expect(supporterHtml).toContain("پشتیبان آزمون");
+    expect(supporterHtml).not.toContain("مدرس آزمون");
+    expect(supporterHtml).not.toContain(users.supporter + "@example.test");
+    expect((await provider.get("/institute/instructors")).status()).toBe(404);
+    expect((await provider.get("/institute/academic-supporters")).status()).toBe(404);
+    expect((await institute.get("/institute/instructors?status=active&status=inactive")).status()).toBe(404);
+    expect((await institute.get("/institute/academic-supporters?cursor=invalid")).status()).toBe(404);
 
     await provider.dispose();
     await institute.dispose();
