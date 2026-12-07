@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 const sections = [
   { href: "/institute", label: "داشبورد" },
   { href: "/institute/courses", label: "دوره‌ها" },
+  { href: "/institute/sessions", label: "جلسات و محتوا" },
   { href: "/institute/students", label: "دانش‌آموزان" },
   { href: "/institute/instructors", label: "مدرس‌ها" },
   { href: "/institute/academic-supporters", label: "پشتیبانان تحصیلی" },
