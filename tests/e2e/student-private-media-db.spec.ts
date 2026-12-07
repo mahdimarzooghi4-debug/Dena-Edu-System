@@ -678,6 +678,23 @@ test.describe("free enrollment and private video access must stay course-scoped"
       eq(studentEnrollments.studentUserId, users.student),
     ));
     expect(existing).toHaveLength(1);
+    const directory = await client("institute");
+    const directoryPath = "/institute/students?" + new URLSearchParams({ courseId: ids.live, query: "student", status: "active" });
+    const directoryResponse = await directory.get(directoryPath);
+    expect(directoryResponse.status()).toBe(200);
+    const directoryHtml = await directoryResponse.text();
+    expect(directoryHtml).toContain("فهرست دانش‌آموزان");
+    expect(directoryHtml).toContain(`/institute/courses/${ids.live}`);
+    expect(directoryHtml).toContain("ثبت‌نام فعال");
+    expect(directoryHtml).not.toContain(users.student + "@example.test");
+    expect(directoryHtml).not.toContain("correctOption");
+    expect((await directory.get("/institute/students?courseId=" + ids.pending)).status()).toBe(404);
+    expect((await directory.get("/institute/students?status=active&status=cancelled")).status()).toBe(404);
+    expect((await student.get("/institute/students")).status()).toBe(404);
+    const directoryProvider = await client("provider");
+    expect((await directoryProvider.get("/institute/students")).status()).toBe(404);
+    await directoryProvider.dispose();
+    await directory.dispose();
     const privatePractice = await student.get(practicePath(ids.live));
     expect(privatePractice.status()).toBe(200);
     expect(privatePractice.headers()["cache-control"]).toContain("private");

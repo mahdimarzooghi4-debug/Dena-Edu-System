@@ -178,6 +178,11 @@ export default async function InstituteCoursesPage({
                     </Link>
                   )}
                   {course.supervisionStatus === "approved" && (
+                    <Link href={`/institute/students?courseId=${encodeURIComponent(course.courseId)}`} className={buttonClassName("secondary")}>
+                      دانش‌آموزان همین دوره
+                    </Link>
+                  )}
+                  {course.supervisionStatus === "approved" && (
                     <Link href={`/institute/courses/${course.courseId}/assessments`}
                       className={buttonClassName("secondary")}>
                       بازبینی ارزیابی‌های یادگیری
