@@ -44,6 +44,7 @@ export function decodeInstituteCourseCursor(token: string) {
 /** A limited overview, not an approval grant or access to student identities. */
 export async function getInstituteDashboardCourses(
   instituteIds: readonly string[], cursorToken?: string,
+  filters: { query?: string; status?: "draft" | "published" | "archived" } = {},
 ) {
   if (!instituteIds.length) {
     return { courses: [], hasMore: false, nextCursor: null, invalidCursor: false };
@@ -83,6 +84,8 @@ export async function getInstituteDashboardCourses(
     eq(instituteDashboardInstitute.role, "institute"),
   )).where(and(
     inArray(supervisionGrants.instituteId, [...instituteIds]),
+    ...(filters.query ? [sql<boolean>`strpos(lower(${courses.title}), lower(${filters.query})) > 0`] : []),
+    ...(filters.status ? [eq(courses.publicationStatus, filters.status)] : []),
     ...(cursor ? [or(
       lt(supervisionGrants.requestedAt, cursor.requestedAt),
       and(

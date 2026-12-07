@@ -275,6 +275,16 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(instituteHtml).toContain(
       `/institute/courses/${courseIds[0]}`,
     );
+    const filterUrl = "/institute/courses?" + new URLSearchParams({ query: "نظارت مستقل", status: "draft" });
+    const filteredCourses = await institute.get(filterUrl);
+    expect(filteredCourses.status()).toBe(200);
+    const filteredHtml = await filteredCourses.text();
+    expect(filteredHtml).toContain(`/institute/courses/${courseIds[0]}`);
+    expect(filteredHtml).not.toContain(`/institute/courses/${courseIds[1]}`);
+    const wrongStatus = await institute.get("/institute/courses?" + new URLSearchParams({ query: "نظارت مستقل", status: "published" }));
+    expect(await wrongStatus.text()).not.toContain(`/institute/courses/${courseIds[0]}`);
+    expect((await institute.get("/institute/courses?status=draft&status=published")).status()).toBe(404);
+    expect((await institute.get("/institute/courses?cursor=invalid")).status()).toBe(404);
     const instituteLearning = await institute.get("/institute/learning");
     expect(instituteLearning.status()).toBe(200);
     const instituteLearningHtml = await instituteLearning.text();
@@ -316,6 +326,9 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(await otherInstituteHome.text()).not.toContain(
       "دوره آزمایشی نظارت مستقل دنا",
     );
+    const otherFiltered = await otherInstitute.get(filterUrl);
+    expect(otherFiltered.status()).toBe(200);
+    expect(await otherFiltered.text()).not.toContain(`/institute/courses/${courseIds[0]}`);
     const otherInstituteLearning = await otherInstitute.get("/institute/learning");
     expect(otherInstituteLearning.status()).toBe(200);
     expect(await otherInstituteLearning.text()).not.toContain("دوره آزمایشی نظارت مستقل دنا");

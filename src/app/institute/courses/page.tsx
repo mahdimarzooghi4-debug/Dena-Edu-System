@@ -37,7 +37,7 @@ const assessmentLabels = {
 
 export default async function InstituteCoursesPage({
   searchParams,
-}: { searchParams: Promise<{ cursor?: string }> }) {
+}: { searchParams: Promise<{ cursor?: string | string[]; query?: string | string[]; status?: string | string[] }> }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
@@ -46,9 +46,22 @@ export default async function InstituteCoursesPage({
     membership.role === "institute" ? [membership.instituteId] : []))];
   if (!instituteIds.length) notFound();
 
-  const { cursor } = await searchParams;
-  const result = await getInstituteDashboardCourses(instituteIds, cursor);
+  const { cursor, query: rawQuery, status: rawStatus } = await searchParams;
+  if (Array.isArray(cursor) || Array.isArray(rawQuery) || Array.isArray(rawStatus)) notFound();
+  const query = rawQuery?.trim() ?? "";
+  if (query.length > 200) notFound();
+  const status = rawStatus === "draft" || rawStatus === "published" || rawStatus === "archived"
+    ? rawStatus : undefined;
+  if (rawStatus && !status) notFound();
+  const result = await getInstituteDashboardCourses(instituteIds, cursor, { query, status });
   if (result.invalidCursor) notFound();
+  const pageHref = (nextCursor?: string) => {
+    const params = new URLSearchParams();
+    if (query) params.set("query", query);
+    if (status) params.set("status", status);
+    if (nextCursor) params.set("cursor", nextCursor);
+    return "/institute/courses" + (params.size ? "?" + params.toString() : "");
+  };
 
   return (
     <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-8 px-5 py-8 md:px-10 md:py-12">
@@ -72,15 +85,37 @@ export default async function InstituteCoursesPage({
         </p>
       </section>
 
+      <form action="/institute/courses" method="get" role="search" aria-label="جست‌وجو و فیلتر دوره‌های مؤسسه"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
+        <div className="min-w-[220px] flex-1">
+          <label htmlFor="institute-course-query" className="block text-sm font-bold">جست‌وجو در دوره‌ها</label>
+          <input id="institute-course-query" name="query" type="search" maxLength={200} defaultValue={query}
+            className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3 text-sm" />
+        </div>
+        <div>
+          <label htmlFor="institute-course-status" className="block text-sm font-bold">وضعیت انتشار</label>
+          <select id="institute-course-status" name="status" defaultValue={status ?? ""}
+            className="mt-2 min-h-11 rounded-lg border border-dena-border bg-white px-3 text-sm">
+            <option value="">همه وضعیت‌ها</option>
+            <option value="published">منتشرشده</option>
+            <option value="draft">پیش‌نویس</option>
+            <option value="archived">بایگانی‌شده</option>
+          </select>
+        </div>
+        <button type="submit" className={buttonClassName()}>اعمال فیلتر</button>
+        {(query || status) && <Link href="/institute/courses" className={buttonClassName("secondary")}>پاک‌کردن فیلترها</Link>}
+        <p className="w-full text-xs leading-6 text-dena-muted">فیلتر روی همه دوره‌های مجاز مؤسسه پیش از صفحه‌بندی اعمال می‌شود.</p>
+      </form>
+
       <section aria-labelledby="institute-course-list" className="space-y-4">
         <SectionHeading id="institute-course-list" note="۲۰ دوره در هر صفحه">
           دوره‌ها و وضعیت‌ها
         </SectionHeading>
         {result.courses.length === 0 ? (
           <Card className="space-y-3">
-            <h2 className="font-extrabold">دوره‌ای برای نمایش نیست</h2>
+            <h2 className="font-extrabold">{query || status ? "دوره‌ای با این فیلترها پیدا نشد" : "دوره‌ای برای نمایش نیست"}</h2>
             <p className="text-sm leading-7 text-dena-muted">
-              دوره پس از ثبت درخواست نظارت یا انتقال مالکیت به مؤسسه در این فهرست ظاهر می‌شود.
+              {query || status ? "عبارت جست‌وجو یا وضعیت انتشار را تغییر دهید." : "دوره پس از ثبت درخواست نظارت یا انتقال مالکیت به مؤسسه در این فهرست ظاهر می‌شود."}
             </p>
             <Link href="/institute/providers" className={buttonClassName()}>
               رفتن به صف نظارت
@@ -113,6 +148,9 @@ export default async function InstituteCoursesPage({
                   </p>
                   <p className="text-sm text-dena-muted">
                     ویدئوهای آماده: {course.readyVideos.toLocaleString("fa-IR")}
+                  </p>
+                  <p className="text-sm text-dena-muted">
+                    ثبت‌نام فعال: {course.activeEnrollmentCount.toLocaleString("fa-IR")}
                   </p>
                   <p className="text-sm text-dena-muted">
                     سؤال تمرینی: {practiceLabels[course.practiceReviewStatus]}
@@ -152,12 +190,12 @@ export default async function InstituteCoursesPage({
         )}
         <nav className="flex flex-wrap justify-between gap-3" aria-label="صفحه‌بندی دوره‌ها">
           {cursor && (
-            <Link href="/institute/courses" className={buttonClassName("secondary")}>
+            <Link href={pageHref()} className={buttonClassName("secondary")}>
               صفحهٔ نخست
             </Link>
           )}
           {result.nextCursor && (
-            <Link href={`/institute/courses?cursor=${encodeURIComponent(result.nextCursor)}`}
+            <Link href={pageHref(result.nextCursor)}
               className={buttonClassName("secondary")}>
               دوره‌های بعدی
             </Link>
