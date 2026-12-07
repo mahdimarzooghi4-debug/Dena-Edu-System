@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { CourseConversationComposer } from "@/components/student/course-conversation-composer";
 import { StudentShell } from "@/components/student/student-shell";
 import { getServerAccessContext } from "@/server/access/actor";
-import { getStudentCourseConversation } from "@/server/student/course-conversation";
+import { getStudentCourseConversation, getStudentCourseConversationCourseTitle } from "@/server/student/course-conversation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,10 +37,11 @@ export default async function CourseConversationPage({
   if (!z.uuid().safeParse(courseId).success ||
       !z.uuid().safeParse(teamMemberId).success) notFound();
 
-  const conversation = await getStudentCourseConversation(
-    actor.userId, courseId, teamMemberId,
-  );
-  if (!conversation) notFound();
+  const [conversation, courseTitle] = await Promise.all([
+    getStudentCourseConversation(actor.userId, courseId, teamMemberId),
+    getStudentCourseConversationCourseTitle(actor.userId, courseId),
+  ]);
+  if (!conversation || courseTitle === null) notFound();
 
   const label = roleLabel(conversation.member.role);
 
@@ -54,13 +55,15 @@ export default async function CourseConversationPage({
           بازگشت به {label}
         </Link>
 
+        <Link href={`/student/courses/${courseId}/conversations`} className="block text-sm font-bold text-dena-brand hover:underline">همه گفت‌وگوهای همین دوره</Link>
         <Card className="rounded-[22px] p-5 md:p-7">
           <p className="text-xs font-bold text-dena-brand">{label}</p>
           <h2 className="mt-1 text-xl font-extrabold">
             {conversation.member.name}
           </h2>
+          <p className="mt-2 text-sm font-bold">{courseTitle}</p>
           <p className="mt-2 text-xs leading-6 text-dena-muted">
-            این گفت‌وگو فقط برای ارتباط آموزشی در چارچوب همین دوره است.
+            این گفت‌وگو فقط برای ارتباط آموزشی در چارچوب همین دوره است. حداکثر ۱۰۰ پیام اخیر نمایش داده می‌شود.
           </p>
         </Card>
 
@@ -87,7 +90,8 @@ export default async function CourseConversationPage({
                       : "self-end border border-dena-border bg-dena-bg text-dena-ink")
                   }
                 >
-                  <p>{message.body}</p>
+                  <p className="text-xs font-bold">{message.sender === "student" ? "شما" : conversation.member.name}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{message.body}</p>
                   <time
                     dateTime={message.createdAt.toISOString()}
                     className={
@@ -97,7 +101,7 @@ export default async function CourseConversationPage({
                         : "text-dena-muted")
                     }
                   >
-                    {message.createdAt.toLocaleString("fa-IR")}
+                    {message.createdAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
                   </time>
                 </article>
               ))

@@ -415,6 +415,17 @@ test.describe("course team communication and problem-solving stay course-scoped"
     expect(studentPayload).toContain("پیامت را دریافت کردم.");
     expect(studentPayload).not.toContain(users.supporter);
     expect(studentPayload).not.toContain(`${users.supporter}@example.test`);
+    const listPage = "/student/courses/" + courseId + "/conversations";
+    const threadPage = "/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/conversation";
+    const listHtml = await student.get(listPage);
+    expect(listHtml.status()).toBe(200);
+    expect(await listHtml.text()).toContain("دوره آزمون ارتباط تیم آموزشی");
+    expect((await otherStudent.get(listPage)).status()).toBe(404);
+    const threadHtml = await student.get(threadPage);
+    expect(threadHtml.status()).toBe(200);
+    expect(await threadHtml.text()).toContain("دوره آزمون ارتباط تیم آموزشی");
+    expect((await otherStudent.get(threadPage)).status()).toBe(404);
+    expect((await student.get(threadPage.replace(supporterTeamMemberId, teacherTeamMemberId))).status()).toBe(404);
 
     await student.dispose();
     await otherStudent.dispose();
@@ -456,6 +467,10 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await supporter.dispose();
 
     await page.reload();
+    await expect(page.getByText(reply)).toBeVisible();
+    await page.getByRole("link", { name: "همه گفت‌وگوهای همین دوره" }).click();
+    await expect(page.getByText("دوره آزمون ارتباط تیم آموزشی", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
     await expect(page.getByText(reply)).toBeVisible();
   });
 
@@ -671,6 +686,7 @@ test.describe("course team communication and problem-solving stay course-scoped"
     const studentConversation =
       `/api/student/courses/${courseId}/team/${supporterTeamMemberId}/conversation`;
     expect((await student.get(studentConversation)).status()).toBe(404);
+    expect((await student.get(studentConversation.replace("/api", ""))).status()).toBe(404);
     expect((await student.post(studentConversation, {
       data: { body: "نباید بعد از پایان assignment ارسال شود" },
       headers: origin,

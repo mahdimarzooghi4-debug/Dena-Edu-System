@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Card } from "@/components/ui/card";
 import { StudentShell } from "@/components/student/student-shell";
 import { getServerAccessContext } from "@/server/access/actor";
-import { getStudentCourseConversationList } from "@/server/student/course-conversation";
+import { getStudentCourseConversationList, getStudentCourseConversationCourseTitle } from "@/server/student/course-conversation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,11 +37,11 @@ export default async function CourseConversationsPage({
   const { courseId } = await params;
   if (!z.uuid().safeParse(courseId).success) notFound();
 
-  const conversations = await getStudentCourseConversationList(
-    actor.userId,
-    courseId,
-  );
-  if (!conversations) notFound();
+  const [conversations, courseTitle] = await Promise.all([
+    getStudentCourseConversationList(actor.userId, courseId),
+    getStudentCourseConversationCourseTitle(actor.userId, courseId),
+  ]);
+  if (!conversations || courseTitle === null) notFound();
 
   return (
     <StudentShell active="courses" title="گفت‌وگوهای دوره">
@@ -55,9 +55,10 @@ export default async function CourseConversationsPage({
 
         <div>
           <h2 className="text-2xl font-extrabold">گفت‌وگوهای دوره</h2>
+          <p className="mt-2 font-bold">{courseTitle}</p>
           <p className="mt-2 text-sm leading-8 text-dena-muted">
             فقط گفت‌وگوهای واقعی شما با پشتیبان تحصیلی یا مشاور همین دوره
-            در این بخش نمایش داده می‌شوند.
+            در این بخش نمایش داده می‌شوند. حداکثر ۱۰۰ گفت‌وگوی اخیر؛ اطلاعات تماس شخصی اعضای تیم نمایش داده نمی‌شود.
           </p>
         </div>
 
@@ -87,8 +88,8 @@ export default async function CourseConversationsPage({
                       </h3>
                     </div>
                     {conversation.lastMessageAt && (
-                      <time className="text-xs text-dena-muted">
-                        {conversation.lastMessageAt.toLocaleString("fa-IR")}
+                      <time dateTime={conversation.lastMessageAt.toISOString()} className="text-xs text-dena-muted">
+                        {conversation.lastMessageAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
                       </time>
                     )}
                   </div>
