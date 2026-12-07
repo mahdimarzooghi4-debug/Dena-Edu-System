@@ -43,7 +43,8 @@ jobs:
           - shard: auth
           - shard: course
           - shard: operations
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 provides the PostgreSQL 16 client used by backup/restore.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
