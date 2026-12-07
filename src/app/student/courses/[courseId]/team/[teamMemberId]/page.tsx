@@ -8,7 +8,6 @@ import { StudentShell } from "@/components/student/student-shell";
 import { getServerAccessContext } from "@/server/access/actor";
 import { getStudentCourseTeamMember } from "@/server/student/course-team";
 import { getStudentProblemSolving } from "@/server/student/problem-solving";
-import { ProblemSolvingRequestForm } from "@/components/student/problem-solving-request-form";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -117,10 +116,9 @@ export default async function CourseTeamMemberPage({
 
               {problemSolving.requestsEnabled ? (
                 <div className="mt-5">
-                  <ProblemSolvingRequestForm
-                    courseId={courseId}
-                    teamMemberId={teamMemberId}
-                  />
+                  <Link href={`/student/courses/${courseId}/team/${teamMemberId}/problem-solving/request`} className={buttonClassName()}>
+                    درخواست رفع اشکال
+                  </Link>
                 </div>
               ) : (
                 <p className="mt-5 rounded-xl bg-dena-bg p-4 text-sm leading-7 text-dena-muted">
@@ -178,13 +176,14 @@ export default async function CourseTeamMemberPage({
                       className="rounded-2xl border border-dena-border p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <p className="font-bold">{session.subject}</p>
+                        <Link href={`/student/courses/${courseId}/team/${teamMemberId}/problem-solving/sessions/${session.id}`}
+                          className="font-bold text-dena-brand hover:underline">{session.subject}</Link>
                         <span className="rounded-full bg-dena-bg px-3 py-1 text-xs font-bold text-dena-deep">
                           {sessionStatusLabel[session.status]}
                         </span>
                       </div>
                       <time className="mt-3 block text-sm font-semibold text-dena-deep">
-                        {session.scheduledAt.toLocaleString("fa-IR")}
+                        {session.scheduledAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
                       </time>
                     </li>
                   ))}

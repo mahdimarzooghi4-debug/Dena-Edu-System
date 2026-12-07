@@ -564,6 +564,10 @@ test.describe("course team communication and problem-solving stay course-scoped"
     });
     expect(held.status()).toBe(200);
     expect((await held.json()).status).toBe("held");
+    const detailPath = "/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId;
+    expect((await student.get(detailPath)).status()).toBe(200);
+    expect((await otherStudent.get(detailPath)).status()).toBe(404);
+    expect((await student.get(detailPath.replace(supporterTeamMemberId, counselorTeamMemberId))).status()).toBe(404);
 
     await student.dispose();
     await otherStudent.dispose();
@@ -591,12 +595,14 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await page.goto(`http://localhost:3000/student/courses/${courseId}`);
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
 
+    await page.getByRole("link", { name: "درخواست رفع اشکال" }).click();
     const subject = "پیگیری رفع اشکال از رابط دانش‌آموز";
     const description = "برای حل تمرین‌های پایانی راهنمایی می‌خواهم.";
     await page.getByLabel("موضوع درخواست").fill(subject);
     await page.getByLabel("توضیح کوتاه").fill(description);
     await page.getByRole("button", { name: "ثبت درخواست" }).click();
     await expect(page.getByText("درخواست جلسه ثبت شد.")).toBeVisible();
+    await page.getByRole("link", { name: "بازگشت به جلسات رفع اشکال" }).click();
     const requestCard = page.locator("li").filter({ hasText: subject });
     await expect(requestCard).toContainText(description);
     await expect(requestCard).toContainText("ثبت‌شده");
@@ -645,6 +651,9 @@ test.describe("course team communication and problem-solving stay course-scoped"
     const studentCards = page.locator("li").filter({ hasText: subject });
     await expect(studentCards.nth(0)).toContainText("تعیین جلسه");
     await expect(studentCards.nth(1)).toContainText("برگزارش‌شده");
+    await studentCards.nth(1).getByRole("link", { name: subject }).click();
+    await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+    await expect(page.getByText("برگزارش‌شده", { exact: true })).toBeVisible();
   });
 
   test("deactivation immediately closes both messaging and session capability", async () => {
@@ -657,6 +666,7 @@ test.describe("course team communication and problem-solving stay course-scoped"
       { headers: origin },
     );
     expect(removed.status()).toBe(200);
+    expect((await student.get("/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId)).status()).toBe(404);
 
     const studentConversation =
       `/api/student/courses/${courseId}/team/${supporterTeamMemberId}/conversation`;
@@ -725,6 +735,7 @@ test.describe("course team communication and problem-solving stay course-scoped"
     expect([201, 404]).toContain(messageDuringCancellation.status());
     expect([201, 404]).toContain(requestDuringCancellation.status());
     expect(cancelled.status()).toBe(200);
+    expect((await student.get("/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId)).status()).toBe(404);
     const messagesAfterCancellation = await db.select({ id: courseConversationMessages.id })
       .from(courseConversationMessages).innerJoin(courseConversations,
         eq(courseConversations.id, courseConversationMessages.conversationId))
