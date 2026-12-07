@@ -26,6 +26,7 @@ const sections = {
   services: "خدمات جانبی",
   "service-orders": "تیم خدمات",
   support: "پشتیبانی آنلاین",
+  access: "اعضا و دسترسی‌ها",
   profile: "پروفایل مؤسسه",
 } as const;
 

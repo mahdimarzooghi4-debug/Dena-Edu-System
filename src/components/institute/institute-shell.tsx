@@ -22,6 +22,7 @@ const sections = [
   { href: "/institute/service-orders", label: "درخواست‌های خدمات" },
   { href: "/institute/assessments", label: "آزمون‌ها و ارزیابی‌ها" },
   { href: "/institute/learning", label: "مسیر رشد دانش‌آموزان" },
+  { href: "/institute/access", label: "اعضا و دسترسی‌ها" },
   { href: "/institute/profile", label: "پروفایل مؤسسه" },
 ] as const;
 

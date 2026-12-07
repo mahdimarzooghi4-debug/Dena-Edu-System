@@ -318,7 +318,26 @@ test.describe("course-scoped provider requests and independent institute decisio
       "/api/institute/courses/not-a-uuid/overview",
     )).status()).toBe(404);
     expect((await authorized(institute, courseIds[0])).status()).toBe(404);
+    const accessPage = await institute.get("/institute/access");
+    expect(accessPage.status()).toBe(200);
+    const accessHtml = await accessPage.text();
+    expect(accessHtml).toContain("فهرست اعضای مؤسسه");
+    expect(accessHtml).toContain("institute A");
+    expect(accessHtml).not.toContain("institute B");
+    expect(accessHtml).not.toContain(users.institute + "@example.test");
+    expect(accessHtml).not.toContain(users.dual + "@example.test");
+    const dualMember = await institute.get("/institute/access?query=dual&status=active");
+    expect(dualMember.status()).toBe(200);
+    expect(await dualMember.text()).toContain(">dual<");
+    expect((await institute.get("/institute/access?status=active&status=revoked")).status()).toBe(404);
+    expect((await provider.get("/institute/access")).status()).toBe(404);
     const otherInstitute = await client("otherInstitute");
+    const otherAccess = await otherInstitute.get("/institute/access");
+    expect(otherAccess.status()).toBe(200);
+    const otherAccessHtml = await otherAccess.text();
+    expect(otherAccessHtml).toContain("institute B");
+    expect(otherAccessHtml).not.toContain("institute A");
+    expect(otherAccessHtml).not.toContain(">dual<");
     expect((await (await otherInstitute.get("/api/institute/supervision")).json())
       .courses).toHaveLength(0);
     const otherInstituteHome = await otherInstitute.get("/institute");
@@ -608,6 +627,9 @@ test.describe("course-scoped provider requests and independent institute decisio
     });
     expect(suspendedInstitute.status()).toBe(307);
     expect(suspendedInstitute.headers().location).toBe("/institute/demo");
+    const suspendedAccess = await institute.get("/institute/access", { maxRedirects: 0 });
+    expect(suspendedAccess.status()).toBe(307);
+    expect(suspendedAccess.headers().location).toBe("/login");
     expect((await decide(institute, a, revoke)).status()).toBe(401);
     expect((await create(provider, {
       ...requestBody, clientRequestId: randomUUID(),
