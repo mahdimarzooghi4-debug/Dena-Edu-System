@@ -686,6 +686,16 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(directoryHtml).toContain("فهرست دانش‌آموزان");
     expect(directoryHtml).toContain(`/institute/courses/${ids.live}`);
     expect(directoryHtml).toContain("ثبت‌نام فعال");
+    const dossierPath = "/institute/students/enrollments/" + existing[0].id;
+    expect(directoryHtml).toContain(dossierPath);
+    const dossier = await directory.get(dossierPath);
+    expect(dossier.status()).toBe(200);
+    const dossierHtml = await dossier.text();
+    expect(dossierHtml).toContain("پیشرفت ثبت‌شده در دوره");
+    expect(dossierHtml).toContain("تیم آموزشی همین دوره");
+    expect(dossierHtml).not.toContain(users.student + "@example.test");
+    expect((await directory.get("/institute/students/enrollments/" + randomUUID())).status()).toBe(404);
+    expect((await student.get(dossierPath)).status()).toBe(404);
     expect(directoryHtml).not.toContain(users.student + "@example.test");
     expect(directoryHtml).not.toContain("correctOption");
     expect((await directory.get("/institute/students?courseId=" + ids.pending)).status()).toBe(404);
@@ -981,6 +991,13 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(enrolledHtml).toContain("بخش اول دوره");
     expect(enrolledHtml).not.toContain("نکته خصوصی ویدئو");
     expect(enrolledHtml).not.toContain(videoIds.withdrawn);
+    const [noteEnrollment] = await db.select({ id: studentEnrollments.id }).from(studentEnrollments)
+      .where(and(eq(studentEnrollments.courseId, ids.live), eq(studentEnrollments.studentUserId, users.student)));
+    const noteInstitute = await client("institute");
+    const noteDossier = await noteInstitute.get("/institute/students/enrollments/" + noteEnrollment.id);
+    expect(noteDossier.status()).toBe(200);
+    expect(await noteDossier.text()).not.toContain("نکته خصوصی ویدئو");
+    await noteInstitute.dispose();
     const editedNote = await student.put(ownNotePath, {
       data: { note: "ویرایش دوم یادداشت خصوصی" }, headers,
     });
@@ -1404,6 +1421,16 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(cancelledDetailHtml).not.toContain(videoIds.ready);
     expect(cancelledDetailHtml).not.toContain("خلاصه پیشرفت");
     expect(cancelledDetailHtml).not.toContain("یادداشت در زمان دسترسی");
+    const [cancelledEnrollment] = await db.select({ id: studentEnrollments.id }).from(studentEnrollments)
+      .where(and(eq(studentEnrollments.courseId, ids.live), eq(studentEnrollments.studentUserId, users.otherStudent)));
+    const cancelledInstitute = await client("institute");
+    const cancelledDossier = await cancelledInstitute.get("/institute/students/enrollments/" + cancelledEnrollment.id);
+    expect(cancelledDossier.status()).toBe(200);
+    const cancelledDossierHtml = await cancelledDossier.text();
+    expect(cancelledDossierHtml).toContain("پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود");
+    expect(cancelledDossierHtml).not.toContain("پیشرفت ثبت‌شده در دوره");
+    expect(cancelledDossierHtml).not.toContain("یادداشت در زمان دسترسی");
+    await cancelledInstitute.dispose();
     expect((await (await other.get("/api/student/progress")).json())
       .courses).toHaveLength(0);
     expect(await (await other.get("/student/progress")).text()).not.toContain(

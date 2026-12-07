@@ -66,11 +66,12 @@ export default async function InstituteStudentsPage({ searchParams }: {
       <h2 id="student-directory" className="border-b border-dena-border p-4 font-extrabold">فهرست دانش‌آموزان</h2>
       {result.rows.length ? <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-right text-sm">
-          <thead className="bg-dena-bg"><tr><th scope="col" className="p-4">نام دانش‌آموز</th><th scope="col" className="p-4">دوره</th><th scope="col" className="p-4">وضعیت ثبت‌نام</th></tr></thead>
+          <thead className="bg-dena-bg"><tr><th scope="col" className="p-4">نام دانش‌آموز</th><th scope="col" className="p-4">دوره</th><th scope="col" className="p-4">وضعیت ثبت‌نام</th><th scope="col" className="p-4">پرونده</th></tr></thead>
           <tbody>{result.rows.map((row) => <tr key={row.enrollmentId} className="border-t border-dena-border">
             <th scope="row" className="p-4">{row.name}</th>
             <td className="p-4"><Link className="font-bold text-dena-brand hover:underline" href={"/institute/courses/" + row.courseId}>{row.courseTitle}</Link></td>
             <td className="p-4">{row.status === "active" ? "ثبت‌نام فعال" : "ثبت‌نام لغوشده"}</td>
+            <td className="p-4"><Link className="font-bold text-dena-brand hover:underline" href={"/institute/students/enrollments/" + row.enrollmentId}>مشاهده پرونده</Link></td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="p-6 text-sm text-dena-muted">دانش‌آموزی برای نمایش پیدا نشد</p>}
