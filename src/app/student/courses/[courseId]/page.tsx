@@ -198,8 +198,8 @@ export default async function StudentCourseDetailPage({
                 {practice && <Link href={`/student/courses/${courseId}/watch#course-practice-heading`}
                   className={buttonClassName("outline")}>مشاهده تمرین دوره</Link>}
               </Card>
-              <Link href="/student/assessments" className="text-sm font-bold text-dena-brand hover:underline">
-                مشاهده فهرست همه تمرین‌ها و آزمون‌ها
+              <Link href={`/student/assessments?courseId=${encodeURIComponent(courseId)}`} className="text-sm font-bold text-dena-brand hover:underline">
+                مشاهده تمرین‌ها و آزمون‌های این دوره
               </Link>
             </section>
             <section aria-labelledby="course-content-title" className="space-y-3">

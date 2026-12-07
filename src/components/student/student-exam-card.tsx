@@ -8,10 +8,10 @@ import { Button } from "../ui/button";
 export type StudentExamCardData = {
   id: string; title: string; instructions: string; startsAt: Date; endsAt: Date;
   durationMinutes: number; attemptLimit: number; status: string;
-  examType: "institute_planned" | "dena_coordinated"; courseTitle: string | null;
+  examType: "institute_planned" | "dena_coordinated"; courseId: string | null; courseTitle: string | null;
   questionCount: number; attemptNumber: number | null;
   attemptStatus: "in_progress" | "submitted" | "expired" | null;
-  attemptId: string | null; correctCount: number | null;
+  attemptId: string | null; latestAttemptId: string | null; correctCount: number | null;
   totalPoints: number | null; earnedPoints: number | null; canStart: boolean;
 };
 const displayDate = (value: Date) => new Intl.DateTimeFormat("fa-IR", {
@@ -77,6 +77,9 @@ export function StudentExamCard({ exam }: { exam: StudentExamCardData }) {
           ? "دفعات مجاز شما به پایان رسیده است."
           : new Date() < exam.startsAt ? "آزمون هنوز شروع نشده است." : "بازهٔ شرکت در آزمون بسته شده است."}
     </p>}
+    {exam.latestAttemptId && exam.attemptStatus !== "in_progress" && (
+      <Link href={attemptHref(exam.id, exam.latestAttemptId)} className="block text-sm font-bold text-dena-brand hover:underline">مشاهده نتیجهٔ آخرین تلاش</Link>
+    )}
     {message && <p role="status" className="text-sm text-red-700">{message}</p>}
   </article>;
 }

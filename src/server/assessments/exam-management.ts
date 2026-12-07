@@ -433,6 +433,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
       endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
       questionCount: assessmentExamQuestions.id,
+      courseId: assessmentExams.courseId,
       courseTitle: sql.raw("NULL").mapWith({
         mapFromDriverValue: (value) => value === null ? null : String(value),
       }),
@@ -451,7 +452,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
         instructions: assessmentExams.instructions, startsAt: assessmentExams.startsAt,
         endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
         attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
-        questionCount: assessmentExamQuestions.id, courseTitle: courses.title,
+        questionCount: assessmentExamQuestions.id, courseId: assessmentExams.courseId, courseTitle: courses.title,
       }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
         .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
         .where(and(
@@ -475,17 +476,20 @@ export async function getStudentExamCatalog(studentUserId: string) {
   return { exams: all.map((exam) => {
     const attempt = latestAttempt.get(exam.id);
     const inProgress = attempt?.status === "in_progress";
+    const eligible = exam.courseId === null || enrollmentCourseIds.includes(exam.courseId);
     return {
       id: exam.id, title: exam.title, instructions: exam.instructions,
       startsAt: exam.startsAt, endsAt: exam.endsAt,
       durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
       status: exam.status,
       examType: exam.courseTitle ? "institute_planned" as const : "dena_coordinated" as const,
-      courseTitle: exam.courseTitle, questionCount: exam.questionCount,
+      courseId: exam.courseId, courseTitle: exam.courseTitle, questionCount: exam.questionCount,
       attemptNumber: attempt?.attemptNumber ?? null, attemptStatus: attempt?.status ?? null,
-      attemptId: inProgress ? attempt.id : null, correctCount: attempt?.correctCount ?? null,
+      attemptId: inProgress && eligible ? attempt.id : null,
+      latestAttemptId: eligible ? attempt?.id ?? null : null,
+      correctCount: attempt?.correctCount ?? null,
       totalPoints: attempt?.totalPoints ?? null, earnedPoints: attempt?.earnedPoints ?? null,
-      canStart: exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
+      canStart: eligible && exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
         (inProgress || (attempt?.attemptNumber ?? 0) < exam.attemptLimit),
     };
   }) };

@@ -6,6 +6,7 @@ import { StudentShell } from "../../../components/student/student-shell";
 import { getServerAccessContext } from "../../../server/access/actor";
 import { getStudentAssessmentGrowth } from "../../../server/student/growth-trend";
 import { getStudentProgressOverview } from "../../../server/student/progress-overview";
+import { getStudentExamCatalog } from "../../../server/assessments/exam-management";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -109,10 +110,13 @@ export default async function StudentGrowthPage() {
   if (!actor) redirect("/login");
   if (!actor.memberships.some((entry) => entry.role === "student")) notFound();
 
-  const [series, progress] = await Promise.all([
+  const [series, progress, examCatalog] = await Promise.all([
     getStudentAssessmentGrowth(actor.userId),
     getStudentProgressOverview(actor.userId),
+    getStudentExamCatalog(actor.userId),
   ]);
+  const completedExams = (examCatalog?.exams ?? []).filter((exam) =>
+    exam.latestAttemptId && (exam.attemptStatus === "submitted" || exam.attemptStatus === "expired"));
   return (
     <StudentShell active="growth" title="مسیر رشد">
       <div className="space-y-6">
@@ -170,6 +174,24 @@ export default async function StudentGrowthPage() {
             حداکثر چهار دوره از فهرست ۲۰ دورهٔ اخیر دارای دسترسی فعلی نمایش داده می‌شود. علامت تکمیل فقط انتخاب خود دانش‌آموز است و زمان تماشا، یادگیری یا نمرهٔ رسمی را اثبات نمی‌کند.
           </p>
         </section>
+
+        {completedExams.length > 0 && (
+          <section aria-labelledby="student-growth-exams" className="space-y-4">
+            <h2 id="student-growth-exams" className="text-xl font-extrabold text-dena-deep">نتایج آزمون‌های برنامه‌ریزی‌شده</h2>
+            <p className="text-sm text-dena-muted">حداکثر چهار نتیجهٔ قابل دسترسی از آخرین تلاش هر آزمون؛ مستقل از ارزیابی یادگیری.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {completedExams.slice(0, 4).map((exam) => (
+                <Card key={exam.id} className="space-y-3 rounded-[22px] p-5">
+                  <h3 className="font-extrabold text-dena-deep">{exam.title}</h3>
+                  <p className="text-sm text-dena-muted">{exam.attemptStatus === "expired" ? "زمان تلاش پایان یافت" : "نتیجهٔ ثبت‌شده"}
+                    {exam.earnedPoints !== null && exam.totalPoints !== null && <> · {exam.earnedPoints} از {exam.totalPoints} امتیاز</>}
+                  </p>
+                  <Link href={`/student/exams/${encodeURIComponent(exam.id)}/attempt/${encodeURIComponent(exam.latestAttemptId!)}`} className="text-sm font-bold text-dena-brand hover:underline">مشاهده نتیجهٔ آزمون</Link>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
 
         {series.length === 0 ? (
           <Card className="space-y-3 rounded-[22px] p-6 md:p-8">

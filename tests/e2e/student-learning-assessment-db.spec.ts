@@ -422,7 +422,11 @@ test.describe("student learning assessment lifecycle", () => {
       url: "http://localhost:3000",
     }]);
 
-    await page.goto("http://localhost:3000/student/assessments");
+    await page.goto(`http://localhost:3000/student/assessments?courseId=${courseId}`);
+    await expect(page.getByRole("heading", { name: "آزمون مؤسسه" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "آزمون رابط کاربری" })).toHaveCount(0);
+    await page.getByLabel("دوره", { exact: true }).selectOption("");
+    await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
     await card.getByRole("button", { name: "شروع آزمون" }).click();
@@ -435,6 +439,18 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
+    const resultUrl = page.url();
+    await page.goto("http://localhost:3000/student/assessments?status=done");
+    await page.locator("article").filter({ hasText: "آزمون رابط کاربری" }).getByRole("link", { name: "مشاهده نتیجهٔ آخرین تلاش" }).click();
+    await expect(page).toHaveURL(resultUrl);
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    await page.goto("http://localhost:3000/student/growth");
+    await page.getByRole("region", { name: "نتایج آزمون‌های برنامه‌ریزی‌شده" }).getByRole("link", { name: "مشاهده نتیجهٔ آزمون" }).click();
+    await expect(page).toHaveURL(resultUrl);
+    const other = await client("other");
+    expect((await other.get(`/student/assessments?courseId=${courseId}`)).status()).toBe(404);
+    expect((await other.get(new URL(resultUrl).pathname)).status()).toBe(404);
+    await other.dispose();
   });
 
   test("student completes a learning assessment and lesson review through the browser", async ({ page }) => {
