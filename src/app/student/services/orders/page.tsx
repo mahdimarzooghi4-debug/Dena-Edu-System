@@ -114,6 +114,10 @@ export default async function StudentServiceOrdersPage() {
                 <LiveKitCallRoom key={call.id} callId={call.id} />)}
             </section>}
 
+            <Link href={`/student/services/orders/${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
+              جزئیات درخواست
+            </Link>
+            {order.status === "awaiting_guardian_consent" && <Link href={`/student/services/orders/${order.id}/consent`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">پیگیری رضایت سرپرست</Link>}
             {order.status === "paid" && <Link href={`/service-orders/${order.id}/messages`}
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
               پیام امن به مؤسسه

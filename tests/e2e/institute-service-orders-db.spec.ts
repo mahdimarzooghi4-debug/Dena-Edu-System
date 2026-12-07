@@ -139,9 +139,22 @@ test.describe("institute service order guardian consent", () => {
 
     const student = await client("student");
     expect((await post(student, consentPath, { consentConfirmed: true })).status()).toBe(404);
+    const detailPath = "/student/services/orders/" + orderId;
+    const pendingDetail = await student.get(detailPath);
+    expect(pendingDetail.status()).toBe(200);
+    expect(await pendingDetail.text()).toContain("پیگیری رضایت سرپرست");
+    const consentView = await student.get(detailPath + "/consent");
+    expect(consentView.status()).toBe(200);
+    expect(await consentView.text()).toContain("در انتظار تأیید مؤسسه");
+    expect((await student.get("/student/services/orders/" + randomUUID())).status()).toBe(404);
+    const [unchanged] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    expect(unchanged.status).toBe("awaiting_guardian_consent");
+    expect(unchanged.guardianConsentConfirmedAt).toBeNull();
     await student.dispose();
 
     const institute = await client("institute");
+    expect((await institute.get("/student/services/orders/" + orderId)).status()).toBe(404);
+    expect((await institute.get("/student/services/orders/" + orderId + "/consent")).status()).toBe(404);
     const inbox = await institute.get("/institute/service-orders");
     expect(inbox.status()).toBe(200);
     expect(await inbox.text()).toContain(
@@ -216,6 +229,12 @@ test.describe("institute service order guardian consent", () => {
       "تأیید مؤسسه دربارهٔ رضایت سرپرست ثبت شده است.",
     );
     expect(await studentHistory.text()).toContain("هیچ مبلغی دریافت نشده است.");
+    const updatedDetail = await studentAfter.get("/student/services/orders/" + orderId);
+    expect(updatedDetail.status()).toBe(200);
+    expect(await updatedDetail.text()).toContain("در انتظار پرداخت");
+    const noLongerPending = await studentAfter.get("/student/services/orders/" + orderId + "/consent", { maxRedirects: 0 });
+    expect(noLongerPending.status()).toBe(307);
+    expect(noLongerPending.headers().location).toBe("/student/services/orders/" + orderId);
     await studentAfter.dispose();
     await institute.dispose();
   });
@@ -633,6 +652,11 @@ test.describe("institute service order guardian consent", () => {
     expect(studentHistoryBody).toContain("مصرف ثبت‌شده");
     expect(studentHistoryBody).toContain("۳۸ ثانیه");
     expect(studentHistoryBody).toContain("۵۹ دقیقه و ۲۲ ثانیه");
+    const detail = await studentHistory.get("/student/services/orders/" + orderId);
+    expect(detail.status()).toBe(200);
+    const detailHtml = await detail.text();
+    expect(detailHtml).toContain("برنامهٔ مرور هفتگی با سه بازهٔ کوتاه آماده شد.");
+    expect(detailHtml).toContain("۵۹ دقیقه و ۲۲ ثانیه");
     await studentHistory.dispose();
     const institutePage = await (await institute.get("/institute/service-orders")).text();
     expect(institutePage).toContain("جلسه‌های خدمت");
