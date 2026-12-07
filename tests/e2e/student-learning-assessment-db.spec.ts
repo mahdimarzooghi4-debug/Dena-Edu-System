@@ -429,8 +429,25 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
-    await card.getByRole("button", { name: "شروع آزمون" }).click();
+    await card.getByRole("link", { name: "مشاهده جزئیات و شروع آزمون" }).click();
+    await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}$`));
+    await expect(page.getByRole("heading", { name: "راهنمای آزمون" })).toBeVisible();
+    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+      .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
+    expect(await attemptsForExam()).toHaveLength(0);
+    await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    const confirmation = page.getByRole("dialog", { name: "آماده‌ای آزمون را شروع کنی؟" });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole("button", { name: "بازگشت" }).click();
+    await expect(confirmation).not.toBeVisible();
+    expect(await attemptsForExam()).toHaveLength(0);
+    await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    const started = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/student/exams/${uiExamId}/attempts`) && response.request().method() === "POST");
+    await confirmation.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
+    expect(await attemptsForExam()).toHaveLength(1);
     await expect(page.getByText("زمان باقی‌مانده:")).toBeVisible();
     await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
 
@@ -440,6 +457,11 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
     const resultUrl = page.url();
+    await page.goto(`http://localhost:3000/student/exams/${uiExamId}`);
+    await expect(page.getByText("نتیجهٔ آخرین تلاش", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "دیدن نتیجه" }).click();
+    await expect(page).toHaveURL(resultUrl);
     await page.goto("http://localhost:3000/student/assessments?status=done");
     await page.locator("article").filter({ hasText: "آزمون رابط کاربری" }).getByRole("link", { name: "مشاهده نتیجهٔ آخرین تلاش" }).click();
     await expect(page).toHaveURL(resultUrl);
@@ -449,6 +471,7 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page).toHaveURL(resultUrl);
     const other = await client("other");
     expect((await other.get(`/student/assessments?courseId=${courseId}`)).status()).toBe(404);
+    expect((await other.get(`/student/exams/${instituteExamId}`)).status()).toBe(404);
     expect((await other.get(new URL(resultUrl).pathname)).status()).toBe(404);
     await other.dispose();
   });
@@ -624,6 +647,7 @@ test.describe("student learning assessment lifecycle", () => {
     expect((await post(other, `/api/student/courses/${courseId}/cancel`, {})).status())
       .toBe(200);
     expect((await other.get(attemptPath)).status()).toBe(404);
+    expect((await other.get(`/student/exams/${instituteExamId}`)).status()).toBe(404);
     const save = await other.patch(`${attemptPath}/answers`, {
       data: { answers: [{ questionId: question.id, selectedOption: 0 }] },
       headers: { Origin: "http://localhost:3000" },

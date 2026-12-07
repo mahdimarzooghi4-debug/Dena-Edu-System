@@ -489,6 +489,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
       latestAttemptId: eligible ? attempt?.id ?? null : null,
       correctCount: attempt?.correctCount ?? null,
       totalPoints: attempt?.totalPoints ?? null, earnedPoints: attempt?.earnedPoints ?? null,
+      eligible,
       canStart: eligible && exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
         (inProgress || (attempt?.attemptNumber ?? 0) < exam.attemptLimit),
     };
