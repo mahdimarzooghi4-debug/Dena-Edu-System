@@ -45,7 +45,7 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
         </dl>
         {order.status === "awaiting_guardian_consent" && <Link href={"/student/services/orders/" + order.id + "/consent"} className="block text-sm font-bold text-dena-brand hover:underline">پیگیری رضایت سرپرست</Link>}
         <ServiceOrderAction serviceId={order.serviceId} guardianConsentRequired={order.guardianConsentRequired} order={order} allowRetry={false} />
-        {order.status === "paid" && <Link href={"/service-orders/" + order.id + "/messages"} className="block text-sm font-bold text-dena-brand hover:underline">پیام امن به مؤسسه</Link>}
+        {order.status === "paid" && <Link href={`/service-orders/${order.id}/messages`} className="block text-sm font-bold text-dena-brand hover:underline">پیام امن به مؤسسه</Link>}
       </Card>
       <Card className="space-y-4">
         <h2 className="text-lg font-extrabold">جلسات ثبت‌شده</h2>
