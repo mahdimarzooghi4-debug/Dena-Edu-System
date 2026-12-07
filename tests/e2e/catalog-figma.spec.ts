@@ -55,12 +55,17 @@ test("catalog header contains visible login, signup and download button, like th
 
 test("catalog filtering and search affect demo cards without creating real orders", async ({ page }) => {
   await page.goto("/courses");
-  await page.getByRole("combobox", { name: "درس" }).selectOption("physics");
+  const subject = page.getByRole("combobox", { name: "درس" });
+  await expect(subject).toBeEnabled();
+  await subject.selectOption("physics");
   await expect(page).toHaveURL(/subject=physics/);
   await expect(page.locator(".dena-catalog-card")).toHaveCount(1);
   await expect(page.locator(".dena-catalog-card")).toContainText("فیزیک دهم");
-  await page.getByRole("combobox", { name: "وضعیت ارائه‌دهنده" }).selectOption("licensed");
-  await expect(page).toHaveURL(/provider=licensed/);
+  const provider = page.getByRole("combobox", { name: "وضعیت ارائه‌دهنده" });
+  await expect(provider).toBeEnabled();
+  await expect(subject).toHaveValue("physics");
+  await provider.selectOption("licensed");
+  await expect(page).toHaveURL((url) => url.searchParams.get("subject") === "physics" && url.searchParams.get("provider") === "licensed");
   await expect(page.locator(".dena-catalog-empty")).toBeVisible();
   await page.getByRole("link", { name: "پاک‌کردن فیلترها" }).click();
   await expect(page.locator(".dena-catalog-card")).toHaveCount(6);
