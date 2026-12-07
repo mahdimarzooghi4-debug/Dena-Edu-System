@@ -975,7 +975,13 @@ test.describe("student learning assessment lifecycle", () => {
         "این ارزیابی را با موفقیت تکمیل کرده‌اید. کلید پاسخ نمایش داده نمی‌شود.",
       )).toBeVisible();
       await expect(persistedCard.getByRole("radio")).toHaveCount(0);
-      await page.goto("http://localhost:3000/student/growth");
+      await expect(persistedCard.getByRole("link", { name: "بازگشت به دوره" })).toHaveAttribute("href", `/student/courses/${uiCourseId}`);
+      await persistedCard.getByRole("link", { name: "مشاهده مسیر رشد" }).click();
+      await expect(page).toHaveURL(/\/student\/growth$/);
+      const courseProgress = page.getByRole("region", { name: "پیشرفت دوره‌های من" });
+      await expect(courseProgress.getByRole("heading", { name: "دورهٔ مرورگر ارائه‌دهنده" })).toBeVisible();
+      await expect(courseProgress.getByRole("progressbar", { name: /دورهٔ مرورگر ارائه‌دهنده/ })).toHaveAttribute("aria-valuenow", "0");
+      await expect(courseProgress).toContainText("زمان تماشا، یادگیری یا نمرهٔ رسمی را اثبات نمی‌کند");
       const growthSeries = page.locator('section[aria-label="روندهای ارزیابی"]')
         .filter({ hasText: title });
       await expect(growthSeries.getByRole("heading", { name: title })).toBeVisible();
@@ -1505,7 +1511,9 @@ test.describe("student learning assessment lifecycle", () => {
     expect((await other.get(`${basePath}/attempts/${attemptId}`)).status()).toBe(404);
     const growthAfterCancellation = await other.get("/student/growth");
     expect(growthAfterCancellation.status()).toBe(200);
-    expect(await growthAfterCancellation.text()).not.toContain("ارزیابی فصل");
+    const cancelledGrowthHtml = await growthAfterCancellation.text();
+    expect(cancelledGrowthHtml).not.toContain("ارزیابی فصل");
+    expect(cancelledGrowthHtml).not.toContain(`/student/courses/${courseId}`);
     await other.dispose();
   });
 });
