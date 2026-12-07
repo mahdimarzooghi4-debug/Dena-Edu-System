@@ -3,7 +3,7 @@ import { getDb } from "../../db";
 import { courseTeamMembers, courses, memberships, studentEnrollments, supervisionGrants, user } from "../../db/schema";
 
 export type DirectoryRole = "teacher" | "academic_supporter";
-type Filters = { query?: string; status?: "active" | "inactive"; cursor?: string };
+type Filters = { query?: string; status?: "active" | "inactive"; cursor?: string; assignmentId?: string };
 
 /** Read-only course assignments. Filter before pagination, recheck current
  * actor membership and exact institute/course scope in the SQL statement.
@@ -36,6 +36,7 @@ export async function getInstituteTeamDirectory(
       inArray(supervisionGrants.instituteId, [...instituteIds]),
     )).where(and(
       eq(courseTeamMembers.role, role),
+      filters.assignmentId ? eq(courseTeamMembers.id, filters.assignmentId) : undefined,
       sql<boolean>`exists (select 1 from ${memberships}
         where ${memberships.userId} = ${actorUserId}
         and ${memberships.role} = 'institute'
@@ -48,4 +49,10 @@ export async function getInstituteTeamDirectory(
     )).orderBy(asc(courseTeamMembers.id)).limit(21);
   const rows = result.slice(0, 20);
   return { rows, nextCursor: result.length > 20 ? rows.at(-1)!.assignmentId : null };
+}
+
+/** Exact teacher assignment; do not aggregate another person's courses or infer authorship of media. */
+export async function getInstituteInstructorAssignment(actorUserId: string, instituteIds: readonly string[], assignmentId: string) {
+  const { rows } = await getInstituteTeamDirectory(actorUserId, instituteIds, "teacher", { assignmentId });
+  return rows[0] ?? null;
 }

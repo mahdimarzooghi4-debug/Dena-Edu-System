@@ -72,7 +72,10 @@ export async function InstituteTeamDirectoryPage({ role, searchParams }: {
             <td className="p-4">{row.courseTitle}</td>
             <td className="p-4">{row.status === "active" ? "انتساب فعال" : "انتساب پایان‌یافته"}</td>
             <td className="p-4">{row.activeEnrollments.toLocaleString("fa-IR")}</td>
-            <td className="p-4"><Link className="font-bold text-dena-brand hover:underline" href={"/institute/courses/" + row.courseId + "#institute-course-team"}>تیم آموزشی دوره</Link></td>
+            <td className="space-y-2 p-4">
+              {isTeacher && <Link className="block font-bold text-dena-brand hover:underline" href={`/institute/instructors/${row.assignmentId}`}>جزئیات انتساب مدرس</Link>}
+              <Link className="block font-bold text-dena-brand hover:underline" href={`/institute/courses/${row.courseId}#institute-course-team`}>تیم آموزشی دوره</Link>
+            </td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="p-6 text-sm text-dena-muted">انتسابی برای نمایش پیدا نشد.</p>}
