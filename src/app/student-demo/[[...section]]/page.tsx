@@ -84,114 +84,152 @@ const pages: Record<string, { title: string; active: StudentSection }> = {
 
 function Home() {
   const courses = [
-    { id: "math-7", title: "ریاضی دهم", institute: "مؤسسه آموزشی البرز", progress: 33, lesson: "جلسه ۸ از ۲۴", topic: "تابع و نمودار", last: "امروز" },
-    { id: "science-7", title: "فیزیک دهم", institute: "فیزیک ۱", progress: 27, lesson: "جلسه ۵ از ۱۸", topic: "فیزیک ۱", last: "دیروز" },
-    { id: "chemistry-10", title: "شیمی دهم", institute: "ساختار اتم", progress: 12, lesson: "جلسه ۲ از ۱۶", topic: "ساختار اتم", last: "۳ روز پیش" },
+    { id: "math-7", title: "ریاضی دهم", institute: "مؤسسه آموزشی البرز", progress: 33, lesson: "جلسه ۸ از ۲۴", topic: "تابع و نمودار", last: "امروز", tone: "from-indigo-500 to-violet-600" },
+    { id: "science-7", title: "فیزیک دهم", institute: "آموزشگاه نور دانش", progress: 27, lesson: "جلسه ۵ از ۱۸", topic: "فیزیک ۱", last: "دیروز", tone: "from-sky-500 to-cyan-500" },
+    { id: "chemistry-10", title: "شیمی دهم", institute: "مرکز علمی پژوهان", progress: 12, lesson: "جلسه ۲ از ۱۶", topic: "ساختار اتم", last: "۳ روز پیش", tone: "from-emerald-500 to-teal-500" },
   ];
   const assessments = [
-    { title: "آزمون فصل سوم ریاضی", course: "ریاضی دهم", status: "آماده انجام", color: "bg-dena-lavender text-dena-brand", href: "/student-demo/assessments/math-7-practice" },
-    { title: "تمرین فیزیک - نور", course: "فیزیک دهم", status: "در انتظار", color: "bg-amber-50 text-amber-800", href: "/student-demo/assessments?filter=pending" },
-    { title: "آزمون فصل دوم شیمی", course: "شیمی دهم", status: "انجام‌شده", color: "bg-emerald-50 text-emerald-700", href: "/student-demo/assessments?filter=completed" },
+    { title: "آزمون فصل سوم ریاضی", course: "ریاضی دهم", status: "آماده انجام", color: "bg-dena-lavender text-dena-brand", href: "/student-demo/assessments/math-7-practice", icon: "✦" },
+    { title: "تمرین فیزیک · نور", course: "فیزیک دهم", status: "در انتظار", color: "bg-amber-50 text-amber-800", href: "/student-demo/assessments?filter=pending", icon: "◉" },
+    { title: "آزمون فصل دوم شیمی", course: "شیمی دهم", status: "انجام‌شده", color: "bg-emerald-50 text-emerald-700", href: "/student-demo/assessments?filter=completed", icon: "✓" },
   ];
   return (
-    <div className="space-y-6">
-      <header className="space-y-1 text-right">
-        <h2 className="text-[26px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">سلام محمد 👋</h2>
-        <p className="text-sm leading-7 text-dena-muted">آماده‌ای مسیر امروزت رو ادامه بدی؟</p>
-      </header>
-
-      <Card className="space-y-4 rounded-[20px] border-dena-border p-4 md:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <span className="shrink-0 rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">در حال آماده‌سازی</span>
-          <div className="min-w-0 text-right">
-            <h3 className="text-lg font-extrabold text-dena-deep">معلم هوشمند</h3>
-            <p className="mt-1 text-sm leading-6 text-dena-muted">با داده‌های آموزشی دنا آغاز می‌شود و بعد با ویدئوهای مجاز دوره‌های تو، برای مسیر خودت رشد می‌کند.</p>
+    <div dir="rtl" className="space-y-7 text-right md:space-y-8">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:px-8 md:py-8">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="flex flex-col gap-7 md:flex-row md:items-center md:justify-between">
+          <div className="text-right">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-50">
+              <span className="size-1.5 rounded-full bg-emerald-300" />
+              فضای یادگیری تو در دنا
+            </span>
+            <h2 className="mt-4 text-[25px] font-extrabold leading-relaxed md:text-[32px]">سلام محمد 👋</h2>
+            <p className="mt-1 max-w-xl text-sm leading-7 text-indigo-100 md:text-base">یک قدم کوچک امروز، تو را به هدف‌های بزرگت نزدیک‌تر می‌کند.</p>
+            <div className="mt-5 flex flex-wrap justify-start gap-3">
+              <Link href="/student-demo/courses/math-7/lessons/3" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-5 text-sm font-extrabold text-[#3729a8] shadow-sm transition hover:bg-indigo-50">ادامهٔ یادگیری</Link>
+              <Link href="/student-demo/growth" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-5 text-sm font-bold text-white transition hover:bg-white/15">مشاهدهٔ مسیر رشد</Link>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 md:min-w-[390px] md:gap-3" dir="rtl">
+            {[["۰۳", "دورهٔ فعال"], ["۰۱", "فعالیت امروز"], ["۶۸٪", "پیشرفت هفته"]].map(([value, label]) => (
+              <div key={label} className="rounded-2xl border border-white/10 bg-white/10 px-2 py-4 text-center backdrop-blur-sm md:px-4 md:py-5">
+                <p className="text-xl font-extrabold md:text-2xl">{value}</p>
+                <p className="mt-1 text-[10px] leading-5 text-indigo-100 md:text-xs">{label}</p>
+              </div>
+            ))}
           </div>
         </div>
-        <p className="border-t border-dena-border pt-3 text-xs leading-6 text-dena-muted">گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.</p>
-        <Link href="/student-demo/ai-tutor" className={buttonClassName() + " flex w-full justify-center"}>آشنایی با معلم هوشمند</Link>
-      </Card>
+      </section>
 
-      <Card className="space-y-4 rounded-[20px] border-dena-border p-4 md:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <span className="shrink-0 rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">در حال یادگیری</span>
-          <div className="min-w-0 text-right">
-            <h3 className="text-lg font-extrabold text-dena-deep">ریاضی دهم</h3>
-            <p className="mt-1 text-sm font-semibold text-dena-deep">تابع و نمودار</p>
-            <p className="mt-1 text-xs text-dena-muted">مؤسسه آموزشی البرز</p>
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="relative overflow-hidden rounded-[24px] border-0 bg-[#f0edff] p-5 md:p-6 lg:col-span-3">
+          <div aria-hidden="true" className="absolute -left-8 -top-8 size-32 rounded-full bg-white/70 blur-xl" />
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="text-right">
+              <div className="mb-3 inline-grid size-11 place-items-center rounded-2xl bg-white text-xl text-dena-brand shadow-sm" aria-hidden="true">✧</div>
+              <h3 className="text-lg font-extrabold text-dena-deep">معلم هوشمند</h3>
+              <p className="mt-2 max-w-lg text-sm leading-7 text-dena-muted">همراهی برای فهم بهتر درس‌ها و پیدا کردن قدم بعدی در مسیر یادگیری.</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-dena-brand">در حال آماده‌سازی</span>
           </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 text-xs text-dena-muted">
-          <span>۳۳٪ پیشرفت</span>
-          <span>جلسه ۸ از ۲۴</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-dena-lavender">
-          <div className="h-full w-[33%] rounded-full bg-dena-mint" />
-        </div>
-        <div className="flex items-center justify-between gap-3 text-xs text-dena-muted">
-          <span>آخرین فعالیت: امروز</span>
-          <span>ادامه مسیر یادگیری</span>
-        </div>
-        <Link href="/student-demo/courses/math-7/lessons/3" className={buttonClassName() + " flex w-full justify-center"}>ادامه یادگیری</Link>
-      </Card>
+          <div className="relative mt-4 flex flex-col justify-between gap-3 border-t border-violet-200/70 pt-4 sm:flex-row sm:items-center">
+            <p className="text-xs leading-6 text-dena-muted">گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.</p>
+            <Link href="/student-demo/ai-tutor" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-dena-brand px-4 text-xs font-bold text-white transition hover:bg-dena-deep">آشنایی با معلم هوشمند</Link>
+          </div>
+        </Card>
 
-      <Card className="space-y-4 rounded-[20px] border-dena-border p-4 md:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <span className="rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">آماده انجام</span>
-          <h3 className="font-extrabold text-dena-deep">آزمون فصل سوم ریاضی</h3>
-        </div>
-        <p className="text-sm text-dena-muted">ریاضی دهم · زمان پیشنهادی: امروز</p>
-        <Link href="/student-demo/assessments/math-7-practice" className={buttonClassName() + " flex w-full justify-center"}>شروع آزمون</Link>
-      </Card>
+        <Card className="rounded-[24px] border-dena-border bg-white p-5 md:p-6 lg:col-span-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-right">
+              <p className="text-xs font-semibold text-dena-muted">پیشنهاد برای ادامه</p>
+              <h3 className="mt-1 font-extrabold text-dena-deep">آزمون فصل سوم ریاضی</h3>
+            </div>
+            <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800">امروز</span>
+          </div>
+          <p className="mt-4 text-sm leading-6 text-dena-muted">آمادگی‌ات را با یک آزمون کوتاه بسنج و نتیجه را در مسیر رشدت ببین.</p>
+          <Link href="/student-demo/assessments/math-7-practice" className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-dena-brand/20 bg-dena-lavender px-4 text-sm font-bold text-dena-brand transition hover:border-dena-brand">شروع آزمون</Link>
+        </Card>
+      </div>
 
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/student-demo/courses" className="text-xs font-semibold text-dena-brand hover:underline">مشاهده همه دوره‌ها</Link>
-          <h3 className="text-lg font-extrabold text-dena-deep">دوره‌های من</h3>
+        <div className="flex items-end justify-between gap-3">
+          <div className="text-right">
+            <p className="text-xs font-semibold text-dena-muted">یادگیری را ادامه بده</p>
+            <h3 className="mt-1 text-xl font-extrabold text-dena-deep">دوره‌های من</h3>
+          </div>
+          <Link href="/student-demo/courses" className="text-xs font-bold text-dena-brand hover:underline">همهٔ دوره‌ها ←</Link>
         </div>
-        <div className="space-y-3">
-          {courses.map(course => <Card key={course.id} className="space-y-3 rounded-[18px] p-4">
-            <div className="flex items-start justify-between gap-3 text-right">
-              <div className="min-w-0">
-                <h4 className="font-extrabold text-dena-deep">{course.title}</h4>
-                <p className="mt-1 text-xs text-dena-muted">{course.lesson} · {course.institute}</p>
-              </div>
-              <span className="shrink-0 rounded-full bg-dena-lavender px-3 py-1 text-xs font-bold text-dena-brand">ادامه</span>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {courses.map(course => <Card key={course.id} className="overflow-hidden rounded-[22px] border-dena-border p-0 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+            <div className={`relative flex h-28 items-center justify-between overflow-hidden bg-gradient-to-l ${course.tone} px-5 text-white`}>
+              <div aria-hidden="true" className="absolute -left-5 -top-10 size-36 rounded-full border-[22px] border-white/10" />
+              <div className="relative grid size-14 place-items-center rounded-2xl border border-white/20 bg-white/15 backdrop-blur-sm"><CourseGlyph courseId={course.id} /></div>
+              <span className="relative rounded-full bg-black/10 px-3 py-1.5 text-[11px] font-bold">در حال یادگیری</span>
             </div>
-            <div className="flex items-center justify-between text-xs text-dena-muted"><span>{course.progress}٪ پیشرفت</span><span>{course.last}</span></div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-dena-lavender"><div className="h-full rounded-full bg-dena-mint" style={{ width: `${course.progress}%` }} /></div>
-            <div className="flex items-center justify-between gap-2 text-xs"><Link href={`/student-demo/courses/${course.id}`} className="font-bold text-dena-brand">مشاهده دوره ←</Link><span className="truncate text-dena-muted">{course.topic}</span></div>
+            <div className="space-y-4 p-4 text-right">
+              <div>
+                <h4 className="text-base font-extrabold text-dena-deep">{course.title}</h4>
+                <p className="mt-1 text-xs text-dena-muted">{course.institute}</p>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-extrabold text-dena-brand">{course.progress.toLocaleString("fa-IR")}٪</span>
+                <span className="text-dena-muted">{course.lesson}</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-dena-lavender"><div className="h-full rounded-full bg-dena-mint transition-all" style={{ width: `${course.progress}%` }} /></div>
+              <div className="flex items-center justify-between gap-2 border-t border-dena-border pt-3 text-xs">
+                <Link href={`/student-demo/courses/${course.id}`} className="font-bold text-dena-brand hover:underline">جزئیات دوره</Link>
+                <span className="truncate text-dena-muted">{course.topic} · {course.last}</span>
+              </div>
+            </div>
           </Card>)}
         </div>
       </section>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/student-demo/assessments" className="text-xs font-semibold text-dena-brand hover:underline">مشاهده همه</Link>
-          <h3 className="text-lg font-extrabold text-dena-deep">تمرین‌ها و آزمون‌ها</h3>
-        </div>
-        <div className="space-y-3">
-          {assessments.map(item => <Link key={item.title} href={item.href} className="flex items-center justify-between gap-3 rounded-xl border border-dena-border bg-white p-3 hover:border-dena-brand">
-            <span className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${item.color}`}>{item.status}</span>
-            <span className="min-w-0 text-right"><span className="block text-sm font-semibold text-dena-deep">{item.title}</span><span className="mt-1 block text-xs text-dena-muted">{item.course}</span></span>
-          </Link>)}
-        </div>
-      </section>
+      <div className="grid gap-4 lg:grid-cols-5">
+        <section className="space-y-4 lg:col-span-3">
+          <div className="flex items-end justify-between gap-3">
+            <div className="text-right"><p className="text-xs font-semibold text-dena-muted">برنامهٔ درسی</p><h3 className="mt-1 text-xl font-extrabold text-dena-deep">تمرین‌ها و آزمون‌ها</h3></div>
+            <Link href="/student-demo/assessments" className="text-xs font-bold text-dena-brand hover:underline">همهٔ فعالیت‌ها ←</Link>
+          </div>
+          <div className="space-y-2.5">
+            {assessments.map(item => <Link key={item.title} href={item.href} className="group flex items-center justify-between gap-3 rounded-2xl border border-dena-border bg-white p-4 transition hover:border-dena-brand/40 hover:shadow-sm">
+              <span className="flex min-w-0 items-center gap-3 text-right">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-dena-bg text-sm font-bold text-dena-brand" aria-hidden="true">{item.icon}</span>
+                <span className="min-w-0"><span className="block truncate text-sm font-bold text-dena-deep">{item.title}</span><span className="mt-1 block text-xs text-dena-muted">{item.course}</span></span>
+              </span>
+              <span className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${item.color}`}>{item.status}</span>
+            </Link>)}
+          </div>
+        </section>
 
-      <Card className="space-y-3 rounded-[20px] p-4 md:p-6">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/student-demo/growth" className="text-xs font-semibold text-dena-brand">مشاهده مسیر رشد</Link>
-          <h3 className="font-extrabold text-dena-deep">مسیر رشد من</h3>
-        </div>
-        <p className="text-sm leading-7 text-dena-muted">این هفته: ۴ جلسه آموزشی تکمیل شد و ۲ تمرین انجام شد.</p>
-        <div className="h-2 overflow-hidden rounded-full bg-dena-lavender"><div className="h-full w-[68%] rounded-full bg-dena-mint" /></div>
-        <p className="text-xs text-dena-muted">پیشرفت این هفته</p>
-      </Card>
+        <Card className="space-y-4 rounded-[24px] border-dena-border p-5 lg:col-span-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-right"><p className="text-xs font-semibold text-dena-muted">این هفته</p><h3 className="mt-1 font-extrabold text-dena-deep">مسیر رشد من</h3></div>
+            <Link href="/student-demo/growth" className="text-xs font-bold text-dena-brand">جزئیات ←</Link>
+          </div>
+          <p className="text-sm leading-7 text-dena-muted">۴ جلسه آموزشی تکمیل شد و ۲ تمرین انجام شد.</p>
+          <div className="flex items-center gap-4">
+            <div className="grid size-[76px] shrink-0 place-items-center rounded-full" style={{ background: "conic-gradient(#27c9a4 0 68%, #eeeaff 68% 100%)" }}>
+              <div className="grid size-[58px] place-items-center rounded-full bg-white text-sm font-extrabold text-dena-deep">۶۸٪</div>
+            </div>
+            <div className="min-w-0 flex-1 text-right">
+              <p className="font-bold text-dena-deep">ریتم خوبی داری!</p>
+              <p className="mt-1 text-xs leading-6 text-dena-muted">با ادامهٔ همین روند، به هدف هفتگی‌ات نزدیک می‌شوی.</p>
+            </div>
+          </div>
+          <Link href="/student-demo/growth" className="flex min-h-10 items-center justify-center rounded-xl bg-dena-lavender text-xs font-bold text-dena-brand">مشاهدهٔ گزارش هفتگی</Link>
+        </Card>
+      </div>
 
-      <Card className="flex items-center justify-between gap-4 rounded-[20px] p-4">
-        <Link href="/student-demo/elite-club" className="text-xs font-semibold text-dena-brand">مشاهده باشگاه</Link>
-        <div className="text-right"><h3 className="font-extrabold text-dena-deep">باشگاه نخبگان</h3><p className="mt-1 text-sm text-dena-muted">فرصت‌ها و مسیرهای رشد بیشتر در دنا.</p></div>
+      <Card className="flex flex-col items-start justify-between gap-4 rounded-[22px] border-dena-border bg-white p-5 sm:flex-row sm:items-center md:p-6">
+        <div className="flex items-center gap-3 text-right">
+          <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-50 text-lg text-amber-600" aria-hidden="true">☆</div>
+          <div><h3 className="font-extrabold text-dena-deep">باشگاه نخبگان</h3><p className="mt-1 text-sm text-dena-muted">فرصت‌های تازه برای رشد استعدادهایت.</p></div>
+        </div>
+        <Link href="/student-demo/elite-club" className="shrink-0 text-xs font-bold text-dena-brand">آشنایی با باشگاه ←</Link>
       </Card>
+      <p className="text-center text-[11px] text-dena-muted">این صفحه با داده‌های نمونه برای نمایش امکانات پنل ساخته شده است.</p>
     </div>
   );
 }
@@ -209,64 +247,100 @@ function CourseGlyph({ courseId }: { courseId: string }) {
 
 function CourseList({ filter = "all" }: { filter?: string }) {
   const catalog = [
-    { ...demoCourses[0], title: "ریاضی دهم", provider: "مؤسسه آموزشی البرز", teacher: "استاد احمدی", done: 18, total: 24, currentSession: 8, progressOverride: 75, lastActivity: "امروز", topic: "تابع و نمودار" },
-    { ...demoCourses[1], title: "فیزیک دهم", provider: "آموزشگاه نور دانش", teacher: "استاد محمدی", done: 12, total: 20, currentSession: 5, progressOverride: 60, lastActivity: "دیروز", topic: "نیرو و حرکت" },
-    { id: "chemistry-10", title: "شیمی دهم", provider: "مرکز علمی پژوهان", teacher: "استاد رضایی", done: 8, total: 18, currentSession: 2, progressOverride: 45, lastActivity: "۳ روز پیش", lessons: ["ساختار اتم", "جدول تناوبی", "پیوند شیمیایی"], topic: "ساختار اتم" },
-    { id: "science-9", title: "علوم نهم", provider: "دبیرستان فرزانگان", teacher: "استاد کریمی", done: 16, total: 16, currentSession: 16, progressOverride: 100, lastActivity: "۱ هفته پیش", lessons: ["علوم پایه", "مرور فصل‌ها"], topic: "تکمیل دوره" },
+    { ...demoCourses[0], title: "ریاضی دهم", provider: "مؤسسه آموزشی البرز", teacher: "استاد احمدی", done: 18, total: 24, currentSession: 8, progressOverride: 75, lastActivity: "امروز", topic: "تابع و نمودار", tone: "from-indigo-500 to-violet-600" },
+    { ...demoCourses[1], title: "فیزیک دهم", provider: "آموزشگاه نور دانش", teacher: "استاد محمدی", done: 12, total: 20, currentSession: 5, progressOverride: 60, lastActivity: "دیروز", topic: "نیرو و حرکت", tone: "from-sky-500 to-cyan-500" },
+    { id: "chemistry-10", title: "شیمی دهم", provider: "مرکز علمی پژوهان", teacher: "استاد رضایی", done: 8, total: 18, currentSession: 2, progressOverride: 45, lastActivity: "۳ روز پیش", lessons: ["ساختار اتم", "جدول تناوبی", "پیوند شیمیایی"], topic: "ساختار اتم", tone: "from-emerald-500 to-teal-500" },
+    { id: "science-9", title: "علوم نهم", provider: "دبیرستان فرزانگان", teacher: "استاد کریمی", done: 16, total: 16, currentSession: 16, progressOverride: 100, lastActivity: "۱ هفته پیش", lessons: ["علوم پایه", "مرور فصل‌ها"], topic: "تکمیل دوره", tone: "from-amber-500 to-orange-500" },
   ];
   const visibleCatalog = catalog.filter(course => filter === "all" || (filter === "completed" ? course.done === course.total : course.done < course.total));
+  const completedCount = catalog.filter(course => course.done === course.total).length;
+  const activeCount = catalog.length - completedCount;
+  const averageProgress = Math.round(catalog.reduce((sum, course) => sum + (course.progressOverride ?? 0), 0) / catalog.length);
+
   return (
-    <div className="space-y-5">
-      <header className="space-y-2 text-right">
-        <h2 className="text-2xl font-extrabold text-dena-deep">دوره‌های من</h2>
-        <p className="text-sm leading-6 text-dena-muted">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</p>
-      </header>
-      <nav aria-label="فیلتر دوره‌ها" className="flex flex-wrap justify-start gap-2">
-        {[[ "all", "همه" ], [ "learning", "در حال یادگیری" ], [ "completed", "تکمیل‌شده" ]].map(([key, label]) => (
-          <Link key={key} href={key === "all" ? "/student-demo/courses" : `/student-demo/courses?filter=${key}`} aria-current={filter === key ? "page" : undefined}
-            className={`rounded-full border px-4 py-2 text-xs font-bold transition-colors ${filter === key ? "border-dena-brand bg-dena-brand text-white" : "border-dena-border bg-white text-dena-muted hover:border-dena-brand hover:text-dena-brand"}`}>
-            {label}
-          </Link>
-        ))}
-      </nav>
-      <div className="space-y-3">
+    <div dir="rtl" className="space-y-6 text-right md:space-y-8">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:px-8 md:py-8">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-50">
+              <span className="size-1.5 rounded-full bg-emerald-300" />
+              مسیر یادگیری تو
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold leading-relaxed md:text-[32px]">دوره‌های من</h2>
+            <p className="mt-1 text-sm leading-7 text-indigo-100 md:text-base">پیشرفتت را دنبال کن و از همان‌جایی که مانده‌ای، یادگیری را ادامه بده.</p>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 sm:min-w-[390px] md:gap-3">
+            {[[catalog.length.toLocaleString("fa-IR"), "همهٔ دوره‌ها"], [activeCount.toLocaleString("fa-IR"), "در حال یادگیری"], [averageProgress.toLocaleString("fa-IR") + "٪", "میانگین پیشرفت"]].map(([value, label]) => (
+              <div key={label} className="rounded-2xl border border-white/10 bg-white/10 px-2 py-4 text-center backdrop-blur-sm md:px-4">
+                <p className="text-xl font-extrabold md:text-2xl">{value}</p>
+                <p className="mt-1 text-[10px] leading-5 text-indigo-100 md:text-xs">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-dena-muted">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</p>
+        <nav aria-label="فیلتر دوره‌ها" className="flex w-fit flex-wrap justify-start gap-1 rounded-2xl bg-dena-bg p-1.5">
+          {[["all", "همه"], ["learning", "در حال یادگیری"], ["completed", "تکمیل‌شده"]].map(([key, label]) => (
+            <Link key={key} href={key === "all" ? "/student-demo/courses" : `/student-demo/courses?filter=${key}`} aria-current={filter === key ? "page" : undefined}
+              className={`rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${filter === key ? "bg-white text-dena-brand shadow-sm" : "text-dena-muted hover:text-dena-brand"}`}>
+              {label}
+              {key === "completed" && <span className="mr-1.5 text-[10px] opacity-75">{completedCount.toLocaleString("fa-IR")}</span>}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         {visibleCatalog.map(course => {
           const progress = course.progressOverride ?? Math.round(course.done / course.total * 100);
           const completed = progress === 100;
           return (
-            <Card key={course.id} className="space-y-3 rounded-[20px] p-4 md:p-5">
-              <div className="flex items-center gap-3">
-                <div className="min-w-0 flex-1 text-right">
-                  <h3 className="font-extrabold text-dena-deep">{course.title}</h3>
-                  <p className="mt-1 text-xs leading-5 text-dena-muted">{course.topic} · جلسه {(course.currentSession ?? course.done).toLocaleString("fa-IR")} از {course.total.toLocaleString("fa-IR")}</p>
-                  <p className="mt-1 text-xs text-dena-muted">{course.provider}</p>
+            <Card key={course.id} className="group overflow-hidden rounded-[24px] border-dena-border p-0 transition duration-200 hover:-translate-y-0.5 hover:border-dena-brand/25 hover:shadow-lg">
+              <div className={`relative flex min-h-32 items-center justify-between overflow-hidden bg-gradient-to-l ${course.tone} px-5 py-5 text-white md:px-6`}>
+                <div aria-hidden="true" className="absolute -left-6 -top-12 size-36 rounded-full border-[22px] border-white/10" />
+                <div className="relative text-right">
+                  <span className="inline-flex rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[11px] font-bold backdrop-blur-sm">{completed ? "تکمیل‌شده" : "در حال یادگیری"}</span>
+                  <h3 className="mt-3 text-xl font-extrabold">{course.title}</h3>
+                  <p className="mt-1 text-xs text-white/85">{course.provider}</p>
                 </div>
-                <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-dena-lavender text-dena-brand">
+                <div className="relative grid size-14 shrink-0 place-items-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-sm backdrop-blur-sm">
                   <CourseGlyph courseId={course.id} />
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-3 text-xs text-dena-muted">
-                <span>{progress.toLocaleString("fa-IR")}٪ پیشرفت</span>
-                <span>آخرین فعالیت: {course.lastActivity ?? "امروز"}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-dena-lavender">
-                <div className="h-full rounded-full bg-dena-mint" style={{ width: `${progress}%` }} />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <Link href={`/student-demo/courses/${course.id}`} className={buttonClassName(completed ? "outline" : undefined) + " min-h-10 px-4"}>
-                  {completed ? "مشاهده دوره" : "ادامه یادگیری"}
-                </Link>
-                <span className="text-xs text-dena-muted">{completed ? "تکمیل‌شده" : "آخرین فعالیت: امروز"}</span>
+              <div className="space-y-4 p-5 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-dena-ink">{course.topic} · جلسه {(course.currentSession ?? course.done).toLocaleString("fa-IR")} از {course.total.toLocaleString("fa-IR")}</p>
+                  <p className="text-xs text-dena-muted">مدرس: {course.teacher}</p>
+                </div>
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+                    <span className="font-extrabold text-dena-brand">{progress.toLocaleString("fa-IR")}٪ پیشرفت</span>
+                    
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-dena-lavender" role="progressbar" aria-label={`پیشرفت ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                    <div className="h-full rounded-full bg-dena-mint transition-all duration-500" style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dena-border pt-4">
+                  <span className="text-xs text-dena-muted">آخرین فعالیت: {course.lastActivity ?? "امروز"}</span>
+                  <Link href={`/student-demo/courses/${course.id}`} className={buttonClassName(completed ? "outline" : undefined) + " min-h-10 px-4"}>
+                    {completed ? "مشاهدهٔ دوره" : "ادامه یادگیری"}
+                  </Link>
+                </div>
               </div>
             </Card>
           );
         })}
       </div>
-      {visibleCatalog.length === 0 && <Card className="p-8 text-center text-sm text-dena-muted">در این وضعیت دوره‌ای برای نمایش نیست.</Card>}
+      {visibleCatalog.length === 0 && <Card className="rounded-[24px] border-dena-border p-8 text-center text-sm text-dena-muted">در این وضعیت دوره‌ای برای نمایش نیست.</Card>}
     </div>
   );
 }
-
 function CourseDetail({ course }: { course: DemoCourse }) {
   const progress = course.id === "math-7" ? 29 : (course.progressOverride ?? Math.round(course.done / course.total * 100));
   const currentSession = course.currentSession ?? course.done;
@@ -410,7 +484,7 @@ function LessonDetail({ course, lessonNumber, tab = "sessions" }: { course: Demo
                   <span dir="ltr">۱۸:۴۲ <span className="text-white/50">/ ۴۵:۱۰</span></span>
                 </div>
                 <div className="flex items-center gap-3 text-xs text-white/80">
-                  <span>◖))</span><span className="rounded border border-white/40 px-1.5 py-0.5 text-[10px]">CC</span><span dir="ltr">1.0x</span><span>⛶</span>
+                  <span>◖))</span><span className="rounded border border-white/40 px-1.5 py-0.5 text-[10px]">CC</span><span dir="ltr">۱٫۰×</span><span>⛶</span>
                 </div>
               </div>
             </div>
@@ -419,7 +493,7 @@ function LessonDetail({ course, lessonNumber, tab = "sessions" }: { course: Demo
           <Card className="space-y-3 rounded-2xl p-4 md:p-6">
             <div className="flex items-center justify-between gap-3">
               <span className="rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">در حال یادگیری</span>
-              <p className="text-xs font-bold text-dena-brand">{course.title} · جلسه {currentSessionNumber}</p>
+              <p className="text-xs font-bold text-dena-brand">{course.title} · جلسه {currentSessionNumber.toLocaleString("fa-IR")}</p>
             </div>
             <h2 className="text-lg font-extrabold text-dena-deep">{lesson}</h2>
             <p className="text-sm leading-6 text-dena-muted">مدرس: استاد احمدی</p>
@@ -499,51 +573,98 @@ function AiTutor() {
   ] as const;
 
   return (
-    <div className="space-y-6">
-      <Card className="space-y-4 rounded-[20px] border-dena-border p-5 md:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <span className="rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">در حال آماده‌سازی</span>
+    <div dir="rtl" className="space-y-7 text-right md:space-y-9">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] p-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:p-9">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="relative grid gap-7 lg:grid-cols-[minmax(0,1fr)_250px] lg:items-center">
           <div className="text-right">
-            <h2 className="text-2xl font-bold text-dena-deep">معلم هوشمند</h2>
-            <p className="mt-1 max-w-3xl text-sm leading-7 text-dena-muted">با داده‌های آموزشی دنا آغاز می‌شود و بعد با ویدئوهای مجاز دوره‌های تو، برای مسیر خودت رشد می‌کند.</p>
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-indigo-50">
+              <span className="size-1.5 rounded-full bg-amber-300" />
+              در حال آماده‌سازی
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold leading-relaxed md:text-[32px]">معلم هوشمند دنا</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-7 text-indigo-100 md:text-base">
+              همراهی برای فهم بهتر درس‌ها و پیدا کردن قدم بعدی در مسیر یادگیری؛ متناسب با دوره‌هایی که دنبال می‌کنی.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-start gap-3">
+              <Link href="#demo-ai-growth" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-5 text-sm font-extrabold text-[#3729a8] shadow-sm transition hover:bg-indigo-50">آشنایی با مسیر یادگیری</Link>
+              <Link href="/student-demo/courses" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-5 text-sm font-bold text-white transition hover:bg-white/15">دیدن دوره‌های من</Link>
+            </div>
+          </div>
+          <div className="rounded-[22px] border border-white/15 bg-white/10 p-5 text-right backdrop-blur-sm">
+            <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-white/15 text-2xl" aria-hidden="true">✦</div>
+            <p className="text-sm font-bold text-indigo-100">یادگیری قدم‌به‌قدم</p>
+            <p className="mt-2 text-2xl font-extrabold">از پرسش تا تمرین</p>
+            <div className="mt-5 flex items-center gap-2">
+              <span className="h-1.5 flex-1 rounded-full bg-white/20"><span className="block h-full w-1/3 rounded-full bg-emerald-300" /></span>
+              <span className="text-xs font-semibold text-indigo-100">۳ گام</span>
+            </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-dena-border pt-4">
-          <p className="text-xs leading-6 text-dena-muted">گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.</p>
-          <Link href="#demo-ai-growth" className={buttonClassName()}>آشنایی با معلم هوشمند</Link>
-        </div>
-      </Card>
+      </section>
 
-      <Card className="space-y-4 rounded-[22px] p-6">
-        <h3 className="font-extrabold text-dena-deep">نمونهٔ گفت‌وگو</h3>
-        <p className="w-fit max-w-[90%] rounded-2xl bg-dena-bg p-4 text-sm leading-7">
-          چطور عدد منفی را در عدد منفی ضرب کنم؟
-        </p>
-        <p className="mr-auto w-fit max-w-[90%] rounded-2xl bg-dena-lavender p-4 text-sm leading-7">
-          در ضرب دو عدد منفی، حاصل مثبت می‌شود. برای نمونه، (−۳) × (−۲) = ۶.
-        </p>
-        <p className="border-t border-dena-border pt-3 text-xs leading-6 text-dena-muted">
-          این گفت‌وگو نمونهٔ رابط است و در وضعیت فعلی پرسشی به مدل ارسال یا سابقه‌ای ذخیره نمی‌شود.
-        </p>
-      </Card>
+      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(280px,.75fr)]">
+        <Card className="overflow-hidden rounded-[24px] border-dena-border p-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dena-border px-5 py-4 md:px-6">
+            <span className="rounded-full bg-dena-lavender px-3 py-1.5 text-[11px] font-bold text-dena-brand">پیش‌نمایش</span>
+            <div className="text-right">
+              <h3 className="font-extrabold text-dena-deep">نمونهٔ گفت‌وگو</h3>
+              <p className="mt-1 text-xs text-dena-muted">یک نمونهٔ کوتاه از راهنمایی درسی</p>
+            </div>
+          </div>
+          <div className="space-y-5 bg-gradient-to-b from-white to-[#faf9ff] p-5 md:p-6">
+            <div className="flex items-end gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-dena-bg text-sm font-extrabold text-dena-brand" aria-hidden="true">م</span>
+              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-dena-bg px-4 py-3 text-sm leading-7 text-dena-ink">
+                چطور عدد منفی را در عدد منفی ضرب کنم؟
+              </div>
+            </div>
+            <div className="flex items-end justify-end gap-3">
+              <div className="max-w-[88%] rounded-2xl rounded-bl-md bg-dena-lavender px-4 py-3 text-sm leading-7 text-dena-deep">
+                در ضرب دو عدد منفی، حاصل مثبت می‌شود. برای نمونه:
+                <span dir="ltr" className="mx-1 inline-block rounded-lg bg-white/80 px-2 py-0.5 font-bold">(−۳) × (−۲) = ۶</span>
+                پس جواب مثبت است.
+              </div>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-dena-brand text-lg text-white" aria-hidden="true">✦</span>
+            </div>
+            <div className="flex items-center gap-2 border-t border-dena-border pt-4 text-xs leading-6 text-dena-muted">
+              <span className="text-dena-brand" aria-hidden="true">ⓘ</span>
+              این گفت‌وگو نمونهٔ رابط است؛ در وضعیت فعلی پرسشی به مدل ارسال یا سابقه‌ای ذخیره نمی‌شود.
+            </div>
+          </div>
+        </Card>
 
-      <section className="space-y-4">
+        <Card className="rounded-[24px] border-dena-border bg-white p-5 md:p-6">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-dena-lavender text-lg text-dena-brand" aria-hidden="true">◈</span>
+            <div>
+              <h3 className="font-extrabold text-dena-deep">یادگیری با حریم خصوصی</h3>
+              <p className="mt-2 text-sm leading-7 text-dena-muted">محتوای در دسترس معلم به دوره‌های مجاز تو محدود می‌ماند و کنترل ثبت موضوع و نتیجه با رضایت تو انجام می‌شود.</p>
+            </div>
+          </div>
+          <ul className="mt-5 space-y-3 border-t border-dena-border pt-4 text-sm leading-6 text-dena-ink">
+            <li className="flex items-start gap-2"><span className="mt-1 text-emerald-500" aria-hidden="true">✓</span><span>پاسخ‌گویی بر پایهٔ داده‌های آموزشی دنا</span></li>
+            <li className="flex items-start gap-2"><span className="mt-1 text-emerald-500" aria-hidden="true">✓</span><span>استفاده از محتوای مجاز دوره‌های خودت</span></li>
+            <li className="flex items-start gap-2"><span className="mt-1 text-emerald-500" aria-hidden="true">✓</span><span>ذخیرهٔ نتیجه با رضایت جداگانه</span></li>
+          </ul>
+          <p className="mt-5 rounded-xl bg-dena-bg px-4 py-3 text-xs leading-6 text-dena-muted">گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.</p>
+        </Card>
+      </section>
+
+      <section className="space-y-4 scroll-mt-6">
         <SectionHeading id="demo-ai-growth" note="بر اساس وضعیت فعلی معلم دنا">
-          معلم هوشمند چطور پاسخ می‌دهد و رشد می‌کند؟
+          مسیر یادگیری معلم هوشمند
         </SectionHeading>
         <ol className="grid gap-4 lg:grid-cols-3">
           {learningStages.map((stage) => (
             <li key={stage.number}>
-              <Card className="h-full space-y-4 p-5">
+              <Card className="group h-full rounded-[22px] border-dena-border p-5 transition duration-200 hover:-translate-y-0.5 hover:border-dena-brand/30 hover:shadow-lg">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="grid size-9 place-items-center rounded-full bg-dena-lavender text-sm font-extrabold text-dena-brand">
-                    {stage.number}
-                  </span>
-                  <span className="rounded-full bg-dena-bg px-3 py-1.5 text-xs font-semibold text-dena-muted">
-                    {stage.status}
-                  </span>
+                  <span className="grid size-10 place-items-center rounded-2xl bg-dena-lavender text-sm font-extrabold text-dena-brand">{stage.number}</span>
+                  <span className="rounded-full bg-dena-bg px-3 py-1.5 text-xs font-semibold text-dena-muted">{stage.status}</span>
                 </div>
-                <div>
+                <div className="mt-5">
                   <h3 className="font-extrabold leading-7 text-dena-ink">{stage.title}</h3>
                   <p className="mt-2 text-sm leading-7 text-dena-muted">{stage.description}</p>
                 </div>
@@ -644,161 +765,422 @@ function AssessmentsDemo({ filter = "all", detail }: { filter?: string; detail?:
     </div>;
   }
   const filtered=filter==="all"?items:items.filter(item=>item.status===filter);
-  return <div className="space-y-6">
-    <header className="space-y-2 text-right"><h2 className="text-2xl font-extrabold text-dena-deep">تمرین‌ها و آزمون‌ها</h2><p className="text-sm text-dena-muted">فعالیت‌های آموزشی دوره‌هایت را اینجا دنبال کن.</p></header>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <button type="button" className="rounded-xl border border-dena-border bg-white px-4 py-3 text-sm">همه دوره‌ها⌄</button>
-      <nav aria-label="فیلتر فعالیت‌ها" className="flex flex-wrap gap-1 rounded-xl bg-dena-bg p-1">
-        {[["completed","انجام‌شده"],["pending","در انتظار"],["ready","آماده انجام"],["all","همه"]].map(([key,label])=><Link key={key} href={key==="all"?"/student-demo/assessments":`/student-demo/assessments?filter=${key}`} className={`rounded-lg px-3 py-2 text-sm font-semibold ${filter===key?"bg-white text-dena-brand shadow-sm":"text-dena-muted"}`}>{label}</Link>)}
-      </nav>
+  const readyCount=items.filter(item=>item.status==="ready").length;
+  const pendingCount=items.filter(item=>item.status==="pending").length;
+  const completedCount=items.filter(item=>item.status==="completed").length;
+  return (
+    <div dir="rtl" className="space-y-6 text-right md:space-y-8">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:px-8 md:py-8">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-50">
+              <span className="size-1.5 rounded-full bg-emerald-300" />
+              برنامهٔ یادگیری تو
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold leading-relaxed md:text-[32px]">تمرین‌ها و آزمون‌ها</h2>
+            <p className="mt-1 text-sm leading-7 text-indigo-100 md:text-base">فعالیت‌های آموزشی دوره‌هایت را دنبال کن و قدم بعدی را بردار.</p>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 sm:min-w-[390px] md:gap-3">
+            {[[readyCount.toLocaleString("fa-IR"), "آماده انجام"], [pendingCount.toLocaleString("fa-IR"), "در انتظار"], [completedCount.toLocaleString("fa-IR"), "انجام‌شده"]].map(([value,label])=>(
+              <div key={label} className="rounded-2xl border border-white/10 bg-white/10 px-2 py-4 text-center backdrop-blur-sm md:px-4">
+                <p className="text-xl font-extrabold md:text-2xl">{value}</p>
+                <p className="mt-1 text-[10px] leading-5 text-indigo-100 md:text-xs">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Link href="/student-demo/courses" className="inline-flex min-h-10 w-fit items-center gap-2 rounded-xl border border-dena-border bg-white px-4 text-sm font-bold text-dena-brand transition hover:border-dena-brand hover:bg-dena-lavender">
+          <span aria-hidden="true">▤</span>
+          دیدن دوره‌های من
+        </Link>
+        <nav aria-label="فیلتر فعالیت‌ها" className="flex w-fit flex-wrap gap-1 rounded-2xl bg-dena-bg p-1.5">
+          {[["all","همه"],["ready","آماده انجام"],["pending","در انتظار"],["completed","انجام‌شده"]].map(([key,label])=>(
+            <Link key={key} href={key==="all"?"/student-demo/assessments":`/student-demo/assessments?filter=${key}`} aria-current={filter===key?"page":undefined}
+              className={`rounded-xl px-3 py-2.5 text-xs font-bold transition-colors ${filter===key?"bg-white text-dena-brand shadow-sm":"text-dena-muted hover:text-dena-brand"}`}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {filter==="all"&&<Card className="relative overflow-hidden rounded-[24px] border-dena-brand/15 bg-gradient-to-l from-dena-lavender/80 to-white p-5 md:p-6">
+        <div aria-hidden="true" className="absolute -left-10 -top-12 size-32 rounded-full bg-violet-100/60 blur-xl" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-right">
+            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700">پیشنهاد برای امروز</span>
+            <h3 className="mt-3 text-lg font-extrabold text-dena-deep">آزمون فصل سوم ریاضی</h3>
+            <p className="mt-1 text-sm text-dena-muted">ریاضی دهم · تابع و نمودار · حدود ۱۵ دقیقه</p>
+          </div>
+          <Link href="/student-demo/assessments/math-7-practice" className={buttonClassName()+" inline-flex min-h-11 items-center justify-center gap-2 px-5"}>
+            <span>جزئیات و شروع آزمون</span><span aria-hidden="true">←</span>
+          </Link>
+        </div>
+      </Card>}
+
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-dena-muted">برنامهٔ درسی</p>
+            <h3 className="mt-1 text-xl font-extrabold text-dena-deep">{filter==="all"?"همهٔ فعالیت‌ها":filter==="ready"?"فعالیت‌های آماده":filter==="pending"?"فعالیت‌های در انتظار":"فعالیت‌های انجام‌شده"}</h3>
+          </div>
+          <span className="rounded-full bg-dena-bg px-3 py-1.5 text-xs font-bold text-dena-muted">{filtered.length.toLocaleString("fa-IR")} فعالیت</span>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {filtered.map(item=>{
+            const ready=item.status==="ready";
+            const completed=item.status==="completed";
+            const badge=completed?"bg-emerald-50 text-emerald-700":ready?"bg-dena-lavender text-dena-brand":"bg-amber-50 text-amber-800";
+            const icon=completed?"✓":ready?"✦":"◷";
+            return <Card key={item.id} className="group overflow-hidden rounded-[24px] border-dena-border p-0 transition duration-200 hover:-translate-y-0.5 hover:border-dena-brand/25 hover:shadow-lg">
+              <div className={`flex items-center justify-between gap-4 border-b border-dena-border p-5 md:px-6 ${ready?"bg-gradient-to-l from-dena-lavender/70 to-white":completed?"bg-gradient-to-l from-emerald-50 to-white":"bg-gradient-to-l from-amber-50 to-white"}`}>
+                <div className="min-w-0 text-right">
+                  <h4 className="truncate font-extrabold text-dena-deep">{item.title}</h4>
+                  <p className="mt-1 text-xs text-dena-muted">{item.course}</p>
+                </div>
+                <span className={`grid size-11 shrink-0 place-items-center rounded-2xl text-lg font-extrabold ${badge}`} aria-hidden="true">{icon}</span>
+              </div>
+              <div className="space-y-4 p-5 md:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${badge}`}>{item.label}</span>
+                  <span className="text-xs text-dena-muted">{completed?"آخرین فعالیت":ready?"زمان پیشنهادی":"زمان برنامه‌ریزی‌شده"}: {item.date}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dena-border pt-4">
+                  <span className="text-xs text-dena-muted">{completed?"آزمون ثبت‌شده":ready?"آمادهٔ شروع":"در انتظار آماده‌شدن"}</span>
+                  <Link href={`/student-demo/assessments/${item.id}`} className="inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-sm font-bold text-dena-brand transition hover:bg-dena-lavender">
+                    {completed?"مشاهده نتیجه":ready?"جزئیات و شروع":"مشاهده جزئیات"}
+                  </Link>
+                </div>
+              </div>
+            </Card>;
+          })}
+        </div>
+        {filtered.length===0&&<Card className="rounded-[24px] border-dena-border p-8 text-center text-sm text-dena-muted">در این وضعیت فعالیتی برای نمایش نیست.</Card>}
+      </section>
+      <p className="rounded-2xl bg-dena-bg px-4 py-3 text-xs leading-6 text-dena-muted">فعالیت‌ها و وضعیت‌ها برای پیش‌نمایش هستند؛ نتیجهٔ واقعی ثبت نمی‌شود.</p>
     </div>
-    {filter==="all"&&<Card className="flex flex-wrap items-center justify-between gap-5 rounded-[20px] bg-dena-lavender/40 p-6"><div className="text-right"><p className="text-xs text-dena-muted">زمان پیشنهادی: امروز · دوره: ریاضی دهم</p><h3 className="mt-2 text-lg font-extrabold text-dena-deep">آزمون فصل سوم ریاضی</h3><span className="mt-2 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">آماده انجام</span></div><Link href="/student-demo/assessments/math-7-practice" className={buttonClassName()}>شروع آزمون</Link></Card>}
-    <div className="overflow-hidden rounded-[20px] border border-dena-border bg-white">{filtered.map((item,index)=><div key={item.id} className={`flex flex-wrap items-center justify-between gap-4 p-5 ${index?"border-t border-dena-border":""}`}><div className="flex flex-wrap items-center gap-4"><span className={`rounded-full px-3 py-2 text-xs font-bold ${item.status==="completed"?"bg-emerald-50 text-emerald-700":item.status==="pending"?"bg-amber-50 text-amber-800":"bg-dena-lavender text-dena-brand"}`}>{item.label}</span><span className="text-sm text-dena-muted">{item.course}</span><span className="font-bold text-dena-deep">{item.title}</span></div>{item.status==="pending"?<span className="text-xs text-dena-muted">{item.date}</span>:<Link href={`/student-demo/assessments/${item.id}`} className="rounded-lg px-4 py-2 text-sm font-semibold text-dena-brand hover:bg-dena-lavender">{item.status==="completed"?"مشاهده نتیجه":"شروع آزمون"}</Link>}</div>)}</div>
-    <p className="text-xs leading-6 text-dena-muted">فعالیت‌ها و وضعیت‌ها برای پیش‌نمایش هستند؛ نتیجهٔ واقعی ثبت نمی‌شود.</p>
-  </div>;
+  );
 }
 function GrowthDemo() {
-  const courses=[{name:"ریاضی دهم",progress:33,detail:"جلسه ۸ از ۲۴ · در حال پیشرفت"},{name:"فیزیک دهم",progress:27,detail:"جلسه ۵ از ۱۸ · در حال پیشرفت"},{name:"شیمی دهم",progress:12,detail:"جلسه ۲ از ۱۶ · شروع‌شده"}];
-  const activity=[{when:"امروز",text:"جلسه ۷ ریاضی دهم تکمیل شد"},{when:"دیروز",text:"آزمون یادگیری تابع با موفقیت انجام شد"},{when:"۳ روز پیش",text:"مرور مجدد یک جلسه تکمیل شد"}];
-  return <div>
-    <div className="space-y-4 md:hidden">
-      <header className="space-y-1 text-right"><h2 className="text-base font-extrabold text-dena-deep">مسیر رشد من</h2><p className="text-xs leading-6 text-dena-muted">پیشرفت یادگیری و قدم‌های بعدی‌ات را ببین.</p></header>
-      <Card className="space-y-4 rounded-2xl border-dena-brand p-5">
-        <div className="flex items-center justify-between gap-3"><span className="rounded-full bg-dena-lavender px-2.5 py-1 text-[11px] font-bold text-dena-brand">پیشنهادی امروز</span><h3 className="text-[13px] font-semibold text-dena-muted">قدم بعدی شما</h3></div>
-        <div className="space-y-1 text-right"><p className="text-lg font-extrabold text-dena-deep">ادامه جلسه ۸ — تابع و نمودار</p><p className="text-xs text-dena-muted">ریاضی دهم</p></div>
-        <Link href="/student-demo/courses/math-7/lessons/3" className={buttonClassName()+" h-12 w-full"}>ادامه مسیر یادگیری</Link>
-      </Card>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-2"><span className="rounded-full border border-dena-border bg-dena-bg px-3 py-1.5 text-xs font-bold text-dena-brand">ریاضی دهم ▼</span><h3 className="text-base font-extrabold text-dena-deep">روند رشد من</h3></div>
-        <div className="space-y-3 rounded-xl border border-dena-border bg-dena-bg p-3">
-          <p className="text-right text-[11px] font-semibold text-dena-muted">روند عملکرد آموزشی</p>
-          <div className="relative h-[200px] overflow-hidden rounded-xl border border-dena-border bg-dena-bg">
-            <svg viewBox="0 0 300 200" role="img" aria-label="روند نمونهٔ عملکرد آموزشی از ۴۲ به ۶۸" className="h-full w-full">
-              {[35,75,115,155].map(y=><line key={y} x1="4" y1={y} x2="296" y2={y} stroke="#e5e1ed" strokeWidth="1"/>)}
-              <polyline points="10,150 57,120 104,95 151,125 198,75 245,98 290,58" fill="none" stroke="#5b4ce2" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-              {[[10,150],[57,120],[104,95],[151,125],[198,75],[245,98],[290,58]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r="5" fill={i===3?"#f0a34a":"#42cfa7"} stroke="white" strokeWidth="2"/>)}
-              <text x="7" y="46" fontSize="10" fill="#42cfa7">مرور درس تکمیل شد</text><text x="130" y="145" fontSize="10" fill="#c46500">نیاز به مرور</text>
-              <text x="10" y="188" fontSize="9" fill="#5b4ce2">شروع دوره</text><text x="64" y="188" fontSize="9" fill="#756f83">ارزیابی</text><text x="120" y="188" fontSize="9" fill="#756f83">فصل اول</text><text x="175" y="188" fontSize="9" fill="#756f83">فصل دوم</text><text x="224" y="188" fontSize="9" fill="#756f83">مرور مجدد</text><text x="270" y="188" fontSize="9" fill="#5b4ce2">اکنون</text>
-            </svg>
+  const courses = [
+    { id: "math-7", name: "ریاضی دهم", provider: "مؤسسه آموزشی البرز", progress: 75, detail: "۱۸ جلسه از ۲۴ جلسه", tone: "bg-indigo-500" },
+    { id: "science-7", name: "فیزیک دهم", provider: "آموزشگاه نور دانش", progress: 60, detail: "۱۲ جلسه از ۲۰ جلسه", tone: "bg-cyan-500" },
+    { id: "chemistry-10", name: "شیمی دهم", provider: "مرکز علمی پژوهان", progress: 45, detail: "۸ جلسه از ۱۸ جلسه", tone: "bg-emerald-500" },
+  ];
+  const activity = [
+    { day: "امروز", title: "جلسهٔ تابع و نمودار را دیدی", detail: "ریاضی دهم", icon: "✓", tone: "bg-emerald-50 text-emerald-700" },
+    { day: "دیروز", title: "تمرین نور را مرور کردی", detail: "فیزیک دهم", icon: "↻", tone: "bg-cyan-50 text-cyan-700" },
+    { day: "۳ روز پیش", title: "جلسهٔ ساختار اتم را تکمیل کردی", detail: "شیمی دهم", icon: "✓", tone: "bg-violet-50 text-violet-700" },
+  ];
+
+  return (
+    <div dir="rtl" className="space-y-6 text-right md:space-y-8">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:px-8 md:py-8">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-50">
+              <span className="size-1.5 rounded-full bg-emerald-300" />
+              گزارش یادگیری تو · دادهٔ نمونه
+            </span>
+            <h2 className="mt-4 text-2xl font-extrabold leading-relaxed md:text-[32px]">مسیر رشد من</h2>
+            <p className="mt-1 text-sm leading-7 text-indigo-100 md:text-base">پیشرفت دوره‌ها، فعالیت‌های اخیر و قدم بعدی یادگیری‌ات را یک‌جا ببین.</p>
           </div>
-          <div className="grid grid-cols-3 divide-x divide-x-reverse divide-dena-border rounded-xl border border-dena-border bg-white px-2 py-3 text-right">
-            {[["شروع دوره","۴۲","text-dena-deep"],["تغییر","+۲۶","text-emerald-600"],["اکنون","۶۸","text-dena-brand"]].map(([label,value,tone])=><div key={label} className="px-2"><p className="text-[11px] text-dena-muted">{label}</p><p className={`mt-1 text-base font-extrabold ${tone}`}>{value}</p></div>)}
+          <div className="grid grid-cols-3 gap-2.5 sm:min-w-[390px] md:gap-3">
+            {[
+              ["۳", "دورهٔ فعال"],
+              ["۴", "جلسهٔ این هفته"],
+              ["۶۸٪", "هدف هفتگی"],
+            ].map(([value, label]) => (
+              <div key={label} className="rounded-2xl border border-white/10 bg-white/10 px-2 py-4 text-center backdrop-blur-sm md:px-4">
+                <p className="text-xl font-extrabold md:text-2xl">{value}</p>
+                <p className="mt-1 text-[10px] leading-5 text-indigo-100 md:text-xs">{label}</p>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="rounded-xl border border-dena-border bg-white p-3 text-right">
-          <p className="text-xs text-dena-muted">دوره‌های من</p><div className="mt-2 flex items-center justify-between gap-3"><span className="text-xs text-dena-muted">جلسه ۸ از ۲۴ · ۳۳٪ پیشرفت</span><span className="text-sm font-extrabold text-dena-deep">ریاضی دهم</span></div>
-          <div className="mt-2 h-2 rounded-full bg-dena-lavender"><div className="h-2 w-[33%] rounded-full bg-dena-mint"/></div>
-          <Link href="/student-demo/courses/math-7" className="mt-3 inline-block text-xs font-bold text-dena-brand">ادامه ←</Link>
-        </div>
-      </Card>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <div className="flex items-center justify-between gap-3"><Link href="/student-demo/courses/math-7" className="text-xs font-bold text-dena-brand">مشاهده دوره ←</Link><h3 className="font-extrabold text-dena-deep">مسیر یادگیری ریاضی</h3></div>
-        <ol className="space-y-2">{[{title:"دامنه تابع",session:"جلسه ۶",done:true},{title:"مفهوم تابع",session:"جلسه ۷",done:true},{title:"تابع و نمودار",session:"جلسه ۸",active:true},{title:"انواع نمودار",session:"جلسه ۹"}].map((item,i)=><li key={item.title} className="flex items-center gap-3 rounded-xl border border-dena-border p-3"><span className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold ${item.done?"bg-emerald-50 text-emerald-700":item.active?"bg-dena-lavender text-dena-brand":"bg-dena-bg text-dena-muted"}`}>{item.done?"✓":i+6}</span><span className="flex-1 text-right"><span className="block text-sm font-semibold text-dena-deep">{item.title}</span><span className="text-xs text-dena-muted">{item.session}</span></span></li>)}</ol>
-      </Card>
-      <Card className="space-y-3 rounded-2xl p-4"><h3 className="text-right font-extrabold text-dena-deep">دستاوردهای اخیر</h3>{activity.map(a=><div key={a.text} className="flex justify-between gap-3 border-t border-dena-border pt-3"><p className="text-right text-sm">{a.text}</p><span className="shrink-0 text-xs text-dena-muted">{a.when}</span></div>)}</Card>
-      <p className="text-xs leading-6 text-dena-muted">اعداد و فعالیت‌ها نمونه هستند و به حساب واقعی متصل نیستند.</p>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
+        <Card className="relative overflow-hidden rounded-[24px] border-0 bg-[#f0edff] p-5 md:p-6">
+          <div aria-hidden="true" className="absolute -left-8 -top-8 size-32 rounded-full bg-white/70 blur-xl" />
+          <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+            <div>
+              <span className="inline-flex rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-dena-brand">قدم بعدی پیشنهادی</span>
+              <h3 className="mt-3 text-lg font-extrabold text-dena-deep">ادامهٔ جلسهٔ تابع و نمودار</h3>
+              <p className="mt-1 text-sm text-dena-muted">ریاضی دهم · جلسهٔ ۸ از ۲۴</p>
+            </div>
+            <Link href="/student-demo/courses/math-7/lessons/3" className={buttonClassName() + " inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-5"}>
+              ادامهٔ یادگیری <span aria-hidden="true">←</span>
+            </Link>
+          </div>
+        </Card>
+        <Card className="flex items-center gap-4 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div className="grid size-[76px] shrink-0 place-items-center rounded-full" style={{ background: "conic-gradient(#27c9a4 0 68%, #eeeaff 68% 100%)" }}>
+            <div className="grid size-[58px] place-items-center rounded-full bg-white text-sm font-extrabold text-dena-deep">۶۸٪</div>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-dena-muted">پیشرفت هفتگی</p>
+            <h3 className="mt-1 font-extrabold text-dena-deep">ریتم خوبی داری!</h3>
+            <p className="mt-1 text-xs leading-6 text-dena-muted">۴ جلسه و ۲ تمرین در این هفته تکمیل شده است.</p>
+          </div>
+        </Card>
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">
+        <Card className="space-y-5 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-dena-muted">بر پایهٔ فعالیت‌های ثبت‌شده در دمو</p>
+              <h3 className="mt-1 text-lg font-extrabold text-dena-deep">روند یادگیری</h3>
+            </div>
+            <span className="rounded-full bg-dena-bg px-3 py-1.5 text-xs font-bold text-dena-muted">ریاضی دهم</span>
+          </div>
+          <div className="rounded-2xl bg-dena-bg p-4">
+            <div className="flex items-center justify-between text-[11px] text-dena-muted"><span>شاخص نمونه</span><span>شروع دوره تا امروز</span></div>
+            <div className="mt-4 grid grid-cols-6 items-end gap-2" role="img" aria-label="روند نمونهٔ شاخص یادگیری در شش مقطع">
+              {[42, 48, 56, 53, 62, 68].map((value, index) => (
+                <div key={index} className="flex flex-col items-center gap-2">
+                  <span className="text-[10px] font-bold text-dena-muted">{value.toLocaleString("fa-IR")}</span>
+                  <div className="flex h-32 w-full items-end rounded-t-lg bg-white">
+                    <div className={"w-full rounded-t-lg " + (index === 5 ? "bg-dena-brand" : "bg-dena-mint")} style={{ height: value + "%" }} />
+                  </div>
+                  <span className="text-center text-[9px] leading-4 text-dena-muted">{["شروع", "ارزیابی", "فصل ۱", "مرور", "فصل ۲", "اکنون"][index]}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 divide-x divide-x-reverse divide-dena-border rounded-2xl border border-dena-border bg-white px-2 py-3 text-right">
+            {[["شروع دوره", "۴۲", "text-dena-deep"], ["تغییر", "+۲۶", "text-emerald-600"], ["اکنون", "۶۸", "text-dena-brand"]].map(([label, value, tone]) => (
+              <div key={label} className="px-3">
+                <p className="text-[11px] text-dena-muted">{label}</p>
+                <p className={"mt-1 text-lg font-extrabold " + tone}>{value}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs leading-6 text-dena-muted">این شاخص‌ها نمونه‌اند و نمرهٔ رسمی یا اثبات یادگیری محسوب نمی‌شوند.</p>
+        </Card>
+
+        <Card className="space-y-5 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div>
+            <p className="text-xs font-semibold text-dena-muted">نمای کلی</p>
+            <h3 className="mt-1 text-lg font-extrabold text-dena-deep">دوره‌های من</h3>
+          </div>
+          <div className="space-y-5">
+            {courses.map((course) => (
+              <div key={course.id} className="space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="text-right">
+                    <Link href={"/student-demo/courses/" + course.id} className="text-sm font-extrabold text-dena-deep hover:text-dena-brand">{course.name}</Link>
+                    <p className="mt-1 text-[11px] text-dena-muted">{course.provider}</p>
+                  </div>
+                  <span className="shrink-0 text-sm font-extrabold text-dena-brand">{course.progress.toLocaleString("fa-IR")}٪</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-dena-lavender">
+                  <div className={"h-full rounded-full " + course.tone} style={{ width: course.progress + "%" }} />
+                </div>
+                <p className="text-[11px] text-dena-muted">{course.detail}</p>
+              </div>
+            ))}
+          </div>
+          <Link href="/student-demo/courses" className="flex min-h-10 items-center justify-center rounded-xl border border-dena-border text-xs font-bold text-dena-brand transition hover:bg-dena-lavender">رفتن به دوره‌های من</Link>
+        </Card>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
+        <Card className="space-y-4 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-dena-muted">به‌تازگی</p>
+              <h3 className="mt-1 text-lg font-extrabold text-dena-deep">فعالیت‌های یادگیری</h3>
+            </div>
+            <Link href="/student-demo/assessments" className="text-xs font-bold text-dena-brand hover:underline">تمرین‌ها و آزمون‌ها ←</Link>
+          </div>
+          <ol className="space-y-3">
+            {activity.map((item) => (
+              <li key={item.title} className="flex items-center gap-3 rounded-2xl border border-dena-border bg-white p-3.5">
+                <span className={"grid size-10 shrink-0 place-items-center rounded-xl text-sm font-extrabold " + item.tone} aria-hidden="true">{item.icon}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-dena-deep">{item.title}</p>
+                  <p className="mt-1 text-xs text-dena-muted">{item.detail}</p>
+                </div>
+                <span className="shrink-0 text-[11px] text-dena-muted">{item.day}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+
+        <Card className="flex flex-col justify-between gap-5 rounded-[24px] border-dena-border bg-gradient-to-bl from-white to-dena-lavender/60 p-5 md:p-6">
+          <div>
+            <span className="inline-flex rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-dena-brand">نشان این هفته</span>
+            <div className="mt-4 flex items-center gap-4">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-100 text-2xl text-amber-600" aria-hidden="true">✦</span>
+              <div>
+                <h3 className="font-extrabold text-dena-deep">پیوستگی در یادگیری</h3>
+                <p className="mt-1 text-sm leading-6 text-dena-muted">چند روز پیاپی برای یادگیری وقت گذاشتی.</p>
+              </div>
+            </div>
+          </div>
+          <Link href="/student-demo/elite-club" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-dena-brand/20 bg-white px-4 text-xs font-bold text-dena-brand transition hover:border-dena-brand">دیدن فرصت‌های باشگاه نخبگان</Link>
+        </Card>
+      </section>
+
+      <p className="rounded-2xl bg-dena-bg px-4 py-3 text-xs leading-6 text-dena-muted">تمام داده‌های این صفحه برای پیش‌نمایش رابط هستند و به حساب واقعی وصل نیستند.</p>
     </div>
-    <div className="hidden space-y-6 md:block">
-      <header className="space-y-2 text-right"><h2 className="text-2xl font-extrabold text-dena-deep">مسیر رشد من</h2><p className="text-sm text-dena-muted">پیشرفت یادگیری و قدم‌های بعدی‌ات را در یک مسیر ببین.</p></header>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="space-y-5 p-5 md:p-6"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">پیشنهادی امروز</span><h3 className="font-extrabold text-dena-deep">قدم بعدی یادگیری</h3></div><div className="text-right"><p className="text-lg font-extrabold text-dena-deep">ادامه جلسه ۸ — تابع و نمودار</p><p className="mt-2 text-sm text-dena-muted">دوره مرتبط: ریاضی دهم</p></div><Link href="/student-demo/courses/math-7/lessons/3" className={buttonClassName()}>ادامه یادگیری</Link></Card>
-        <Card className="space-y-5 p-5 md:p-6"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">در حال پیشرفت</span><h3 className="font-extrabold text-dena-deep">وضعیت فعلی شما</h3></div><div className="space-y-2 text-right"><p className="text-lg font-extrabold">ریاضی دهم</p><p className="text-sm text-dena-muted">مرحله فعلی: تابع و نمودار</p><p className="text-sm text-dena-muted">جلسه فعال: جلسه ۸ از ۲۴</p></div></Card>
-      </div>
-      <Card className="space-y-5 p-5 md:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3"><span className="rounded-lg border border-dena-border px-3 py-2 text-sm">ریاضی دهم⌄</span><h3 className="font-extrabold text-dena-deep">روند رشد من</h3></div>
-        <div className="overflow-x-auto"><svg viewBox="0 0 700 250" role="img" aria-label="روند نمونهٔ عملکرد آموزشی از امتیاز ۴۲ به ۶۸" className="min-w-[560px] w-full">
-          {[50,100,150,200].map(y=><line key={y} x1="28" y1={y} x2="680" y2={y} className="stroke-dena-border" strokeDasharray="4 6"/>)}
-          <polyline points="40,177 170,105 300,125 430,75 560,98 660,58" fill="none" stroke="currentColor" className="text-dena-brand" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-          {[[40,177],[170,105],[300,125],[430,75],[560,98],[660,58]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r="7" className="fill-dena-mint stroke-white" strokeWidth="3"/>)}
-          <text x="40" y="235" className="fill-dena-muted text-[11px]">شروع دوره</text><text x="190" y="235" className="fill-dena-muted text-[11px]">مرور مجدد</text><text x="365" y="235" className="fill-dena-muted text-[11px]">فصل دوم</text><text x="600" y="235" className="fill-dena-muted text-[11px]">اکنون</text>
-        </svg></div>
-        <div className="grid gap-3 rounded-xl bg-dena-bg p-4 sm:grid-cols-3 text-right">{[["شروع دوره","۴۲"],["تغییر","+۲۶"],["اکنون","۶۸"]].map(([a,b])=><div key={a}><p className="text-xs text-dena-muted">{a}</p><p className="mt-1 text-xl font-extrabold text-dena-brand">{b}</p></div>)}</div>
-        <p className="text-xs leading-6 text-dena-muted">اعداد نمونه‌اند و برای نمایش روند هستند؛ نمرهٔ رسمی یا اثبات یادگیری نیستند.</p>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Card className="space-y-5 p-5 md:p-6"><div className="flex items-center justify-between"><Link href="/student-demo/courses/math-7" className="text-sm font-bold text-dena-brand">مشاهده دوره ←</Link><h3 className="font-extrabold text-dena-deep">مسیر یادگیری دوره</h3></div><ol className="space-y-3">{["دامنه تابع · جلسه ۶","مفهوم تابع · جلسه ۷","تابع و نمودار · جلسه ۸","آزمون یادگیری فصل سوم · جلسه آزمون","انواع نمودار · جلسه ۹"].map((x,i)=><li key={x} className="flex items-center gap-3 rounded-xl border border-dena-border p-3"><span className={`grid size-8 place-items-center rounded-full text-xs font-bold ${i<2?"bg-emerald-50 text-emerald-700":i===2?"bg-dena-lavender text-dena-brand":"bg-dena-bg text-dena-muted"}`}>{i<2?"✓":i+6}</span><span className="text-sm font-semibold">{x}</span></li>)}</ol></Card>
-        <div className="space-y-4"><Card className="space-y-4 p-5"><h3 className="font-extrabold text-dena-deep">دوره‌های در حال رشد</h3>{courses.map(c=><div key={c.name} className="space-y-2 border-t border-dena-border pt-3"><div className="flex justify-between gap-2"><span className="text-xs text-dena-muted">{c.progress}٪ پیشرفت</span><span className="text-sm font-bold">{c.name}</span></div><p className="text-xs text-dena-muted">{c.detail}</p><div className="h-2 rounded-full bg-dena-lavender"><div className="h-2 rounded-full bg-dena-mint" style={{width:`${c.progress}%`}}/></div></div>)}</Card>
-        <Card className="space-y-3 p-5"><h3 className="font-extrabold text-dena-deep">دستاوردهای اخیر</h3>{activity.map(a=><div key={a.text} className="flex justify-between gap-3 border-t border-dena-border pt-3"><p className="text-sm">{a.text}</p><span className="shrink-0 text-xs text-dena-muted">{a.when}</span></div>)}</Card></div>
-      </div>
-      <p className="text-xs leading-6 text-dena-muted">تمام داده‌های این صفحه برای پیش‌نمایش رابط هستند.</p>
-    </div>
-  </div>;
+  );
 }
 
 function ProfileDemo({ edit = false }: { edit?: boolean }) {
-  if(edit) return <div>
-    <div className="mx-auto max-w-3xl space-y-4 md:hidden">
-      <header className="flex items-center justify-between gap-3"><Link href="/student-demo/profile" className="text-sm font-semibold text-dena-brand">انصراف</Link><h2 className="text-base font-extrabold text-dena-deep">ویرایش اطلاعات</h2></header>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-2 text-right text-xs font-semibold text-dena-muted"><span>نام خانوادگی</span><input readOnly value="علوی" className="w-full rounded-xl border border-dena-border bg-white px-3 py-3 text-sm font-medium text-dena-deep outline-none"/></label>
-          <label className="space-y-2 text-right text-xs font-semibold text-dena-muted"><span>نام</span><input readOnly value="محمد" className="w-full rounded-xl border border-dena-border bg-white px-3 py-3 text-sm font-medium text-dena-deep outline-none"/></label>
-        </div>
-      </Card>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <div className="text-right"><h3 className="font-extrabold text-dena-deep">اطلاعات سیستمی (غیرقابل ویرایش)</h3></div>
-        <div className="space-y-3 border-t border-dena-border pt-3">
-          <div className="flex items-center justify-between gap-4 text-right"><span className="text-sm font-semibold text-dena-deep">دهم تجربی</span><span className="text-xs text-dena-muted">پایه و رشته</span></div>
-          <div className="flex items-center justify-between gap-4 border-t border-dena-border pt-3 text-right"><span dir="ltr" className="text-sm font-semibold text-dena-deep">۰۹۱۲••••••••</span><span className="text-xs text-dena-muted">شماره ورود</span></div>
-        </div>
-      </Card>
-      <div className="space-y-3">
-        <button type="button" disabled className={buttonClassName()+" h-12 w-full opacity-60"}>ذخیره تغییرات</button>
-        <Link href="/student-demo/profile" className="flex h-11 w-full items-center justify-center rounded-xl border border-dena-border bg-white text-sm font-semibold text-dena-muted">انصراف</Link>
-        <p className="text-center text-xs leading-6 text-dena-muted">این صفحه پیش‌نمایش است؛ تغییرات در حساب واقعی ذخیره نمی‌شوند.</p>
-      </div>
-    </div>
-    <div className="mx-auto hidden max-w-3xl md:block"><Card className="space-y-5 rounded-[22px] p-6 md:p-8"><Link href="/student-demo/profile" className="text-sm font-bold text-dena-brand">بازگشت به پروفایل ←</Link><h2 className="text-2xl font-extrabold text-dena-deep">ویرایش پروفایل</h2><label className="block space-y-2 text-sm"><span>نام و نام خانوادگی</span><input readOnly value="محمد علوی" className="w-full rounded-xl border border-dena-border bg-dena-bg px-4 py-3"/></label><p className="text-xs text-dena-muted">در پیش‌نمایش امکان ذخیرهٔ اطلاعات واقعی وجود ندارد.</p><button type="button" disabled className={buttonClassName()+" opacity-60"}>ذخیرهٔ تغییرات</button></Card></div>
-  </div>;
-  return <div>
-    <div className="space-y-4 md:hidden">
-      <header className="text-right"><h2 className="text-base font-extrabold text-dena-deep">پروفایل کاربری</h2></header>
-      <Card className="flex items-center justify-between gap-3 rounded-2xl p-4">
-        <Link href="/student-demo/profile/edit" className="shrink-0 rounded-xl border border-dena-border px-3 py-2 text-sm font-bold text-dena-brand">ویرایش</Link>
-        <div className="flex min-w-0 items-center gap-3 text-right">
-          <div className="grid size-12 shrink-0 place-items-center rounded-full bg-dena-lavender text-lg font-extrabold text-dena-brand" aria-hidden="true">م</div>
-          <div><h3 className="font-extrabold text-dena-deep">محمد علوی</h3><p className="mt-1 text-xs text-dena-muted">پایه دهم تجربی</p></div>
-        </div>
-      </Card>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <h3 className="text-right font-extrabold text-dena-deep">اطلاعات شخصی</h3>
-        <div className="space-y-3 border-t border-dena-border pt-3 text-right">
-          <div><p className="text-xs text-dena-muted">نام و نام خانوادگی</p><p className="mt-1 text-sm font-semibold text-dena-deep">محمد علوی</p></div>
-          <div className="flex items-center justify-between gap-3 border-t border-dena-border pt-3">
-            <Link href="/student-demo/profile/change-phone" className="shrink-0 text-sm font-semibold text-dena-brand">تغییر شماره</Link>
-            <div><p className="text-xs text-dena-muted">شماره ورود</p><p dir="ltr" className="mt-1 text-sm font-semibold text-dena-deep">۰۹۱۲••••••••</p></div>
-          </div>
-          <p className="text-xs leading-6 text-dena-muted">تغییر شماره موبایل نیاز به تأیید شماره جدید دارد</p>
-        </div>
-      </Card>
-      <Card className="space-y-4 rounded-2xl p-4">
-        <h3 className="text-right font-extrabold text-dena-deep">اطلاعات تحصیلی</h3>
-        <div className="grid grid-cols-2 gap-3 border-t border-dena-border pt-3 text-right">
-          <div><p className="text-xs text-dena-muted">رشته</p><p className="mt-1 text-sm font-semibold text-dena-deep">تجربی</p></div>
-          <div><p className="text-xs text-dena-muted">پایه</p><p className="mt-1 text-sm font-semibold text-dena-deep">دهم</p></div>
-        </div>
-      </Card>
-      <Link href="/student-demo/profile/privacy" className="flex items-center justify-between rounded-2xl border border-dena-border bg-white p-4 text-right">
-        <span className="text-lg text-dena-muted" aria-hidden="true">‹</span><span className="text-sm font-semibold text-dena-deep">حریم خصوصی و داده‌ها</span>
+  if (edit) return (
+    <div dir="rtl" className="mx-auto max-w-4xl space-y-5 text-right">
+      <Link href="/student-demo/profile" className="inline-flex items-center gap-2 text-sm font-bold text-dena-brand hover:underline">
+        <span aria-hidden="true">→</span> بازگشت به پروفایل
       </Link>
-      <button type="button" disabled className="w-full rounded-2xl border border-rose-200 bg-white px-4 py-3 text-sm font-bold text-rose-600 opacity-80">خروج از حساب کاربری</button>
-      <p className="text-xs leading-6 text-dena-muted">اطلاعات نمایشی است و به حساب دانش‌آموز متصل نیست.</p>
+      <Card className="overflow-hidden rounded-[24px] border-dena-border p-0">
+        <div className="border-b border-dena-border bg-gradient-to-l from-dena-lavender to-white px-5 py-6 md:px-7">
+          <p className="text-xs font-bold text-dena-brand">اطلاعات حساب</p>
+          <h2 className="mt-2 text-xl font-extrabold text-dena-deep md:text-2xl">ویرایش پروفایل</h2>
+          <p className="mt-1 text-sm leading-6 text-dena-muted">اطلاعات پایهٔ نمایشی حساب دانش‌آموز.</p>
+        </div>
+        <div className="space-y-5 p-5 md:p-7">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2 text-sm font-semibold text-dena-muted">
+              <span>نام</span>
+              <input readOnly value="محمد" className="w-full rounded-xl border border-dena-border bg-dena-bg px-4 py-3 text-dena-deep outline-none" />
+            </label>
+            <label className="space-y-2 text-sm font-semibold text-dena-muted">
+              <span>نام خانوادگی</span>
+              <input readOnly value="علوی" className="w-full rounded-xl border border-dena-border bg-dena-bg px-4 py-3 text-dena-deep outline-none" />
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2 text-sm font-semibold text-dena-muted">
+              <span>پایه و رشته</span>
+              <input readOnly value="دهم تجربی" className="w-full rounded-xl border border-dena-border bg-dena-bg px-4 py-3 text-dena-deep outline-none" />
+            </label>
+            <label className="space-y-2 text-sm font-semibold text-dena-muted">
+              <span>شماره ورود</span>
+              <input dir="ltr" readOnly value="۰۹۱۲••••••••" className="w-full rounded-xl border border-dena-border bg-dena-bg px-4 py-3 text-left text-dena-deep outline-none" />
+            </label>
+          </div>
+          <div className="flex flex-col gap-3 border-t border-dena-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs leading-6 text-dena-muted">این پیش‌نمایش به حساب واقعی متصل نیست؛ تغییرات ذخیره نمی‌شوند.</p>
+            <div className="flex gap-3">
+              <Link href="/student-demo/profile" className={buttonClassName("outline") + " inline-flex min-h-10 items-center justify-center px-4"}>انصراف</Link>
+              <button type="button" disabled className={buttonClassName() + " min-h-10 opacity-50"}>ذخیرهٔ تغییرات</button>
+            </div>
+          </div>
+        </div>
+      </Card>
     </div>
-    <div className="hidden space-y-5 md:block">
-      <header className="text-right"><h2 className="text-2xl font-extrabold text-dena-deep">پروفایل کاربری</h2><p className="mt-2 text-sm text-dena-muted">اطلاعات حساب و مشخصات ثبت‌شده‌ات را مدیریت کن.</p></header>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <Card className="space-y-4 p-5"><h3 className="font-extrabold text-dena-deep">محمد علوی</h3><p className="text-sm text-dena-muted">پایه دهم تجربی</p></Card>
-          <Card className="space-y-3 p-5"><h3 className="font-extrabold text-dena-deep">حریم خصوصی و داده‌ها</h3><p className="text-sm leading-7 text-dena-muted">مدیریت اطلاعات خصوصی و داده‌های مربوط به حساب شما بر اساس سیاست‌های دنا.</p><Link href="/student-demo/profile/privacy" className="inline-flex text-sm font-bold text-dena-brand">مشاهده تنظیمات حریم خصوصی ←</Link></Card>
+  );
+
+  const rows = [
+    { label: "نام و نام خانوادگی", value: "محمد علوی" },
+    { label: "شمارهٔ ورود", value: "۰۹۱۲••••••••", ltr: true },
+  ];
+
+  return (
+    <div dir="rtl" className="space-y-6 text-right md:space-y-8">
+      <h1 className="text-2xl font-extrabold text-dena-deep">پروفایل کاربری</h1>
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white shadow-[0_18px_45px_-24px_rgba(69,54,200,.62)] md:px-8 md:py-8">
+        <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+        <div aria-hidden="true" className="absolute bottom-[-76px] left-[34%] -z-10 size-48 rounded-full bg-cyan-300/10 blur-2xl" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <span className="grid size-16 shrink-0 place-items-center rounded-[22px] border border-white/20 bg-white/15 text-2xl font-extrabold text-white shadow-sm md:size-[76px]" aria-hidden="true">م</span>
+            <div>
+              <span className="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-indigo-50">حساب دانش‌آموز</span>
+              <h2 className="mt-2 text-2xl font-extrabold md:text-[30px]">محمد علوی</h2>
+              <p className="mt-1 text-sm text-indigo-100">پایهٔ دهم · علوم تجربی</p>
+            </div>
+          </div>
+          <Link href="/student-demo/profile/edit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-extrabold text-[#3729a8] shadow-sm transition hover:bg-indigo-50">
+            <span aria-hidden="true">✎</span> ویرایش اطلاعات
+          </Link>
         </div>
-        <div className="space-y-4">
-          <Card className="space-y-5 p-5"><div className="flex items-center justify-between gap-3"><Link href="/student-demo/profile/edit" className={buttonClassName("outline")}>ویرایش اطلاعات</Link><h3 className="font-extrabold text-dena-deep">اطلاعات شخصی</h3></div><div className="border-t border-dena-border pt-4 text-right"><p className="text-xs text-dena-muted">نام و نام خانوادگی</p><p className="mt-1 font-semibold">محمد علوی</p></div><div className="flex items-center justify-between gap-4 border-t border-dena-border pt-4"><Link href="/student-demo/profile/change-phone" className="text-sm font-semibold text-dena-brand">تغییر شماره موبایل</Link><div className="text-right"><p className="text-xs text-dena-muted">شماره ورود به حساب</p><p className="mt-1 font-semibold">۰۹۱۲••••••••</p></div></div><p className="text-xs text-dena-muted">تغییر شماره موبایل نیاز به تأیید شماره جدید دارد.</p></Card>
-          <Card className="space-y-4 p-5"><h3 className="font-extrabold text-dena-deep">اطلاعات تحصیلی</h3><div className="flex justify-start gap-12 border-t border-dena-border pt-4 text-right"><div><p className="text-xs text-dena-muted">رشته تحصیلی</p><p className="mt-1 font-semibold">علوم تجربی</p></div><div><p className="text-xs text-dena-muted">پایه تحصیلی</p><p className="mt-1 font-semibold">پایه دهم</p></div></div></Card>
-        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
+        <Card className="space-y-5 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-dena-muted">مشخصات حساب</p>
+              <h3 className="mt-1 text-lg font-extrabold text-dena-deep">اطلاعات شخصی</h3>
+            </div>
+            <span className="grid size-10 place-items-center rounded-xl bg-dena-lavender text-dena-brand" aria-hidden="true">◎</span>
+          </div>
+          <dl className="divide-y divide-dena-border">
+            {rows.map((row) => (
+              <div key={row.label} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-1 last:pb-1">
+                <dd dir={row.ltr ? "ltr" : undefined} className={"text-sm font-bold text-dena-deep " + (row.ltr ? "text-left" : "text-right")}>{row.value}</dd>
+                <dt className="text-xs text-dena-muted">{row.label}</dt>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dena-border pt-4">
+            <Link href="/student-demo/profile/change-phone" className="text-sm font-bold text-dena-brand hover:underline">تغییر شمارهٔ ورود</Link>
+            <span className="text-xs text-dena-muted">نیازمند تأیید شمارهٔ جدید</span>
+          </div>
+        </Card>
+
+        <Card className="space-y-5 rounded-[24px] border-dena-border p-5 md:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-dena-muted">مشخصات تحصیلی</p>
+              <h3 className="mt-1 text-lg font-extrabold text-dena-deep">وضعیت آموزشی</h3>
+            </div>
+            <span className="grid size-10 place-items-center rounded-xl bg-cyan-50 text-cyan-700" aria-hidden="true">▤</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+            <div className="rounded-2xl bg-dena-bg p-4">
+              <p className="text-xs text-dena-muted">پایهٔ تحصیلی</p>
+              <p className="mt-1 font-extrabold text-dena-deep">دهم</p>
+            </div>
+            <div className="rounded-2xl bg-dena-bg p-4">
+              <p className="text-xs text-dena-muted">رشته</p>
+              <p className="mt-1 font-extrabold text-dena-deep">علوم تجربی</p>
+            </div>
+          </div>
+          <p className="text-xs leading-6 text-dena-muted">این اطلاعات در پیش‌نمایش فقط برای نمایش چیدمان پروفایل استفاده می‌شوند.</p>
+        </Card>
       </div>
-      <p className="text-xs text-dena-muted">اطلاعات نمایشی است و به حساب دانش‌آموز متصل نیست.</p>
+
+      <section className="grid gap-4 md:grid-cols-2">
+        <Link href="/student-demo/profile/privacy" className="group flex items-start gap-4 rounded-[22px] border border-dena-border bg-white p-5 text-right transition hover:-translate-y-0.5 hover:border-dena-brand/30 hover:shadow-lg md:p-6">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-violet-50 text-lg text-violet-700" aria-hidden="true">◈</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold text-dena-deep">حریم خصوصی و داده‌ها</span>
+            <span className="mt-1 block text-sm leading-6 text-dena-muted">اطلاعات و دسترسی‌های مربوط به حساب را مرور کن.</span>
+          </span>
+          <span className="text-lg text-dena-muted transition group-hover:text-dena-brand" aria-hidden="true">←</span>
+        </Link>
+        <Link href="/student-demo/support" className="group flex items-start gap-4 rounded-[22px] border border-dena-border bg-white p-5 text-right transition hover:-translate-y-0.5 hover:border-dena-brand/30 hover:shadow-lg md:p-6">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-lg text-emerald-700" aria-hidden="true">?</span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-extrabold text-dena-deep">راهنمایی و پشتیبانی</span>
+            <span className="mt-1 block text-sm leading-6 text-dena-muted">برای پرسش‌های مربوط به حساب و یادگیری، درخواست بفرست.</span>
+          </span>
+          <span className="text-lg text-dena-muted transition group-hover:text-dena-brand" aria-hidden="true">←</span>
+        </Link>
+      </section>
+
+      <div className="flex flex-col items-start justify-between gap-3 rounded-[22px] border border-rose-100 bg-rose-50/60 p-5 sm:flex-row sm:items-center">
+        <div className="text-right">
+          <h3 className="text-sm font-extrabold text-rose-800">خروج از حساب کاربری</h3>
+          <p className="mt-1 text-xs leading-6 text-rose-700/80">در حالت پیش‌نمایش، خروج از حساب غیرفعال است.</p>
+        </div>
+        <button type="button" disabled className="inline-flex min-h-10 items-center justify-center rounded-xl border border-rose-200 bg-white px-4 text-sm font-bold text-rose-700 opacity-60">خروج از حساب</button>
+      </div>
+
+      <p className="rounded-2xl bg-dena-bg px-4 py-3 text-xs leading-6 text-dena-muted">اطلاعات نمایشی است و به حساب واقعی دانش‌آموز متصل نیست.</p>
     </div>
-  </div>;
+  );
 }
 function GenericDemo({ section }: { section: keyof typeof pages }) {
   if (section === "profile") return <ProfileDemo />;

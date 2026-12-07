@@ -43,7 +43,8 @@ jobs:
           - shard: auth
           - shard: course
           - shard: operations
-    # Ubuntu 24.04 provides the PostgreSQL 16 client used by backup/restore.
+    # PostgreSQL 16 client binaries are available from the Ubuntu 24.04 APT repos.
+    # Keep pg_dump/pg_restore verification reproducible across hosted runner upgrades.
     runs-on: ubuntu-24.04
     services:
       postgres:

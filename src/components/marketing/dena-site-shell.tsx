@@ -1,17 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import "./dena-homepage.css";
+import { DenaSiteNavigation } from "./dena-site-navigation";
 
-const siteLinks = [
-  ["درباره دنا", "/about"],
-  ["باشگاه نخبگان", "/elite-club"],
-  ["آزمون‌ها", "/assessments"],
-  ["مسیر رشد", "/growth"],
-  ["دوره‌ها", "/courses"],
-  ["خانه", "/"],
-];
-
-/** Last header action: an icon linking to the Android app download page. */
+/** Shared public header action: Android download icon and visible label. */
 export function DenaAndroidHeaderLink() {
   return (
     <Link
@@ -33,43 +25,48 @@ export function DenaAndroidHeaderLink() {
         <path d="M10 8.5v6m0 0-2.3-2.3M10 14.5l2.3-2.3" />
         <path d="M14.5 16h-1m-2.5 2.5h2" />
       </svg>
-      <span className="sr-only">دانلود اپ اندروید دنا</span>
+      <span className="dena-header__app-label">دانلود اپلیکیشن</span>
     </Link>
   );
 }
 
+/** Canonical public-site header. Android download stays visible alongside login/signup. */
 export function DenaSiteHeader() {
   return (
     <header className="dena-header">
       <div className="dena-header__actions">
         <Link className="dena-button dena-button--outline" href="/login">ورود</Link>
-        <Link className="dena-button dena-button--primary" href="/signup">ثبت‌نام</Link>
+        <Link className="dena-button dena-button--primary dena-header__signup" href="/signup" data-testid="dena-header-signup" aria-label="ثبت‌نام در دنا">ثبت‌نام</Link>
         <DenaAndroidHeaderLink />
       </div>
       <div className="dena-header__right">
-        <nav className="dena-nav" aria-label="ناوبری اصلی">
-          {siteLinks.map(([label, href]) => <Link className={href === "/" ? "is-active" : undefined} href={href} key={href}>{label}</Link>)}
-        </nav>
+        <DenaSiteNavigation />
         <Link className="dena-brand" href="/" aria-label="دنا، صفحهٔ اصلی">
-          <Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} />
+          <Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} priority />
         </Link>
       </div>
     </header>
   );
 }
 
+/** One canonical footer, shared by the homepage and every public-site subpage. */
 export function DenaSiteFooter() {
   return (
     <footer className="dena-footer">
-      <div className="dena-footer__main">
-        <div className="dena-footer__brand"><Link className="dena-brand dena-brand--footer" href="/" aria-label="صفحهٔ اصلی دنا"><Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} /></Link><p>آموزش تنها نیست؛ رشد همراه است.</p><small>اکوسیستم آموزشی دنا</small></div>
-        <div><h3>دنا</h3><Link href="/courses">دوره‌ها</Link><Link href="/growth">مسیر رشد</Link><Link href="/elite-club">باشگاه نخبگان</Link><Link href="/assessments">آزمون‌ها</Link><Link href="/about">درباره دنا</Link><Link href="/download/android">دانلود اپ اندروید</Link></div>
-        <div><h3>همکاری با دنا</h3><Link href="/institutes/request">ثبت‌نام مؤسسات</Link><Link href="/institutes/collaboration">سازمان‌ها و حامیان</Link></div>
-        <div><h3>راهنما</h3><Link href="/support">پشتیبانی فنی</Link><Link href="/student/privacy">قوانین و حریم خصوصی</Link></div>
-        <div><h3>تماس با دنا</h3><span>تلفن: ۰۲۱-۶۶۴۸۵۳۷۴</span><span>ایمیل: info@denaedu.ir</span><span>خیابان انقلاب، خیابان رازی، کوچه شهبازیان، پلاک ۲۲</span></div>
-      </div>
-      <div className="dena-footer__legal">حقوق پلتفرم و هویت دنا محفوظ است. حقوق محتوای آموزشی هر دوره متعلق به مؤسسه یا ارائه‌دهندهٔ آن است.</div>
-    </footer>
+        <div className="dena-footer__main">
+          <div className="dena-footer__brand"><Link className="dena-brand dena-brand--footer" href="/" aria-label="دنا، صفحهٔ اصلی"><Image src="/dena-app-logo.png" alt="دنا" width={119} height={72} /></Link><p>دنا، بستر آموزش، یادگیری و رشد دانش‌آموزان نوآفرین ایران.</p></div>
+          <div><h3>دنا</h3><Link href="/courses">دوره‌ها</Link><Link href="/growth">مسیر رشد</Link><Link href="/elite-club">باشگاه نخبگان</Link><Link href="/assessments">آزمون‌ها</Link><Link href="/about">درباره دنا</Link></div>
+          <div><h3>همکاری با دنا</h3><Link href="/institutes/request">ثبت‌نام مؤسسات</Link><Link href="/institutes/collaboration">سازمان‌ها و حامیان</Link></div>
+          <div><h3>راهنما</h3><Link href="/support">پشتیبانی فنی</Link><Link href="/privacy">حریم خصوصی</Link></div>
+          <div className="dena-footer__contact">
+            <h3>تماس با دنا</h3>
+            <a href="tel:+982166485374"><Image src="/figma/dena-home/footer-phone.svg" alt="" width={16} height={16} /><span>تلفن:</span><bdi dir="ltr">۰۲۱-۶۶۴۸۵۳۷۴</bdi></a>
+            <a href="mailto:info@denaes.ir"><Image src="/figma/dena-home/footer-mail.svg" alt="" width={16} height={16} /><span>ایمیل:</span><span>info@denaes.ir</span></a>
+            <p><Image src="/figma/dena-home/footer-map-pin.svg" alt="" width={16} height={16} /><span>آدرس:</span><span>خیابان انقلاب، خیابان رازی، کوچه شهبازیان، پلاک ۲۲</span></p>
+          </div>
+        </div>
+        <div className="dena-footer__legal">حقوق پلتفرم و هویت دنا محفوظ است. حقوق محتوای آموزشی هر دوره متعلق به مؤسسه یا ارائه‌دهندهٔ آن است.</div>
+      </footer>
   );
 }
 
