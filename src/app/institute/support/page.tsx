@@ -14,6 +14,10 @@ const labels: Record<SupportStatus, string> = {
   new: "جدید", in_progress: "در حال رسیدگی", waiting_requester: "منتظر پاسخ شما",
   resolved: "حل‌شده", closed: "بسته",
 };
+function statusLabel(value: string) {
+  const status = supportStatuses.find((candidate) => candidate === value);
+  return status ? labels[status] : "نامشخص";
+}
 const date = (value: Date) => new Intl.DateTimeFormat("fa-IR", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran",
 }).format(value);
@@ -73,7 +77,7 @@ export default async function InstituteSupportPage({ searchParams }: {
         <h2 id="institute-support-list" className="text-lg font-extrabold">درخواست‌های من</h2>
         {result.tickets.length ? result.tickets.map((ticket) => <Card key={ticket.id} className="space-y-2">
           <Link href={"/support/" + ticket.id} className="font-bold text-dena-brand hover:underline">{ticket.subject}</Link>
-          <p className="text-sm text-dena-muted">وضعیت: {labels[ticket.status]} · آخرین به‌روزرسانی: {date(ticket.updatedAt)}</p>
+          <p className="text-sm text-dena-muted">وضعیت: {statusLabel(ticket.status)} · آخرین به‌روزرسانی: {date(ticket.updatedAt)}</p>
           <p className="text-xs text-dena-muted">مهلت پاسخ: {ticket.firstRespondedAt ? "پاسخ داده شده" : date(ticket.firstResponseDueAt)}
             {ticket.status === "waiting_requester" ? " · زمان SLA حل تا پاسخ شما متوقف است" : ticket.status !== "resolved" && ticket.status !== "closed" ? " · مهلت حل: " + date(ticket.resolutionDueAt) : null}
           </p>
