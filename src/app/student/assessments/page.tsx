@@ -98,14 +98,14 @@ export default async function StudentAssessmentsPage({
         <form action="/student/assessments" method="get" className="rounded-[22px] border border-dena-border bg-white p-4 md:p-5">
           <input type="hidden" name="status" value={status} />
           <div className="flex flex-wrap items-end gap-4">
-            <label className="min-w-56 flex-1 text-sm font-bold text-dena-deep">
-              دوره
-              <select name="courseId" defaultValue={courseId}
+            <div className="min-w-56 flex-1 text-sm font-bold text-dena-deep">
+              <label htmlFor="assessment-course-filter">دوره</label>
+              <select id="assessment-course-filter" name="courseId" defaultValue={courseId}
                 className="mt-2 min-h-11 w-full rounded-xl border border-dena-border bg-white px-3 text-sm font-normal">
                 <option value="">همه دوره‌ها</option>
                 {courseResult.courses.map((course) => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
               </select>
-            </label>
+            </div>
             <button type="submit" className="min-h-11 rounded-xl bg-dena-brand px-5 text-sm font-bold text-white">اعمال فیلتر</button>
           </div>
           <nav className="mt-4 flex flex-wrap gap-2" aria-label="فیلتر وضعیت فعالیت">
