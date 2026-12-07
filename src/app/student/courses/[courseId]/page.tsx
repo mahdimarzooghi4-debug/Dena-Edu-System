@@ -10,6 +10,9 @@ import { StudentShell } from "../../../../components/student/student-shell";
 import { getServerAccessContext } from "../../../../server/access/actor";
 import { getStudentCourseDetail } from "../../../../server/student/course-detail";
 import { getStudentCourseTeam } from "../../../../server/student/course-team";
+import { getStudentCourseVideoSummary } from "../../../../server/student/video-progress";
+import { getStudentPractice } from "../../../../server/student/course-practice";
+import { hasStudentEntitlement } from "../../../../server/student/entitlement";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,9 +71,18 @@ export default async function StudentCourseDetailPage({
   if (!detail) notFound();
 
   const enrolled = detail.enrollmentStatus === "active";
-  const team = enrolled
-    ? await getStudentCourseTeam(actor.userId, courseId) ?? []
-    : [];
+  if (enrolled && !await hasStudentEntitlement(actor.userId, courseId)) notFound();
+  const [team, videos, practice] = enrolled
+    ? await Promise.all([
+      getStudentCourseTeam(actor.userId, courseId),
+      getStudentCourseVideoSummary(actor.userId, courseId),
+      getStudentPractice(actor.userId, courseId),
+    ])
+    : [[], [], null] as const;
+  if (!team || !videos || (enrolled && !await hasStudentEntitlement(actor.userId, courseId))) notFound();
+  const completedVideos = videos.filter((video) => video.completed).length;
+  const videoProgress = videos.length ? Math.round(completedVideos / videos.length * 100) : 0;
+  const nextVideo = videos.find((video) => !video.completed) ?? videos[0];
 
   return (
     <StudentShell active="courses" title="جزئیات دوره">
@@ -149,6 +161,77 @@ export default async function StudentCourseDetailPage({
         </Card>
 
         {enrolled && (
+          <>
+            <Card className="space-y-4 rounded-[22px] p-5 md:p-6">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="text-lg font-extrabold text-dena-deep">خلاصه پیشرفت</h2>
+                <span className="text-sm font-bold text-dena-brand">{videoProgress.toLocaleString("fa-IR")}٪</span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-dena-lavender" role="progressbar"
+                aria-label="نسبت جلسات فهرست‌شده که خود دانش‌آموز تکمیل‌شده علامت زده است"
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={videoProgress}>
+                <div className="h-full rounded-full bg-dena-mint" style={{ width: `${videoProgress}%` }} />
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-dena-muted">
+                <span>{completedVideos.toLocaleString("fa-IR")} جلسه علامت‌خورده</span>
+                <span>{videos.length.toLocaleString("fa-IR")} جلسهٔ آماده در فهرست</span>
+              </div>
+              <p className="text-xs leading-6 text-dena-muted">
+                درصد فقط برای حداکثر ۵۰ جلسهٔ آمادهٔ نمایش‌داده‌شده و بر پایهٔ علامت‌های اختیاری خودت است؛ اثبات تماشا یا نمرهٔ رسمی نیست.
+              </p>
+              {nextVideo && (
+                <Link href={`/student/courses/${courseId}/watch?video=${encodeURIComponent(nextVideo.assetId)}`}
+                  className={buttonClassName()}>
+                  <span>{completedVideos === videos.length ? "مرور جلسات فهرست‌شده" : "ادامه یادگیری"}</span>
+                  <span className="sr-only">: {nextVideo.title}</span>
+                </Link>
+              )}
+            </Card>
+
+            <section aria-labelledby="course-assessments-title" className="space-y-3">
+              <h2 id="course-assessments-title" className="text-lg font-extrabold text-dena-deep">تمرین دوره</h2>
+              <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] p-5">
+                <p className="text-sm text-dena-muted">
+                  {practice?.attempt ? "پاسخ تمرین در حساب خودت ثبت شده است." :
+                    practice ? "تمرین تأییدشده در انتظار پاسخ توست." : "تمرین کوتاه تأییدشده‌ای در دسترس نیست."}
+                </p>
+                {practice && <Link href={`/student/courses/${courseId}/watch#course-practice-heading`}
+                  className={buttonClassName("outline")}>مشاهده تمرین دوره</Link>}
+              </Card>
+              <Link href="/student/assessments" className="text-sm font-bold text-dena-brand hover:underline">
+                مشاهده فهرست همه تمرین‌ها و آزمون‌ها
+              </Link>
+            </section>
+            <section aria-labelledby="course-content-title" className="space-y-3">
+              <div>
+                <h2 id="course-content-title" className="text-lg font-extrabold text-dena-deep">محتوای دوره</h2>
+                <p className="mt-1 text-sm text-dena-muted">حداکثر ۵۰ جلسهٔ آماده و مجاز همین دوره.</p>
+              </div>
+              {videos.length === 0 ? (
+                <Card className="rounded-[18px] p-5 text-sm leading-7 text-dena-muted">
+                  جلسهٔ آماده‌ای برای نمایش وجود ندارد.
+                </Card>
+              ) : (
+                <ol className="space-y-2">
+                  {videos.map((video, index) => (
+                    <li key={video.assetId}>
+                      <Link href={`/student/courses/${courseId}/watch?video=${encodeURIComponent(video.assetId)}`}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-dena-border bg-white p-4 transition hover:border-dena-brand">
+                        <span>
+                          <span className="block text-xs text-dena-muted">
+                            {video.completed ? "علامت تکمیل ثبت شده" : "بدون علامت تکمیل"}
+                          </span>
+                          <span className="mt-1 block font-bold text-dena-ink">
+                            جلسهٔ {(index + 1).toLocaleString("fa-IR")} — {video.title}
+                          </span>
+                        </span>
+                        <span className="text-sm font-bold text-dena-brand">مشاهده جلسه ←</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
           <section aria-labelledby="course-team-title" className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -205,6 +288,7 @@ export default async function StudentCourseDetailPage({
               </div>
             )}
           </section>
+          </>
         )}
 
         <Card className="rounded-[22px] border-dashed p-5">
