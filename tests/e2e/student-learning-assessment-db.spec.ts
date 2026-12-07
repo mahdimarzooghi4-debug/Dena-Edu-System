@@ -230,6 +230,33 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
+  test("institute exam listing filters and coordinated exam metadata are scoped", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const path = "/institute/exams";
+    const nationalPath = path + "/national/" + denaExamId;
+    try {
+      const listing = await institute.get(path + "?" + new URLSearchParams({ search: "آزمون مؤسسه", status: "published" }));
+      expect(listing.status()).toBe(200);
+      const html = await listing.text();
+      expect(html).toContain(instituteExamId);
+      expect(html).toContain(nationalPath);
+      const empty = await institute.get(path + "?status=draft");
+      expect(empty.status()).toBe(200);
+      expect(await empty.text()).not.toContain("/institute/exams/" + instituteExamId);
+      expect((await institute.get(path + "?status=invalid")).status()).toBe(404);
+      const national = await institute.get(nationalPath);
+      expect(national.status()).toBe(200);
+      const metadata = await national.text();
+      expect(metadata).toContain("۲ سؤال");
+      expect(metadata).not.toContain("پاسخ درست");
+      expect((await institute.get(path + "/national/" + instituteExamId)).status()).toBe(404);
+      expect((await student.get(nationalPath)).status()).toBe(404);
+      expect((await provider.get(nationalPath)).status()).toBe(404);
+    } finally { await institute.dispose(); await student.dispose(); await provider.dispose(); }
+  });
+
   test("institute question bank filters exact course and lesson with literal search", async () => {
     const institute = await client("institute");
     const student = await client("student");

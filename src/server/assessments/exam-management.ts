@@ -68,8 +68,13 @@ export class ExamManagementError extends Error {
     "attempt_limit" | "attempt_unavailable" | "attempt_closed") { super(kind); }
 }
 
-export async function getInstituteExams(userId: string) {
-  const scopes = await getDb().select({ id: verifiedEntities.id })
+export type InstituteExamListStatus = "all" | "draft" | "published" | "completed" | "cancelled";
+
+export async function getInstituteExams(userId: string, filters: {
+  search?: string; status?: InstituteExamListStatus; nationalId?: string; asOf?: Date;
+} = {}) {
+  const db = getDb();
+  const scopes = await db.select({ id: verifiedEntities.id })
     .from(memberships).innerJoin(verifiedEntities, and(
       eq(verifiedEntities.id, memberships.instituteId),
       eq(verifiedEntities.role, "institute"),
@@ -79,32 +84,45 @@ export async function getInstituteExams(userId: string) {
     ));
   const ids = scopes.map((scope) => scope.id);
   if (!ids.length) return { exams: [], denaExams: [] };
+  const now = filters.asOf ?? new Date();
+  const status = filters.status;
+  const statusCondition = status === "completed" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} <= ${now.toISOString()}::timestamptz`)
+    : status === "published" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} > ${now.toISOString()}::timestamptz`)
+    : status === "draft" || status === "cancelled" ? eq(assessmentExams.status, status) : undefined;
+  const questionCount = sql<number>`(select count(*) from ${assessmentExamQuestions}
+    where ${assessmentExamQuestions.examId} = ${assessmentExams.id})`.mapWith(Number);
   const [exams, denaExams] = await Promise.all([
-    getDb().select({
+    db.select({
       id: assessmentExams.id, title: assessmentExams.title,
       startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
       durationMinutes: assessmentExams.durationMinutes,
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
-      courseTitle: courses.title,
-      questionCount: assessmentExamQuestions.id,
+      courseTitle: courses.title, questionCount,
     }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
-      .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "institute_planned"),
-        inArray(assessmentExams.ownerId, ids)))
+        inArray(assessmentExams.ownerId, ids),
+        sql<boolean>`exists (select 1 from ${memberships}
+          where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+            and ${memberships.status} = 'active' and ${memberships.instituteId} = ${assessmentExams.ownerId})`,
+        filters.search ? sql<boolean>`strpos(lower(${assessmentExams.title}), lower(${filters.search})) > 0` : undefined,
+        statusCondition))
       .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(200),
-    getDb().select({
+    db.select({
       id: assessmentExams.id, title: assessmentExams.title,
       startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
       durationMinutes: assessmentExams.durationMinutes, status: assessmentExams.status,
-      questionCount: assessmentExamQuestions.id,
+      questionCount,
     }).from(assessmentExams)
-      .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "dena_coordinated"),
         eq(assessmentExams.ownerId, DENA_ASSESSMENT_OWNER_ID),
-        eq(assessmentExams.status, "published")))
-      .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(100),
+        eq(assessmentExams.status, "published"),
+        filters.nationalId ? eq(assessmentExams.id, filters.nationalId) : undefined,
+        sql<boolean>`exists (select 1 from ${memberships}
+          where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+            and ${memberships.status} = 'active')`))
+      .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(filters.nationalId ? 1 : 100),
   ]);
-  return { exams: collapseCount(exams), denaExams: collapseCount(denaExams) };
+  return { exams, denaExams };
 }
 
 export async function getDenaExams(userId: string) {
