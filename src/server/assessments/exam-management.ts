@@ -871,3 +871,55 @@ export async function updateInstituteExam(
     return updated;
   });
 }
+
+/** Consistent pre-attempt editor projection. Existing selections are loaded
+ * independently of the recent-bank limit, and only from this exam's bank. */
+export async function getInstituteExamEdit(userId: string, examId: string) {
+  return getDb().transaction(async (tx) => {
+    const [exam] = await tx.select({
+      id: assessmentExams.id, ownerId: assessmentExams.ownerId, bankId: assessmentExams.bankId,
+      title: assessmentExams.title, instructions: assessmentExams.instructions,
+      status: assessmentExams.status, startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
+      durationMinutes: assessmentExams.durationMinutes, attemptLimit: assessmentExams.attemptLimit,
+      courseId: courses.id, courseTitle: courses.title,
+    }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
+      .innerJoin(memberships, and(
+        eq(memberships.instituteId, assessmentExams.ownerId), eq(memberships.userId, userId),
+        eq(memberships.role, "institute"), eq(memberships.status, "active"),
+      )).innerJoin(verifiedEntities, and(eq(verifiedEntities.id, memberships.instituteId),
+        eq(verifiedEntities.role, "institute")))
+      .where(and(eq(assessmentExams.id, examId), eq(assessmentExams.examType, "institute_planned"),
+        eq(assessmentExams.ownerType, "institute"))).limit(1);
+    if (!exam || (exam.status !== "draft" && !(exam.status === "published" && exam.startsAt > new Date()))) return null;
+    const [attempt] = await tx.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+      .where(eq(assessmentExamAttempts.examId, examId)).limit(1);
+    if (attempt) return null;
+    const snapshots = await tx.select({ id: assessmentExamQuestions.bankQuestionId })
+      .from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, examId))
+      .orderBy(asc(assessmentExamQuestions.position));
+    const selectedIds = snapshots.map((row) => row.id);
+    const candidates = () => tx.select({
+      id: assessmentQuestionBankQuestions.id, prompt: assessmentQuestionBankQuestions.prompt,
+      option0: assessmentQuestionBankQuestions.option0, option1: assessmentQuestionBankQuestions.option1,
+      option2: assessmentQuestionBankQuestions.option2, option3: assessmentQuestionBankQuestions.option3,
+      correctOption: assessmentQuestionBankQuestions.correctOption, courseId: courses.id, courseTitle: courses.title,
+    }).from(assessmentQuestionBankQuestions).innerJoin(courses, and(
+      eq(courses.id, assessmentQuestionBankQuestions.courseId),
+      eq(courses.responsibleInstituteId, exam.ownerId),
+    )).innerJoin(supervisionGrants, and(
+      eq(supervisionGrants.courseId, courses.id), eq(supervisionGrants.providerId, courses.providerId),
+      eq(supervisionGrants.instituteId, courses.responsibleInstituteId), eq(supervisionGrants.status, "approved"),
+    ));
+    const scope = and(eq(assessmentQuestionBankQuestions.bankId, exam.bankId),
+      eq(assessmentQuestionBankQuestions.ownerId, exam.ownerId), eq(assessmentQuestionBankQuestions.ownerType, "institute"));
+    const recent = await candidates().where(scope)
+      .orderBy(desc(assessmentQuestionBankQuestions.createdAt), desc(assessmentQuestionBankQuestions.id)).limit(100);
+    const existing = selectedIds.length ? await candidates().where(and(scope,
+      inArray(assessmentQuestionBankQuestions.id, selectedIds))) : [];
+    const questions = [...new Map([...recent, ...existing].map((row) => [row.id, row])).values()];
+    return { exam: { id: exam.id, title: exam.title, instructions: exam.instructions, status: exam.status,
+      startsAt: exam.startsAt.toISOString(), endsAt: exam.endsAt.toISOString(),
+      durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
+      courseId: exam.courseId, courseTitle: exam.courseTitle }, selectedIds, questions };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}

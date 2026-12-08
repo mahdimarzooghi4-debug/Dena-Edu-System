@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ExamReport } from "../../../../components/assessments/exam-report";
@@ -26,5 +27,12 @@ export default async function InstituteExamReportPage({ params, searchParams }: 
   if (!parsedQuery.success) notFound();
   const report = await getExamReport(actor.userId, "institute", examId, parsedQuery.data);
   if (!report) notFound();
-  return <ExamReport report={report} backHref="/institute/exams" />;
+  const canEdit = report.summary.totalAttempts === 0 &&
+    (report.exam.status === "draft" || (report.exam.status === "published" && report.exam.startsAt > new Date()));
+  return <>
+    {canEdit && <div dir="rtl" className="mx-auto max-w-6xl px-5 pt-5 md:px-8">
+      <Link href={`/institute/exams/${examId}/edit`} className="inline-flex rounded-lg border border-dena-border bg-white px-4 py-2 text-sm font-bold text-dena-brand">ویرایش آزمون</Link>
+    </div>}
+    <ExamReport report={report} backHref="/institute/exams" />
+  </>;
 }

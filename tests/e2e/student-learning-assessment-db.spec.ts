@@ -230,7 +230,7 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
-  test("institute exam edit preserves scope and refuses started or cancelled exams", async () => {
+  test("institute exam edit preserves scope and refuses started or cancelled exams", async ({ page }) => {
     const institute = await client("institute");
     const student = await client("student");
     const provider = await client("provider");
@@ -260,6 +260,28 @@ test.describe("student learning assessment lifecycle", () => {
       const snapshots = await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, id));
       expect(snapshots).toHaveLength(1);
       expect(snapshots[0].bankQuestionId).toBe(instituteExamQuestionId);
+      const editPath = "/institute/exams/" + id + "/edit";
+      expect((await student.get(editPath)).status()).toBe(404);
+      expect((await provider.get(editPath)).status()).toBe(404);
+      expect((await institute.get("/institute/exams/" + instituteExamId + "/edit")).status()).toBe(404);
+      const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/institute/exams/" + id);
+      await page.getByRole("link", { name: "ویرایش آزمون", exact: true }).click();
+      await expect(page.getByLabel("عنوان آزمون")).toHaveValue(changed.title);
+      await expect(page.getByRole("checkbox", { name: /پرسش آزمون مؤسسه چیست/ })).toBeChecked();
+      await expect(page.getByRole("button", { name: "ذخیره تغییرات آزمون" })).toBeDisabled();
+      await page.getByLabel("عنوان آزمون").fill("ویرایش واقعی از مرورگر");
+      await page.getByRole("checkbox", { name: /تأیید می‌کنم نسخه/ }).check();
+      const saved = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "PUT");
+      await page.getByRole("button", { name: "ذخیره تغییرات آزمون" }).click();
+      expect((await saved).status()).toBe(200);
+      await expect(page).toHaveURL("http://localhost:3000/institute/exams/" + id);
+      const [browserEdited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt) });
       expect((await institute.patch(path, { data: { status: "published" }, headers: origin })).status()).toBe(200);
       expect((await institute.put(path, { data: { ...changed, startsAt: new Date(Date.now() - 60_000).toISOString() }, headers: origin })).status()).toBe(409);
       expect((await institute.put(path, { data: { ...changed, title: "ویرایش پیش از شروع" }, headers: origin })).status()).toBe(200);
@@ -268,7 +290,8 @@ test.describe("student learning assessment lifecycle", () => {
       expect((await institute.patch(path, { data: { status: "cancelled" }, headers: origin })).status()).toBe(200);
       expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(409);
       expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
-        eq(auditLogs.action, "institute.exam.updated")))).toHaveLength(2);
+        eq(auditLogs.action, "institute.exam.updated")))).toHaveLength(3);
+      expect((await institute.get(editPath)).status()).toBe(404);
     } finally {
       if (id) {
         // Remove only audit records created for this synthetic exam fixture
