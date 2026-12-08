@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { buttonClassName } from "@/components/ui/button";
@@ -215,6 +216,12 @@ export function StudentDemoServiceCenter() {
                       <button type="button" onClick={() => requestService(service)} className={buttonClassName()}>
                         {hasOpenRequest ? "پیگیری درخواست" : "ثبت درخواست نمونه"}
                       </button>
+                      {service.id === "weekly-study-consultation" && <div>
+                        <Link href="/student-demo/video-consultation" className={buttonClassName("outline")}>
+                          مشاهده نمایشی تماس تصویری
+                        </Link>
+                        <p className="mt-2 text-[11px] leading-6 text-dena-muted">بدون تماس واقعی، دسترسی به دوربین یا پرداخت.</p>
+                      </div>}
                       {service.guardianConsentRequired && <p className="text-[11px] leading-6 text-dena-muted">پیش از پرداخت، رضایت سرپرست باید بررسی شود.</p>}
                     </div>
                   </div>

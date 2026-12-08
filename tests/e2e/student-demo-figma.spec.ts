@@ -79,3 +79,53 @@ test("student assessments, growth and profile screens remain reachable on mobile
   await expect(page.getByText("محمد علوی").first()).toBeVisible();
   await expect(page.getByText("۰۹۱۲••••••••").first()).toBeVisible();
 });
+
+test("consultation video page is an isolated interactive demo without live media or payments", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mutations: string[] = [];
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") mutations.push(request.url());
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url());
+  });
+  await page.addInitScript(() => {
+    const reject = () => {
+      document.documentElement.dataset.demoMediaRequested = "true";
+      return Promise.reject(new Error("demo must not request media"));
+    };
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: reject });
+      Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", { configurable: true, value: reject });
+    }
+  });
+  await page.goto("/student-demo/services");
+  await page.getByRole("link", { name: "مشاهده نمایشی تماس تصویری" }).click();
+  await expect(page).toHaveURL(/\/student-demo\/video-consultation$/);
+  const demo = page.getByRole("region", { name: "پیش‌نمایش تماس تصویری" });
+  await expect(demo.getByRole("heading", { name: "جلسه مشاوره تصویری" })).toBeVisible();
+  await expect(demo.getByText("فقط نمایش · بدون تماس واقعی")).toBeVisible();
+  await expect(demo.getByRole("status")).toHaveText("آماده پیش‌نمایش");
+  await demo.getByRole("button", { name: "شروع پیش‌نمایش تصویری" }).click();
+  await expect(demo.getByRole("status")).toHaveText("در حال نمایش جلسه");
+  await demo.getByRole("button", { name: "خاموش کردن دوربین نمایشی" }).click();
+  await expect(demo.getByText("دوربین نمایشی خاموش", { exact: true })).toBeVisible();
+  await demo.getByRole("button", { name: "خاموش کردن میکروفن نمایشی" }).click();
+  await expect(demo.getByText("میکروفن نمادین خاموش", { exact: false })).toBeVisible();
+  await demo.getByRole("button", { name: "پایان جلسه نمایشی" }).click();
+  await expect(demo.getByRole("alertdialog")).toBeVisible();
+  await demo.getByRole("button", { name: "بازگشت به پیش‌نمایش" }).click();
+  await expect(demo.getByRole("status")).toHaveText("در حال نمایش جلسه");
+  await demo.getByRole("button", { name: "پایان جلسه نمایشی" }).click();
+  await demo.getByRole("button", { name: "تأیید پایان نمایشی" }).click();
+  await expect(demo.getByRole("status")).toHaveText("جلسه نمایشی پایان یافت");
+  await demo.getByRole("checkbox", { name: "پیش‌نمایش فقط با صدا" }).check();
+  await demo.getByRole("button", { name: "شروع پیش‌نمایش صوتی" }).click();
+  await expect(demo.getByText("دوربین نمایشی خاموش", { exact: true })).toBeVisible();
+  await expect(demo.locator("video, audio")).toHaveCount(0);
+  expect(await page.locator("html").getAttribute("data-demo-media-requested")).toBeNull();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(demo.getByRole("status")).toHaveText("آماده پیش‌نمایش");
+  expect(mutations).toEqual([]);
+  expect(apiRequests).toEqual([]);
+});
