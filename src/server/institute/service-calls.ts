@@ -92,6 +92,7 @@ export async function addInstituteServiceCallSchedules<T extends { id: string }>
     serviceOrderId: instituteServiceCalls.serviceOrderId,
     scheduledAt: instituteServiceCalls.scheduledAt,
     status: instituteServiceCalls.status,
+    noShowAt: instituteServiceCalls.noShowAt,
   }).from(instituteServiceCalls).where(inArray(
     instituteServiceCalls.serviceOrderId, orders.map((order) => order.id),
   )).orderBy(asc(instituteServiceCalls.scheduledAt), asc(instituteServiceCalls.id));
@@ -338,8 +339,12 @@ export async function cancelInstituteServiceCall(userId: string, callId: string,
   return transitionInstituteServiceCall(userId, callId, "cancel", now);
 }
 
+export async function recordInstituteServiceCallNoShow(userId: string, callId: string, now = new Date()) {
+  return transitionInstituteServiceCall(userId, callId, "no_show", now);
+}
+
 async function transitionInstituteServiceCall(
-  userId: string, callId: string, action: "start" | "end" | "cancel", now: Date,
+  userId: string, callId: string, action: "start" | "end" | "cancel" | "no_show", now: Date,
 ) {
   const result = await getDb().transaction(async (tx) => {
     const instituteIds = await getInstituteIds(tx, userId);
@@ -349,17 +354,25 @@ async function transitionInstituteServiceCall(
       serviceOrderId: instituteServiceCalls.serviceOrderId,
     }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, callId)).limit(1);
     if (!callReference) throw new InstituteServiceCallError("call_unavailable");
-    const [ownedOrder] = await tx.select({ id: instituteServiceOrders.id })
+    const [ownedOrder] = await tx.select({ id: instituteServiceOrders.id, instituteId: instituteServiceOrders.instituteId })
       .from(instituteServiceOrders).where(and(
         eq(instituteServiceOrders.id, callReference.serviceOrderId),
         inArray(instituteServiceOrders.instituteId, instituteIds),
       )).limit(1).for("update");
     if (!ownedOrder) throw new InstituteServiceCallError("call_unavailable");
+    if (action === "no_show") {
+      const [active] = await tx.select({ id: memberships.id }).from(memberships)
+        .where(and(eq(memberships.userId, userId), eq(memberships.role, "institute"),
+          eq(memberships.status, "active"), eq(memberships.instituteId, ownedOrder.instituteId)))
+        .limit(1).for("share");
+      if (!active) throw new InstituteServiceCallError("call_unavailable");
+    }
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       serviceOrderId: instituteServiceCalls.serviceOrderId,
       scheduledAt: instituteServiceCalls.scheduledAt,
       status: instituteServiceCalls.status,
+      noShowAt: instituteServiceCalls.noShowAt,
     }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, callId)).limit(1).for("update");
     if (!call) throw new InstituteServiceCallError("call_unavailable");
     if (action === "start") {
@@ -375,18 +388,23 @@ async function transitionInstituteServiceCall(
       if (!started?.startedAt || now.getTime() < started.startedAt.getTime()) {
         throw new InstituteServiceCallError("call_unavailable");
       }
-    } else {
+    } else if (action === "cancel") {
       if (call.status === "cancelled") return { id: call.id, status: call.status, duplicate: true };
       if (call.status !== "scheduled") throw new InstituteServiceCallError("call_unavailable");
+    } else {
+      if (call.status === "cancelled" && call.noShowAt) return { id: call.id, status: call.status, duplicate: true };
+      if (call.status !== "scheduled") throw new InstituteServiceCallError("call_unavailable");
+      if (now.getTime() < call.scheduledAt.getTime()) throw new InstituteServiceCallError("call_too_early");
     }
     const status = action === "start" ? "started" as const : action === "end" ? "ended" as const : "cancelled" as const;
     await tx.update(instituteServiceCalls).set({
       status,
       ...(action === "start" ? { startedAt: now } : {}),
       ...(action === "end" ? { endedAt: now } : {}),
+      ...(action === "no_show" ? { noShowAt: now, noShowByUserId: userId } : {}),
       updatedAt: now,
     }).where(eq(instituteServiceCalls.id, call.id));
-    const actionName = action === "start" ? "started" : action === "end" ? "ended" : "cancelled";
+    const actionName = action === "start" ? "started" : action === "end" ? "ended" : action === "no_show" ? "no_show" : "cancelled";
     await tx.insert(auditLogs).values(auditLogRecord({
       actorId: userId, actorRole: "institute", action: `institute.service_call.${actionName}`,
       entityType: "SERVICE_CALL", entityId: call.id,

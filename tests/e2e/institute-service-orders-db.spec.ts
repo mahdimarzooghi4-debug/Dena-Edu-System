@@ -677,6 +677,53 @@ test.describe("institute service order guardian consent", () => {
     await institute.dispose();
   });
 
+  test("manual no-show is scoped and replay safe without financial or media changes", async ({ page }) => {
+    const institute = await client("institute");
+    const other = await client("otherInstitute");
+    const student = await client("student");
+    const at = new Date(Date.now() + 120_000).toISOString();
+    const created = await post(institute, `/api/institute/service-orders/${orderId}/calls`, { scheduledAt: at, idempotencyKey: randomUUID() });
+    expect(created.status()).toBe(201);
+    const id = (await created.json()).call.id as string;
+    createdServiceCallIds.push(id);
+    const path = `/api/institute/service-calls/${id}`;
+    const before = await db.select().from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId));
+    const [orderBefore] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    expect((await post(institute, path, { action: "no_show" })).status()).toBe(409);
+    expect((await post(other, path, { action: "no_show" })).status()).toBe(404);
+    expect((await post(student, path, { action: "no_show" })).status()).toBe(404);
+    expect((await institute.post(path, { data: { action: "no_show" }, headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+    await db.update(instituteServiceCalls).set({ scheduledAt: new Date(Date.now() - 60_000) }).where(eq(instituteServiceCalls.id, id));
+    const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+      domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    await page.goto("http://localhost:3000/institute/service-orders");
+    const button = page.getByRole("button", { name: "ثبت عدم حضور", exact: true });
+    await expect(button).toBeEnabled();
+    page.once("dialog", dialog => void dialog.dismiss());
+    await button.click();
+    expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id)))[0].status).toBe("scheduled");
+    page.once("dialog", dialog => void dialog.accept());
+    const response = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === "POST");
+    await button.click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByText("عدم حضور ثبت‌شده", { exact: false }).first()).toBeVisible();
+    const replay = await post(institute, path, { action: "no_show" });
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toMatchObject({ call: { id, status: "cancelled", duplicate: true } });
+    const [row] = await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id));
+    expect(row).toMatchObject({ status: "cancelled", noShowByUserId: users.institute, startedAt: null, endedAt: null, connectedSeconds: 0 });
+    expect(row.noShowAt).not.toBeNull();
+    expect(await db.select().from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId))).toEqual(before);
+    expect((await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId)))[0]).toEqual(orderBefore);
+    expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id), eq(auditLogs.action, "institute.service_call.no_show")))).toHaveLength(1);
+    expect((await post(institute, path, { action: "start" })).status()).toBe(404);
+    expect(await (await student.get("/student/services/orders/" + orderId)).text()).toContain("عدم حضور ثبت‌شده");
+    await institute.dispose(); await other.dispose(); await student.dispose();
+  });
+
   test("serializes concurrent idempotent requests and allows unpaid cancellation", async () => {
     const student = await client("student");
     const path = `/api/student/services/${noConsentServiceId}/orders`;

@@ -96,7 +96,7 @@ export default async function StudentServiceOrdersPage() {
               <h4 className="text-sm font-extrabold text-dena-deep">زمان جلسه</h4>
               {order.calls.map((call) => <div key={call.id} className="space-y-3 border-b border-dena-border py-3 last:border-0">
                 <p className="text-sm text-dena-muted">
-                  {dateFormatter.format(call.scheduledAt)} · {callStatusLabel[call.status]}
+                  {dateFormatter.format(call.scheduledAt)} · {call.noShowAt ? "عدم حضور ثبت‌شده" : callStatusLabel[call.status]}
                 </p>
                 {call.followUp && <section aria-label="خلاصه و پیگیری جلسه" className="space-y-2 rounded-xl bg-dena-bg p-4">
                   <h5 className="font-bold text-dena-deep">خلاصهٔ قابل‌مشاهدهٔ جلسه</h5>

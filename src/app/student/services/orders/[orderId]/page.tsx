@@ -50,7 +50,7 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
       <Card className="space-y-4">
         <h2 className="text-lg font-extrabold">جلسات ثبت‌شده</h2>
         {order.calls.length ? <ul className="space-y-4">{order.calls.map((call) => <li key={call.id} className="space-y-2 border-b border-dena-border pb-4 last:border-0">
-          <p className="font-bold">{callLabels[call.status] ?? "نامشخص"} · <time dateTime={call.scheduledAt.toISOString()}>{date(call.scheduledAt)}</time></p>
+          <p className="font-bold">{call.noShowAt ? "عدم حضور ثبت‌شده" : callLabels[call.status] ?? "نامشخص"} · <time dateTime={call.scheduledAt.toISOString()}>{date(call.scheduledAt)}</time></p>
           {call.followUp && <section aria-label="خلاصه و پیگیری جلسه" className="space-y-2 rounded-xl bg-dena-bg p-4">
             <h3 className="font-bold">خلاصهٔ قابل‌مشاهدهٔ جلسه</h3>
             <p className="whitespace-pre-wrap text-sm leading-7">{call.followUp.summary}</p>

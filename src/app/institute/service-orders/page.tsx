@@ -84,7 +84,8 @@ export default async function InstituteServiceOrdersPage() {
             orderStatus={order.status}
             remainingSeconds={order.remainingSeconds}
             calls={order.calls.map((call) => ({
-              ...call, scheduledAt: call.scheduledAt.toISOString(),
+              ...call, scheduledAt: call.scheduledAt.toISOString(), noShowAt: call.noShowAt?.toISOString() ?? null,
+              canRecordNoShow: call.status === "scheduled" && call.scheduledAt.getTime() <= Date.now(),
             }))}
           />
           {order.calls.filter((call) => call.status === "ended").map((call) => (
