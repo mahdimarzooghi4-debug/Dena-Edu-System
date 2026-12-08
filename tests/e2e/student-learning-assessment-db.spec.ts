@@ -270,7 +270,16 @@ test.describe("student learning assessment lifecycle", () => {
       expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
         eq(auditLogs.action, "institute.exam.updated")))).toHaveLength(2);
     } finally {
-      if (id) await db.delete(assessmentExams).where(eq(assessmentExams.id, id));
+      if (id) {
+        // Remove only audit records created for this synthetic exam fixture
+        // before teardown removes the fixture's actor.
+        await db.delete(auditLogs).where(and(
+          eq(auditLogs.entityId, id),
+          eq(auditLogs.actorId, users.institute),
+          eq(auditLogs.entityType, "ASSESSMENT_EXAM"),
+        ));
+        await db.delete(assessmentExams).where(eq(assessmentExams.id, id));
+      }
       await institute.dispose(); await student.dispose(); await provider.dispose();
     }
   });
