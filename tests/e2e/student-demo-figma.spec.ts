@@ -143,7 +143,7 @@ test("public demo PWA manifest and worker remain isolated from real student rout
   const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => r.scope));
   expect(registrations).toEqual([new URL("/student-demo", page.url()).href]);
   await page.goto("/student-demo/services");
-  await expect(page.getByRole("heading", { name: "مرکز خدمات" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "مرکز خدمات", level: 2, exact: true })).toBeVisible();
   const cached = await page.evaluate(async () => {
     const cache = await caches.open("dena-public-demo-offline-v1");
     return (await cache.keys()).map(request => new URL(request.url).pathname);
