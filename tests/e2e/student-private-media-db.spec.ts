@@ -932,6 +932,27 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(dashboardHtml).toContain("/student/growth");
     expect(dashboardHtml).toContain("/student/notifications");
     expect(dashboardHtml).toContain("/student/elite-club");
+    const club = await student.get("/student/elite-club");
+    expect(club.status()).toBe(200);
+    expect(await club.text()).toContain("دسترسی عملیاتی باشگاه هنوز فعال نشده است");
+    const previewPaths = ["register", "member", "evaluation", "evaluation/question",
+      "evaluation/status/submitted", "educational-support/communication-skills/active",
+      "teaching-support/alborz-math-10/interest-submitted", "welfare-support/sample-one/pending",
+      "business-support/sample-one/request-submitted"];
+    for (const suffix of previewPaths) {
+      const result = await student.get("/student/elite-club/" + suffix);
+      expect(result.status()).toBe(200);
+      const html = await result.text();
+      expect(html).toContain("دسترسی عملیاتی این بخش فعال نیست.");
+      expect(html).toContain("/student-demo/elite-club");
+      expect(html).not.toContain("ارزیابی شما ثبت شد");
+      expect(html).not.toContain("آموزشگاه البرز");
+    }
+    expect((await student.get("/student/elite-club/evaluation/status/unknown")).status()).toBe(404);
+    expect((await student.get("/student/elite-club/business-support/" + randomUUID())).status()).toBe(404);
+    const clubProvider = await client("provider");
+    expect((await clubProvider.get("/student/elite-club/member")).status()).toBe(404);
+    await clubProvider.dispose();
     expect(firstSummary.weeklyMarkedVideos).toBe(0);
     expect(firstSummary.weeklyAnsweredPractices).toBe(1);
     const manifest = await student.get(listAssets(ids.live));

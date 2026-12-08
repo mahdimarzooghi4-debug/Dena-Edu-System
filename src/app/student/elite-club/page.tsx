@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { StudentShell } from "@/components/student/student-shell";
@@ -44,6 +45,19 @@ export default async function StudentEliteClubPage() {
           </p>
         </Card>
 
+        <Card className="space-y-4 rounded-[22px] p-5">
+          <h2 className="text-lg font-extrabold">آشنایی با بخش‌های باشگاه</h2>
+          <p className="text-sm leading-7 text-dena-muted">این بخش‌ها فقط معرفی قابلیت‌های پیش‌بینی‌شده هستند؛ عضویت، ارزیابی، پذیرش و تخصیص حمایت هنوز قابل انجام نیستند.</p>
+          <nav aria-label="معرفی بخش‌های باشگاه" className="grid gap-3 sm:grid-cols-2">
+            <Link href="/student/elite-club/register" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">آشنایی با ثبت‌نام</Link>
+            <Link href="/student/elite-club/evaluation" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">آشنایی با ارزیابی</Link>
+            <Link href="/student/elite-club/educational-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت آموزشی</Link>
+            <Link href="/student/elite-club/teaching-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت تدریس</Link>
+            <Link href="/student/elite-club/welfare-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت رفاهی</Link>
+            <Link href="/student/elite-club/business-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت کسب‌وکار</Link>
+          </nav>
+          <Link href="/student-demo/elite-club" className="inline-flex rounded-lg bg-dena-lavender p-3 text-sm font-bold text-dena-brand">مشاهده نسخه نمایشی با داده ساختگی</Link>
+        </Card>
         <div className="grid gap-4 md:grid-cols-3">
           {[
             ["رشد استعدادها", "فرصت‌های یادگیری و رشد فقط بر اساس داده backend نمایش داده می‌شوند."],
