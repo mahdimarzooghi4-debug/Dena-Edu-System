@@ -710,6 +710,17 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(directoryHtml).toContain("فهرست دانش‌آموزان");
     expect(directoryHtml).toContain(`/institute/courses/${ids.live}`);
     expect(directoryHtml).toContain("ثبت‌نام فعال");
+    const scopedOverview = await directory.get(`/api/institute/courses/${ids.live}/overview`);
+    expect(scopedOverview.status()).toBe(200);
+    expect((await scopedOverview.json()).course).toMatchObject({ activeEnrollmentCount: 1 });
+    const courseOverview = await directory.get(`/institute/courses/${ids.live}`);
+    expect(courseOverview.status()).toBe(200);
+    const courseOverviewHtml = await courseOverview.text();
+    expect(courseOverviewHtml).toContain("ثبت‌نام‌های فعال همین دوره");
+    expect(courseOverviewHtml).toContain(`/institute/students?courseId=${ids.live}`);
+    expect(courseOverviewHtml).toContain(`/institute/sessions?courseId=${ids.live}`);
+    expect(courseOverviewHtml).toContain(`/institute/question-bank?courseId=${ids.live}`);
+    expect(courseOverviewHtml).not.toContain(users.student + "@example.test");
     const dossierPath = "/institute/students/enrollments/" + existing[0].id;
     expect(directoryHtml).toContain(dossierPath);
     const dossier = await directory.get(dossierPath);

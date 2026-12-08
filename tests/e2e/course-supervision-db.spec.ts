@@ -311,6 +311,9 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(pendingInstitutePage).toContain("پروندهٔ نظارت و محتوای همین دوره");
     expect(pendingInstitutePage).toContain("provider A");
     expect(pendingInstitutePage).toContain("رفتن به صف بررسی نظارت");
+    expect(pendingInstitutePage).not.toContain("ثبت‌نام‌های فعال همین دوره");
+    expect(pendingInstitutePage).not.toContain(`/institute/students?courseId=${courseIds[0]}`);
+    expect(pendingInstitutePage).not.toContain(`/institute/sessions?courseId=${courseIds[0]}`);
     expect(pendingInstitutePage).not.toContain(
       `/institute/courses/${courseIds[0]}/practice`,
     );

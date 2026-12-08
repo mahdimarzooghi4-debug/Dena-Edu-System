@@ -57,6 +57,9 @@ export default async function InstituteCoursePage({
     <main id="main-content"
       className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:py-14">
       <header className="flex flex-wrap items-center gap-4">
+        <Link href="/institute/courses" className="text-sm font-bold text-dena-brand hover:underline">
+          بازگشت به فهرست دوره‌ها
+        </Link>
         <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به خانهٔ مؤسسه
         </Link>
@@ -103,6 +106,14 @@ export default async function InstituteCoursePage({
               {course.readyVideos.toLocaleString("fa-IR")}
             </dd>
           </div>
+          <div className="rounded-xl bg-dena-bg p-5">
+            <dt className="text-sm text-dena-muted">تاریخ درخواست نظارت</dt>
+            <dd className="mt-2 font-bold">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(course.requestedAt)}</dd>
+          </div>
+          {course.activeEnrollmentCount !== null && <div className="rounded-xl bg-dena-bg p-5">
+            <dt className="text-sm text-dena-muted">ثبت‌نام‌های فعال همین دوره</dt>
+            <dd className="mt-2 text-2xl font-extrabold text-dena-brand" data-testid="course-active-enrollment-count">{course.activeEnrollmentCount.toLocaleString("fa-IR")}</dd>
+          </div>}
           <div className="rounded-xl bg-dena-bg p-5 md:col-span-2">
             <dt className="text-sm text-dena-muted">وضعیت بررسی سؤال تمرینی</dt>
             <dd className="mt-2 font-bold leading-8">
@@ -110,6 +121,12 @@ export default async function InstituteCoursePage({
             </dd>
           </div>
         </dl>
+        {course.supervisionStatus === "approved" && <nav aria-label="بخش‌های همین دوره" className="flex flex-wrap gap-2">
+          <Link href={`/institute/students?courseId=${courseId}`} className={buttonClassName("secondary")}>دانش‌آموزان همین دوره</Link>
+          <Link href={`/institute/sessions?courseId=${courseId}`} className={buttonClassName("secondary")}>جلسات و محتوای همین دوره</Link>
+          <Link href={`/institute/question-bank?courseId=${courseId}`} className={buttonClassName("secondary")}>بانک سؤال همین دوره</Link>
+          <a href="#institute-course-team" className={buttonClassName("secondary")}>تیم آموزشی</a>
+        </nav>}
         {course.supervisionStatus === "requested" ? (
           <section className="space-y-3" aria-label="اقدام‌های مؤسسه">
             <p className="text-sm leading-8 text-dena-muted">
