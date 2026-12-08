@@ -129,3 +129,31 @@ test("consultation video page is an isolated interactive demo without live media
   expect(mutations).toEqual([]);
   expect(apiRequests).toEqual([]);
 });
+
+test("public demo PWA manifest and worker remain isolated from real student routes", async ({ page, context }) => {
+  await page.goto("/student-demo/install");
+  await expect(page.getByRole("heading", { name: "دنا را روی گوشی نصب کن" })).toBeVisible();
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/student-demo-preview.webmanifest");
+  const manifestResponse = await page.request.get("/student-demo-preview.webmanifest");
+  expect(manifestResponse.status()).toBe(200);
+  expect(await manifestResponse.json()).toMatchObject({ id: "/student-demo", start_url: "/student-demo", scope: "/student-demo" });
+  const realManifest = await page.request.get("/manifest.webmanifest");
+  expect(await realManifest.json()).toMatchObject({ id: "/student/", scope: "/student/" });
+  await expect.poll(async () => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")).toContain("/student-demo-sw.js");
+  const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => r.scope));
+  expect(registrations).toEqual([new URL("/student-demo", page.url()).href]);
+  await page.goto("/student-demo/services");
+  await expect(page.getByRole("heading", { name: "مرکز خدمات" })).toBeVisible();
+  const cached = await page.evaluate(async () => {
+    const cache = await caches.open("dena-public-demo-offline-v1");
+    return (await cache.keys()).map(request => new URL(request.url).pathname);
+  });
+  expect(cached).toEqual(["/student-demo-offline.html"]);
+  await context.setOffline(true);
+  try {
+    await page.goto("/student-demo/install", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "اینترنت در دسترس نیست" })).toBeVisible();
+  } finally { await context.setOffline(false); }
+  await page.goto("/");
+  expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+});
