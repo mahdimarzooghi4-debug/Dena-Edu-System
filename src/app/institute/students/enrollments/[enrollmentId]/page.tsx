@@ -42,6 +42,7 @@ export default async function InstituteEnrollmentProfilePage({ params }: {
     {growth ? <>
       <section aria-labelledby="enrollment-growth" className="space-y-3 rounded-xl border border-dena-border bg-white p-5">
         <h2 id="enrollment-growth" className="text-lg font-extrabold">پیشرفت ثبت‌شده در دوره</h2>
+        <Link href={`/institute/learning?enrollmentId=${encodeURIComponent(enrollmentId)}#student-learning`} className="text-sm font-bold text-dena-brand hover:underline">مشاهده مسیر رشد ثبت‌شده</Link>
         <p>{fa(growth.marked)} از {fa(growth.ready)} جلسه آماده به انتخاب دانش‌آموز علامت تکمیل دارد.</p>
         {percent !== null && <div className="h-3 overflow-hidden rounded-full bg-dena-bg" role="progressbar"
           aria-label="نسبت جلسات علامت‌خورده به جلسات آماده"

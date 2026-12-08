@@ -717,6 +717,18 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const dossierHtml = await dossier.text();
     expect(dossierHtml).toContain("پیشرفت ثبت‌شده در دوره");
     expect(dossierHtml).toContain("تیم آموزشی همین دوره");
+    const growthPath = "/institute/learning?enrollmentId=" + existing[0].id;
+    expect(dossierHtml).toContain(growthPath);
+    const growthView = await directory.get(growthPath);
+    expect(growthView.status()).toBe(200);
+    const growthHtml = await growthView.text();
+    expect(growthHtml).toContain("وضعیت فعلی علامت‌های تکمیل");
+    expect(growthHtml).toContain(dossierPath);
+    expect(growthHtml).toContain("آمادگی آموزشی دوره‌ها");
+    expect(growthHtml).not.toContain(users.student + "@example.test");
+    expect((await directory.get("/institute/learning?enrollmentId=" + randomUUID())).status()).toBe(404);
+    expect((await directory.get("/institute/learning?query=a&query=b")).status()).toBe(404);
+    expect((await student.get(growthPath)).status()).toBe(404);
     expect(dossierHtml).not.toContain(users.student + "@example.test");
     expect((await directory.get("/institute/students/enrollments/" + randomUUID())).status()).toBe(404);
     expect((await student.get(dossierPath)).status()).toBe(404);
@@ -1021,6 +1033,9 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const noteDossier = await noteInstitute.get("/institute/students/enrollments/" + noteEnrollment.id);
     expect(noteDossier.status()).toBe(200);
     expect(await noteDossier.text()).not.toContain("نکته خصوصی ویدئو");
+    const noteGrowth = await noteInstitute.get("/institute/learning?enrollmentId=" + noteEnrollment.id);
+    expect(noteGrowth.status()).toBe(200);
+    expect(await noteGrowth.text()).not.toContain("نکته خصوصی ویدئو");
     await noteInstitute.dispose();
     const editedNote = await student.put(ownNotePath, {
       data: { note: "ویرایش دوم یادداشت خصوصی" }, headers,
@@ -1454,6 +1469,12 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(cancelledDossierHtml).toContain("پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود");
     expect(cancelledDossierHtml).not.toContain("پیشرفت ثبت‌شده در دوره");
     expect(cancelledDossierHtml).not.toContain("یادداشت در زمان دسترسی");
+    const cancelledGrowth = await cancelledInstitute.get("/institute/learning?enrollmentId=" + cancelledEnrollment.id);
+    expect(cancelledGrowth.status()).toBe(200);
+    const cancelledGrowthHtml = await cancelledGrowth.text();
+    expect(cancelledGrowthHtml).toContain("پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود");
+    expect(cancelledGrowthHtml).not.toContain("وضعیت فعلی علامت‌های تکمیل");
+    expect(cancelledGrowthHtml).not.toContain("یادداشت در زمان دسترسی");
     await cancelledInstitute.dispose();
     expect((await (await other.get("/api/student/progress")).json())
       .courses).toHaveLength(0);
