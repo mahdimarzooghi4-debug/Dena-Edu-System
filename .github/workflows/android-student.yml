@@ -5,6 +5,11 @@ on:
     paths:
       - "android-student/**"
       - ".github/workflows/android-student.yml"
+      - "src/app/download/android/**"
+      - "src/lib/dena-android-download.ts"
+      - "public/downloads/**"
+      - "tests/e2e/android-download.spec.ts"
+      - "docs/implementation/android-app-download-site.md"
   workflow_dispatch:
     inputs:
       publish_preview:
