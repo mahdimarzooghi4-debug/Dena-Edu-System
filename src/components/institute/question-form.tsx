@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "../ui/button";
 
 export type InstituteQuestionCourse = {
@@ -39,11 +39,14 @@ export function InstituteQuestionForm({ courses, question }: {
   ]);
   const [correctOption, setCorrectOption] = useState(question?.correctOption ?? 0);
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [message, setMessage] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (pending.current || confirmDelete) return;
+    pending.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -69,9 +72,41 @@ export function InstituteQuestionForm({ courses, question }: {
     } catch {
       setMessage("ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.");
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
+
+  async function removeQuestion() {
+    if (!question || !confirmDelete || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/institute/question-bank/${encodeURIComponent(question.id)}`, {
+        method: "DELETE", credentials: "same-origin", cache: "no-store",
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.deleted !== question.id) {
+        setMessage(response.status === 409
+          ? "این سؤال در آزمون استفاده شده و حذف آن مجاز نیست."
+          : response.status === 404 ? "سؤال دیگر در دسترس نیست؛ فهرست را بررسی کنید."
+          : "حذف تأیید نشد؛ پیش از تلاش دوباره وضعیت سؤال را بررسی کنید.");
+        return;
+      }
+      router.push("/institute/question-bank"); router.refresh();
+    } catch { setMessage("نتیجه حذف نامشخص است؛ ابتدا فهرست را بررسی کنید."); }
+    finally { pending.current = false; setBusy(false); setConfirmDelete(false); }
+  }
+
+  const deletion = question ? <div className="space-y-3 rounded-xl border border-red-200 p-4">
+    <p className="text-sm leading-7 text-dena-muted">حذف دائمی فقط برای سؤال استفاده‌نشده در آزمون مجاز است. سوابق آزمون حذف نمی‌شوند.</p>
+    {confirmDelete ? <div className="space-y-3">
+      <p className="text-sm font-bold">آیا از حذف دائمی این سؤال اطمینان دارید؟</p>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => void removeQuestion()}>تأیید حذف سؤال</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDelete(false)}>انصراف از حذف</Button>
+    </div> : <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDelete(true)}>حذف سؤال</Button>}
+  </div> : null;
 
   if (courses.length === 0) {
     return (
@@ -83,6 +118,8 @@ export function InstituteQuestionForm({ courses, question }: {
         <Link href="/institute/question-bank" className="mt-5 inline-flex text-sm font-bold text-dena-brand hover:underline">
           بازگشت به بانک سؤال
         </Link>
+        {deletion}
+        {message && <p role="status" className="mt-3 text-sm">{message}</p>}
       </div>
     );
   }
@@ -151,7 +188,7 @@ export function InstituteQuestionForm({ courses, question }: {
         پاسخ صحیح فقط برای ارزیابی داخلی استفاده می‌شود و در اختیار دانش‌آموز قرار نمی‌گیرد.
       </p>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || confirmDelete}>
           {busy ? "در حال ذخیره…" : "ذخیره سؤال"}
         </Button>
         <Link href="/institute/question-bank"
@@ -159,6 +196,7 @@ export function InstituteQuestionForm({ courses, question }: {
           انصراف
         </Link>
       </div>
+      {deletion}
       {message && <p role="status" className="text-sm leading-7 text-dena-deep">{message}</p>}
     </form>
   );

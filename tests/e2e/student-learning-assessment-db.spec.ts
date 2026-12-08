@@ -334,6 +334,55 @@ test.describe("student learning assessment lifecycle", () => {
     } finally { await institute.dispose(); await student.dispose(); await provider.dispose(); }
   });
 
+  test("institute deletes only unused own questions and preserves referenced snapshots", async ({ page }) => {
+    const institute = await client("institute");
+    const provider = await client("provider");
+    const student = await client("student");
+    const root = "/api/institute/question-bank";
+    const origin = { Origin: "http://localhost:3000" };
+    let id: string | undefined;
+    try {
+      const linked = await institute.delete(root + "/" + instituteExamQuestionId, { headers: origin });
+      expect(linked.status()).toBe(409);
+      expect(await linked.json()).toMatchObject({ error: "question_in_use" });
+      expect(await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.bankQuestionId, instituteExamQuestionId))).toHaveLength(1);
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, instituteExamQuestionId))).toHaveLength(1);
+      const created = await post(institute, root, { courseId, lessonAssetId: assetIds[0],
+        prompt: "پرسش آزمایشی بدون وابستگی چیست؟", options: ["یک", "دو", "سه", "چهار"], correctOption: 0 });
+      expect(created.status()).toBe(201);
+      id = (await created.json()).question.id as string;
+      const path = root + "/" + id;
+      expect((await institute.delete(path, { headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+      expect((await provider.delete(path, { headers: origin })).status()).toBe(404);
+      expect((await student.delete(path, { headers: origin })).status()).toBe(404);
+      expect((await institute.delete(root + "/" + denaExamQuestionIds[0], { headers: origin })).status()).toBe(404);
+      const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/institute/question-bank/" + id + "/edit");
+      await page.getByRole("button", { name: "حذف سؤال", exact: true }).click();
+      await page.getByRole("button", { name: "انصراف از حذف" }).click();
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id))).toHaveLength(1);
+      await page.getByRole("button", { name: "حذف سؤال", exact: true }).click();
+      const deleted = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "DELETE");
+      await page.getByRole("button", { name: "تأیید حذف سؤال" }).click();
+      expect((await deleted).status()).toBe(200);
+      await expect(page).toHaveURL("http://localhost:3000/institute/question-bank");
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id))).toHaveLength(0);
+      expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
+        eq(auditLogs.action, "institute.assessment.question.deleted")))).toHaveLength(1);
+      expect((await institute.delete(path, { headers: origin })).status()).toBe(404);
+    } finally {
+      if (id) {
+        await db.delete(auditLogs).where(and(eq(auditLogs.entityId, id), eq(auditLogs.actorId, users.institute)));
+        await db.delete(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id));
+      }
+      await institute.dispose(); await provider.dispose(); await student.dispose();
+    }
+  });
+
   test("institute question bank filters exact course and lesson with literal search", async () => {
     const institute = await client("institute");
     const student = await client("student");
