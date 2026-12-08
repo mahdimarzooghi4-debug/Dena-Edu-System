@@ -31,7 +31,7 @@ export default async function InstituteNationalExamPage({ params }: { params: Pr
         <div><dt className="text-dena-muted">شروع</dt><dd>{date(exam.startsAt)}</dd></div>
         <div><dt className="text-dena-muted">پایان</dt><dd>{date(exam.endsAt)}</dd></div>
         <div><dt className="text-dena-muted">مدت پاسخ‌گویی</dt><dd>{exam.durationMinutes.toLocaleString("fa-IR")} دقیقه</dd></div>
-        <div><dt className="text-dena-muted">تعداد سؤال</dt><dd>{exam.questionCount.toLocaleString("fa-IR")} سؤال</dd></div>
+        <div><dt className="text-dena-muted">تعداد سؤال</dt><dd>{exam.questionCount.toLocaleString("fa-IR") + " سؤال"}</dd></div>
         <div><dt className="text-dena-muted">وضعیت</dt><dd>{exam.endsAt <= now ? "پایان‌یافته" : exam.startsAt > now ? "هنوز آغاز نشده" : "در بازه برگزاری"}</dd></div>
       </dl>
       <p className="text-sm leading-7 text-dena-muted">فقط اطلاعات آزمون منتشرشده نمایش داده می‌شود. ایجاد، ویرایش، پاسخ‌های صحیح و نمرات فردی این آزمون در اختیار مؤسسه نیست.</p>

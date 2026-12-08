@@ -89,8 +89,7 @@ export async function getInstituteExams(userId: string, filters: {
   const statusCondition = status === "completed" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} <= ${now.toISOString()}::timestamptz`)
     : status === "published" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} > ${now.toISOString()}::timestamptz`)
     : status === "draft" || status === "cancelled" ? eq(assessmentExams.status, status) : undefined;
-  const questionCount = sql<number>`(select count(*) from ${assessmentExamQuestions}
-    where ${assessmentExamQuestions.examId} = ${assessmentExams.id})`.mapWith(Number);
+  const questionCount = sql<number>`count(${assessmentExamQuestions.id})`.mapWith(Number);
   const [exams, denaExams] = await Promise.all([
     db.select({
       id: assessmentExams.id, title: assessmentExams.title,
@@ -99,6 +98,7 @@ export async function getInstituteExams(userId: string, filters: {
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
       courseTitle: courses.title, questionCount,
     }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
+      .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "institute_planned"),
         inArray(assessmentExams.ownerId, ids),
         sql<boolean>`exists (select 1 from ${memberships}
@@ -106,6 +106,7 @@ export async function getInstituteExams(userId: string, filters: {
             and ${memberships.status} = 'active' and ${memberships.instituteId} = ${assessmentExams.ownerId})`,
         filters.search ? sql<boolean>`strpos(lower(${assessmentExams.title}), lower(${filters.search})) > 0` : undefined,
         statusCondition))
+      .groupBy(assessmentExams.id, courses.title)
       .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(200),
     db.select({
       id: assessmentExams.id, title: assessmentExams.title,
@@ -113,6 +114,7 @@ export async function getInstituteExams(userId: string, filters: {
       durationMinutes: assessmentExams.durationMinutes, status: assessmentExams.status,
       questionCount,
     }).from(assessmentExams)
+      .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "dena_coordinated"),
         eq(assessmentExams.ownerId, DENA_ASSESSMENT_OWNER_ID),
         eq(assessmentExams.status, "published"),
@@ -120,6 +122,7 @@ export async function getInstituteExams(userId: string, filters: {
         sql<boolean>`exists (select 1 from ${memberships}
           where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
             and ${memberships.status} = 'active')`))
+      .groupBy(assessmentExams.id)
       .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(filters.nationalId ? 1 : 100),
   ]);
   return { exams, denaExams };
