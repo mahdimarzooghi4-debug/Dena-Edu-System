@@ -230,6 +230,51 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
+  test("institute exam edit preserves scope and refuses started or cancelled exams", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const root = "/api/institute/exams";
+    const origin = { Origin: "http://localhost:3000" };
+    const input = {
+      title: "پیش‌نویس آزمون ویرایش", instructions: "راهنمای آزمون",
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+      durationMinutes: 30, attemptLimit: 1, courseId,
+      questionIds: [instituteExamQuestionId],
+    };
+    let id: string | undefined;
+    try {
+      const created = await post(institute, root, input);
+      expect(created.status()).toBe(201);
+      id = (await created.json()).exam.id as string;
+      const path = root + "/" + id;
+      const changed = { ...input, title: "آزمون ویرایش‌شده", durationMinutes: 45 };
+      expect((await institute.put(path, { data: changed, headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+      expect((await provider.put(path, { data: changed, headers: origin })).status()).toBe(404);
+      expect((await student.put(path, { data: changed, headers: origin })).status()).toBe(404);
+      expect((await institute.put(path, { data: { ...changed, questionIds: [denaExamQuestionIds[0]] }, headers: origin })).status()).toBe(422);
+      expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(200);
+      const [edited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft" });
+      const snapshots = await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, id));
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0].bankQuestionId).toBe(instituteExamQuestionId);
+      expect((await institute.patch(path, { data: { status: "published" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(path, { data: { ...changed, startsAt: new Date(Date.now() - 60_000).toISOString() }, headers: origin })).status()).toBe(409);
+      expect((await institute.put(path, { data: { ...changed, title: "ویرایش پیش از شروع" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(root + "/" + instituteExamId, { data: changed, headers: origin })).status()).toBe(409);
+      expect((await institute.put(root + "/" + denaExamId, { data: changed, headers: origin })).status()).toBe(409);
+      expect((await institute.patch(path, { data: { status: "cancelled" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(409);
+      expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
+        eq(auditLogs.action, "institute.exam.updated")))).toHaveLength(2);
+    } finally {
+      if (id) await db.delete(assessmentExams).where(eq(assessmentExams.id, id));
+      await institute.dispose(); await student.dispose(); await provider.dispose();
+    }
+  });
+
   test("institute exam listing filters and coordinated exam metadata are scoped", async () => {
     const institute = await client("institute");
     const student = await client("student");
@@ -693,6 +738,16 @@ test.describe("student learning assessment lifecycle", () => {
     const details = await other.get(attemptPath);
     expect(details.status()).toBe(200);
     const question = (await details.json()).questions[0] as { id: string };
+    const institute = await client("institute");
+    const rejectedEdit = await institute.put("/api/institute/exams/" + instituteExamId, {
+      data: { courseId, title: "تغییر غیرمجاز آزمون", instructions: "تغییر",
+        startsAt: new Date(Date.now() + 3_600_000).toISOString(), endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+        durationMinutes: 30, attemptLimit: 1, questionIds: [instituteExamQuestionId] },
+      headers: { Origin: "http://localhost:3000" },
+    });
+    expect(rejectedEdit.status()).toBe(409);
+    expect((await db.select({ id: assessmentExamQuestions.id }).from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, instituteExamId)))[0].id).toBe(question.id);
+    await institute.dispose();
 
     expect((await post(other, `/api/student/courses/${courseId}/cancel`, {})).status())
       .toBe(200);
