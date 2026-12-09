@@ -548,11 +548,18 @@ test.describe("course-scoped provider requests and independent institute decisio
       ["/institute/service-orders", "درخواست‌های خدمات"],
       ["/institute/learning", "آمادگی آموزشی دوره‌ها"],
       ["/institute/access", "اعضا و دسترسی‌های مؤسسه"],
+      ["/institute/exams/new", "ساخت آزمون"],
+      ["/institute/question-bank/new", "افزودن سؤال جدید"],
+      ["/institute/services/new", "تعریف خدمت جدید"],
     ]) {
       await page.goto("http://localhost:3000" + path);
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
+    await page.goto("http://localhost:3000/institute/courses/" + uiCourseId);
+    await expect(page.getByRole("heading", { level: 1, name: uiTitle })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "بازگشت و نظارت" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("http://localhost:3000/institute");
     await page.getByRole("link", {

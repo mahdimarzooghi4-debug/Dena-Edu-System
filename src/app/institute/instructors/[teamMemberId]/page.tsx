@@ -23,12 +23,13 @@ export default async function InstituteInstructorDetailPage({ params }: { params
   if (!z.uuid().safeParse(teamMemberId).success) notFound();
   const assignment = await getInstituteInstructorAssignment(actor.userId, instituteIds, teamMemberId);
   if (!assignment) notFound();
-  return <main id="main-content" dir="rtl" className="min-h-screen space-y-6 p-5 md:p-8">
-    <header className="space-y-3">
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">جزئیات انتساب مدرس</h1>
       <Link href="/institute/instructors" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به مدرس‌ها</Link>
-      <h1 className="text-2xl font-extrabold">جزئیات انتساب مدرس</h1>
-      <p className="text-sm leading-7 text-dena-muted">اطلاعات یک انتساب واقعی در دوره تحت نظارت تأییدشده مؤسسه.</p>
     </header>
+    <div className="space-y-6 p-5 md:p-8">
+      <p className="text-sm leading-7 text-dena-muted">اطلاعات یک انتساب واقعی در دوره تحت نظارت تأییدشده مؤسسه.</p>
     <Card className="space-y-5">
       <div>
         <p className="text-xs font-bold text-dena-brand">مدرس دوره</p>
@@ -47,5 +48,6 @@ export default async function InstituteInstructorDetailPage({ params }: { params
       </div>
       <p className="text-xs leading-7 text-dena-muted">شمار ثبت‌نام متعلق به دوره است، نه تعداد دانش‌آموزان اختصاصی مدرس. محتوای دوره به این مدرس منتسب نشده است و تعداد جلسات تدریس او قابل استنتاج نیست. اطلاعات تماس خصوصی نمایش داده نمی‌شود.</p>
     </Card>
+  </div>
   </main>;
 }

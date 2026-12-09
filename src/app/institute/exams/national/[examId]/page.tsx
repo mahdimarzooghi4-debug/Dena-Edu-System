@@ -22,9 +22,12 @@ export default async function InstituteNationalExamPage({ params }: { params: Pr
   const exam = denaExams[0];
   if (!exam) notFound();
   const now = new Date();
-  return <main id="main-content" dir="rtl" className="mx-auto min-h-screen max-w-4xl space-y-6 p-5 md:p-8">
-    <Link href="/institute/exams" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به آزمون‌ها</Link>
-    <h1 className="text-2xl font-extrabold">آزمون هماهنگ دنا — فقط مشاهده</h1>
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">آزمون هماهنگ دنا — فقط مشاهده</h1>
+      <Link href="/institute/exams" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به آزمون‌ها</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
     <Card className="space-y-4">
       <h2 className="text-xl font-extrabold">{exam.title}</h2>
       <dl className="grid gap-4 rounded-xl bg-dena-bg p-4 text-sm sm:grid-cols-2">
@@ -36,5 +39,6 @@ export default async function InstituteNationalExamPage({ params }: { params: Pr
       </dl>
       <p className="text-sm leading-7 text-dena-muted">فقط اطلاعات آزمون منتشرشده نمایش داده می‌شود. ایجاد، ویرایش، پاسخ‌های صحیح و نمرات فردی این آزمون در اختیار مؤسسه نیست.</p>
     </Card>
+  </div>
   </main>;
 }

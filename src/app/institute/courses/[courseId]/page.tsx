@@ -54,9 +54,13 @@ export default async function InstituteCoursePage({
   } as const;
 
   return (
-    <main id="main-content"
-      className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:py-14">
-      <header className="flex flex-wrap items-center gap-4">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+        <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">{course.title}</h1>
+        <Link href="/account" className="text-sm font-bold text-dena-brand hover:underline">حساب من</Link>
+      </header>
+      <div className="space-y-6 p-5 md:p-8">
+      <nav aria-label="بازگشت و نظارت" className="flex flex-wrap items-center gap-4">
         <Link href="/institute/courses" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به فهرست دوره‌ها
         </Link>
@@ -66,15 +70,12 @@ export default async function InstituteCoursePage({
         <Link href="/institute/providers" className={buttonClassName("secondary")}>
           صف تصمیم‌های نظارت
         </Link>
-      </header>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+      </nav>
+      <Card className="space-y-6 rounded-xl p-5 md:p-6">
         <div>
           <p className="text-sm font-bold text-dena-brand">
             پروندهٔ نظارت و محتوای همین دوره
           </p>
-          <h1 className="mt-3 text-2xl font-extrabold leading-10">
-            {course.title}
-          </h1>
           <p className="mt-3 text-sm leading-8 text-dena-muted">
             داده‌های همین دوره از محدودهٔ مؤسسهٔ فعال شما خوانده می‌شوند.
             این صفحه صرفاً نمای وضعیت است و به‌خودی‌خود تصمیم نظارت یا
@@ -228,6 +229,7 @@ export default async function InstituteCoursePage({
           </p>
         </Card>
       </section>
-    </main>
+    </div>
+  </main>
   );
 }

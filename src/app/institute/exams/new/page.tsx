@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ExamCreationForm } from "../../../../components/assessments/exam-creation-form";
@@ -12,9 +13,14 @@ export default async function NewInstituteExamPage() {
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "institute")) notFound();
-  return <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-6 px-5 py-8 md:px-8 lg:px-10">
-    <header><p className="text-sm font-bold text-dena-brand">آزمون برنامه‌ریزی‌شدهٔ مؤسسه</p>
-      <h1 className="mt-1 text-2xl font-extrabold text-dena-deep">ساخت آزمون</h1></header>
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">ساخت آزمون</h1>
+      <Link href="/institute/exams" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به آزمون‌ها</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+    <p className="text-sm font-bold text-dena-brand">آزمون برنامه‌ریزی‌شدهٔ مؤسسه</p>
     <ExamCreationForm kind="institute" />
+  </div>
   </main>;
 }
