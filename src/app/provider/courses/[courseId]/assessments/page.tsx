@@ -33,11 +33,11 @@ export default async function ProviderLearningAssessmentsPage({
   if (!course || !state) notFound();
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:py-14">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
       <Link href={`/provider/courses/${courseId}`} className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به دوره
       </Link>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+      <Card className="space-y-6 min-w-0 break-words rounded-xl p-5 md:p-8">
         <div>
           <p className="text-sm font-bold text-dena-brand">طراحی ارزیابی دوره</p>
           <h1 className="mt-2 text-2xl font-extrabold">{course.title}</h1>

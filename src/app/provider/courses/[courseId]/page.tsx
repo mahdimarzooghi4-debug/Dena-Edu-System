@@ -47,7 +47,7 @@ export default async function ProviderCoursePage({
 
   return (
     <main id="main-content"
-      className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:py-14">
+      className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
       <header className="flex flex-wrap items-center gap-4">
         <Link href="/provider" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به خانهٔ ارائه‌دهنده
@@ -57,7 +57,7 @@ export default async function ProviderCoursePage({
           درخواست‌ها و انتشار دوره‌ها
         </Link>
       </header>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+      <Card className="space-y-6 min-w-0 break-words rounded-xl p-5 md:p-8">
         <div>
           <p className="text-sm font-bold text-dena-brand">
             وضعیت ثبت‌شدهٔ همین دوره

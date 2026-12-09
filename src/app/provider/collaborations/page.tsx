@@ -17,15 +17,15 @@ export default async function ProviderCollaborationsPage() {
     item.role === "provider" ? [item.providerId] : []))];
   if (!providerIds.length) notFound();
   const data = await getProviderCollaborations(actor.userId);
-  return <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:px-10 md:py-12">
-    <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+  return <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
+    <section className="rounded-xl border border-dena-border bg-white px-5 py-6 md:px-8">
       <p className="text-sm font-bold text-dena-brand">فعالیت با هویت حرفه‌ای خودت</p>
       <h1 className="mt-2 text-2xl font-extrabold text-dena-deep">همکاری با مؤسسه‌ها</h1>
       <p className="mt-2 text-sm leading-8 text-dena-muted">
         پس از تأیید مؤسسه و بررسی دنا، نشان نارنجی همکاری برای ارائه‌دهنده ثبت می‌شود. این تأیید جایگزین مجوز جداگانهٔ هر دوره نیست.
       </p>
     </section>
-    <Card className="rounded-[24px] p-6 md:p-8">
+    <Card className="min-w-0 rounded-xl p-5 md:p-8">
       <ProviderCollaborationWorkspace providerIds={providerIds} institutes={data.institutes}
         initialNextCursor={data.nextCursor} initialCollaborations={data.collaborations.map((item) => ({
           ...item,

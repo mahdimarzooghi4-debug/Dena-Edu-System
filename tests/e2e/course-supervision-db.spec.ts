@@ -475,6 +475,28 @@ test.describe("course-scoped provider requests and independent institute decisio
       value: providerCookie.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    const providerViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [
+      ["/provider/courses", "دوره‌های من"],
+      ["/provider/collaborations", "همکاری با مؤسسه‌ها"],
+      ["/provider/services", "خدمات و دامنهٔ مجاز"],
+      ["/provider/revenue", "درآمد و تسویه"],
+      ["/provider/notifications", "اعلان‌ها و رویدادها"],
+      ["/provider/assessments", "ارزیابی‌های دوره‌های من"],
+      ["/provider/learning", "آمادگی آموزشی دوره‌ها"],
+      ["/provider/profile", "پروفایل ارائه‌دهنده"],
+      ["/provider/supervision", "درخواست نظارت برای هر دوره"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await page.goto("http://localhost:3000/provider");
+    await page.getByText("بخش‌های پنل ارائه‌دهنده", { exact: false }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل ارائه‌دهنده" }).getByRole("link", { name: "داشبورد", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (providerViewport) await page.setViewportSize(providerViewport);
     await page.goto("http://localhost:3000/provider");
     await expect(page.getByText("پنل ارائه‌دهنده · دوره‌ها و وضعیت نظارت")).toBeVisible();
     await page.getByRole("link", {

@@ -44,12 +44,12 @@ export default async function ProviderMediaPage({
     course.publicationStatus === "draft" &&
     course.supervisionStatus === "approved";
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-3xl px-5 py-8 md:py-14">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-3xl px-4 py-6 md:px-7 md:py-8">
       <Link href="/provider/supervision"
         className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به دوره‌های من
       </Link>
-      <Card className="mt-6 rounded-[24px] p-6 md:p-10">
+      <Card className="mt-6 min-w-0 break-words rounded-xl p-5 md:p-8">
         <p className="text-sm font-bold text-dena-brand">ارائه‌دهنده مجاز</p>
         <h1 className="mt-3 text-2xl font-extrabold">دریافت آزمایشی ویدئو</h1>
         <p className="mt-3 text-sm leading-8 text-dena-muted">{course.title}</p>
@@ -65,7 +65,7 @@ export default async function ProviderMediaPage({
             دوره باید پیش‌نویس، مورد تأیید مؤسسه و متصل به origin خصوصی باشد.
           </p>}
       </Card>
-      {multipartPlanningEnabled() && <Card className="mt-6 rounded-[24px] p-6 md:p-10">
+      {multipartPlanningEnabled() && <Card className="mt-6 min-w-0 break-words rounded-xl p-5 md:p-8">
         <p className="text-sm font-bold text-dena-brand">کنترل‌پلین آزمایشی</p>
         <h2 className="mt-3 text-xl font-extrabold">برنامه‌ریزی ویدئوی حجیم بدون آپلود</h2>
         <p className="my-5 text-sm leading-8 text-dena-muted">

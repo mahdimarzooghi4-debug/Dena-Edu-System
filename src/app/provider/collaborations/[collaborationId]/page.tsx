@@ -24,8 +24,8 @@ export default async function CollaborationDetailPage({ params }: { params: Prom
   const collaboration = data.collaborations[0];
   if (!collaboration) notFound();
   const phases = collaborationPhases(collaboration.status);
-  return <main id="main-content" className="mx-auto min-h-screen max-w-7xl space-y-5 px-5 py-7 md:px-7">
-    <header className="space-y-3"><Link href="/provider/collaborations" className="text-xs font-bold text-dena-brand">بازگشت به مؤسسهٔ ناظر</Link><h1 className="text-2xl font-extrabold text-dena-deep">وضعیت درخواست همکاری</h1><p className="text-sm text-dena-muted">{collaboration.instituteName} · ثبت در {date(collaboration.createdAt)}</p></header>
+  return <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-5 px-4 py-6 md:px-7 md:py-8">
+    <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6"><Link href="/provider/collaborations" className="text-xs font-bold text-dena-brand">بازگشت به مؤسسهٔ ناظر</Link><h1 className="text-2xl font-extrabold text-dena-deep">وضعیت درخواست همکاری</h1><p className="text-sm text-dena-muted">{collaboration.instituteName} · ثبت در {date(collaboration.createdAt)}</p></header>
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <Card className="space-y-4 rounded-xl p-5">
         <h2 className="text-base font-extrabold text-dena-deep">بررسی مؤسسه و دنا</h2>

@@ -60,7 +60,7 @@ export function ProviderShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="mt-7 min-h-0 flex-1 overflow-y-auto overscroll-contain"><Navigation currentPath={currentPath} /></div>
       </div>
-      <div className="space-y-1 border-t border-white/15 pt-4">
+      <div className="shrink-0 space-y-1 border-t border-white/15 pt-4">
         <Link href="/support" className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#493887]">
           پشتیبانی آنلاین
         </Link>
@@ -94,12 +94,12 @@ export function ProviderShell({ children }: { children: ReactNode }) {
       </div>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-3.5 md:px-7">
         <div className="min-w-0"><p className="text-[10px] text-dena-muted">خانه / پنل ارائه‌دهنده</p><p className="mt-1 text-xl font-extrabold text-dena-deep">{currentSection?.label ?? "پنل ارائه‌دهنده"}</p></div>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <form action="/provider/courses" method="get" role="search" className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-dena-border bg-dena-bg px-3 sm:w-60">
+        <div className="flex w-full min-w-0 items-center gap-2.5 sm:w-auto">
+          <form action="/provider/courses" method="get" role="search" className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-dena-border bg-dena-bg px-3 flex-1 sm:w-60">
             <label className="min-w-0 flex-1"><span className="sr-only">جست‌وجو در دوره‌های من</span><input type="search" name="q" maxLength={120} placeholder="جست‌وجو در دوره‌های من…" className="w-full min-w-0 bg-transparent text-xs outline-none" /></label>
             <button type="submit" aria-label="جست‌وجوی دوره" className="grid min-h-8 min-w-8 place-items-center"><Image src="/provider-nav/search.svg" alt="" width={16} height={16} /></button>
           </form>
-          <Link href="/provider/notifications" aria-label="اعلان‌های ارائه‌دهنده" className="grid size-[38px] shrink-0 place-items-center rounded-full bg-dena-bg"><Image src="/provider-nav/bell.svg" alt="" width={18} height={18} /></Link>
+          <Link href="/provider/notifications" aria-label="اعلان‌های ارائه‌دهنده" aria-current={currentPath === "/provider/notifications" ? "page" : undefined} className="grid size-[38px] shrink-0 place-items-center rounded-full bg-dena-bg"><Image src="/provider-nav/bell.svg" alt="" width={18} height={18} /></Link>
         </div>
       </header>
       {children}

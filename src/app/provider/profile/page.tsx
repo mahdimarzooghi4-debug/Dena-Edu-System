@@ -20,8 +20,8 @@ export default async function ProviderProfilePage() {
     entity, profile:await getProviderContact(actor.userId,entity.id),
     collaboration:await getLatestProviderCollaboration(actor.userId,entity.id),
   })));
-  return <main id="main-content" className="mx-auto min-h-screen max-w-7xl space-y-6 px-5 py-7 md:px-7">
-    <header className="space-y-3"><p className="text-xs text-dena-muted">ارائه‌دهنده / هویت و برند</p><h1 className="text-[27px] font-extrabold text-dena-deep">پروفایل ارائه‌دهنده</h1><p className="text-sm leading-7 text-dena-muted">اطلاعات برند و تماس خود را تکمیل کنید و مراحل همکاری با مؤسسهٔ ناظر را پیگیری کنید.</p></header>
+  return <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-6 px-4 py-6 md:px-7 md:py-8">
+    <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6"><p className="text-xs text-dena-muted">ارائه‌دهنده / هویت و برند</p><h1 className="text-[27px] font-extrabold text-dena-deep">پروفایل ارائه‌دهنده</h1><p className="text-sm leading-7 text-dena-muted">اطلاعات برند و تماس خود را تکمیل کنید و مراحل همکاری با مؤسسهٔ ناظر را پیگیری کنید.</p></header>
     {profiles.map(({entity,profile,collaboration}) => profile && <section key={entity.id} aria-label={`پروفایل ${entity.name}`} className="space-y-5">
       {entities.length > 1 && <h2 className="text-lg font-extrabold text-dena-deep">{entity.name}</h2>}
       <ProviderSetupProgress providerId={entity.id} saved={profile.revision >= 0} hasCategories={profile.categories.length>0} hasRequest={Boolean(collaboration)} />

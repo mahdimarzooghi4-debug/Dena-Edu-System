@@ -16,8 +16,8 @@ export default async function ProviderServicesPage() {
   ]);
   const approved = collaborations.collaborations.filter((item) => item.status === "approved");
   const categories = [...new Set(profiles.flatMap((profile) => profile?.categories ?? []))];
-  return <main id="main-content" className="mx-auto min-h-screen max-w-7xl space-y-5 px-5 py-7 md:px-7">
-    <header className="space-y-3"><p className="text-xs text-dena-muted">ارائه‌دهنده / دامنهٔ فعالیت</p><h1 className="text-2xl font-extrabold text-dena-deep">خدمات و دامنهٔ مجاز</h1><p className="text-sm leading-7 text-dena-muted">وضعیت ثبت‌شدهٔ همکاری با مؤسسه‌ها و نظارت مستقل هر دوره.</p></header>
+  return <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-5 px-4 py-6 md:px-7 md:py-8">
+    <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6"><p className="text-xs text-dena-muted">ارائه‌دهنده / دامنهٔ فعالیت</p><h1 className="text-2xl font-extrabold text-dena-deep">خدمات و دامنهٔ مجاز</h1><p className="text-sm leading-7 text-dena-muted">وضعیت ثبت‌شدهٔ همکاری با مؤسسه‌ها و نظارت مستقل هر دوره.</p></header>
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card className="space-y-4 rounded-xl p-5"><h2 className="font-extrabold">مؤسسه‌های ناظر تأییدشده</h2>
         {approved.length ? <ul className="space-y-3">{approved.map((item) => <li key={item.id} className="rounded-lg bg-dena-bg p-4"><p className="text-sm font-bold">{item.instituteName}</p><Link href={`/provider/collaborations/${item.id}`} className="mt-2 inline-block text-xs font-bold text-dena-brand">جزئیات تأیید همکاری</Link></li>)}</ul> : <p className="text-sm leading-7 text-dena-muted">هنوز همکاری تأییدشده‌ای ندارید.</p>}
