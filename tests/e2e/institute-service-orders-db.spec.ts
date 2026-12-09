@@ -523,7 +523,31 @@ test.describe("institute service order guardian consent", () => {
     expect((await post(unrelatedInstitute,
       `/api/student/service-calls/${serviceCallId}/end`, {})).status()).toBe(404);
     await unrelatedInstitute.dispose();
+    const instituteToken = await post(institute, joinPath, {});
+    expect(instituteToken.status()).toBe(200);
+    expect(await new TokenVerifier(
+      process.env.LIVEKIT_API_KEY!, process.env.LIVEKIT_API_SECRET!,
+    ).verify((await instituteToken.json()).token)).toMatchObject({
+      sub: users.institute, video: { room: serviceCallId, roomJoin: true },
+    });
+
     const studentJoin = await client("student");
+    // A booked student cannot bypass a suspended student membership by
+    // using an active membership in the responsible institute.
+    const [alternateMembership] = await db.insert(memberships).values({
+      userId: users.student, role: "institute", instituteId,
+    }).returning({ id: memberships.id });
+    try {
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.student), eq(memberships.role, "student"),
+      ));
+      expect((await post(studentJoin, joinPath, {})).status()).toBe(404);
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.student), eq(memberships.role, "student"),
+      ));
+      await db.delete(memberships).where(eq(memberships.id, alternateMembership!.id));
+    }
     const tokenResponse = await post(studentJoin, joinPath, {});
     expect(tokenResponse.status()).toBe(200);
     const tokenBody = await tokenResponse.json();

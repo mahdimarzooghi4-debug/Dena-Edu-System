@@ -60,20 +60,24 @@ export async function requireServiceCallJoinAccess(userId: string, callId: strin
       context.paidAt.getTime() + context.validityDays * 24 * 60 * 60 * 1000) {
     throw new InstituteServiceCallError("service_not_ready");
   }
-  const [instituteMember] = await db.select({ id: memberships.id })
-    .from(memberships).innerJoin(verifiedEntities, and(
-      eq(verifiedEntities.id, memberships.instituteId),
-      eq(verifiedEntities.role, "institute"),
-    )).where(and(
-      eq(memberships.userId, userId), eq(memberships.role, "institute"),
-      eq(memberships.instituteId, context.instituteId), eq(memberships.status, "active"),
-    )).limit(1);
-  const [studentMember] = await db.select({ id: memberships.id })
-    .from(memberships).where(and(
-      eq(memberships.userId, userId), eq(memberships.role, "student"),
-      eq(memberships.status, "active"),
-    )).limit(1);
-  if (context.studentUserId !== userId || !studentMember) {
+  // Match presence accounting and messaging: the booked student's identity
+  // is always the student side, never an alternate institute-side credential.
+  if (context.studentUserId === userId) {
+    const [studentMember] = await db.select({ id: memberships.id })
+      .from(memberships).where(and(
+        eq(memberships.userId, userId), eq(memberships.role, "student"),
+        eq(memberships.status, "active"),
+      )).limit(1);
+    if (!studentMember) throw new InstituteServiceCallError("call_unavailable");
+  } else {
+    const [instituteMember] = await db.select({ id: memberships.id })
+      .from(memberships).innerJoin(verifiedEntities, and(
+        eq(verifiedEntities.id, memberships.instituteId),
+        eq(verifiedEntities.role, "institute"),
+      )).where(and(
+        eq(memberships.userId, userId), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, context.instituteId), eq(memberships.status, "active"),
+      )).limit(1);
     if (!instituteMember) throw new InstituteServiceCallError("call_unavailable");
   }
   const [balance] = await db.select({
