@@ -136,7 +136,22 @@ test("public demo PWA manifest and worker remain isolated from real student rout
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/student-demo-preview.webmanifest");
   const manifestResponse = await page.request.get("/student-demo-preview.webmanifest");
   expect(manifestResponse.status()).toBe(200);
-  expect(await manifestResponse.json()).toMatchObject({ id: "/student-demo", start_url: "/student-demo", scope: "/student-demo" });
+  expect(await manifestResponse.json()).toMatchObject({
+    id: "/student-demo", start_url: "/student-demo", scope: "/student-demo",
+    icons: [
+      { src: "/app-icons/dena-student-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/app-icons/dena-student-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    ],
+  });
+  for (const size of [192, 512]) {
+    const dimensions = await page.evaluate(async (pixels) => {
+      const icon = new Image();
+      icon.src = "/app-icons/dena-student-" + pixels + ".png";
+      await icon.decode();
+      return [icon.naturalWidth, icon.naturalHeight];
+    }, size);
+    expect(dimensions).toEqual([size, size]);
+  }
   const realManifest = await page.request.get("/manifest.webmanifest");
   expect(await realManifest.json()).toMatchObject({ id: "/student/", scope: "/student/" });
   await expect.poll(async () => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "")).toContain("/student-demo-sw.js");

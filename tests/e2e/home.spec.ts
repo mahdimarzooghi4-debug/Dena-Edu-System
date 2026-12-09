@@ -71,7 +71,17 @@ test("Figma 59:5 homepage restores original imagery, section order and transpare
   const art = page.locator('.dena-network img.network-art[src="/figma/dena-home/elite-network.svg"]');
   await expect(art).toBeVisible();
   expect(await art.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(580);
-  await expect(page.locator(".dena-roles .role-card__icon-image")).toHaveCount(4);
+  const roleIcons = page.locator(".dena-roles .role-card__icon-image");
+  await expect(roleIcons).toHaveCount(4);
+  for (const role of ["student", "institute", "provider", "organization"]) {
+    const icon = page.locator('.dena-roles .role-card__icon-image[src="/figma/dena-home/role-' + role + '.svg"]');
+    await expect(icon).toHaveCount(1);
+    await icon.scrollIntoViewIfNeeded();
+    await expect.poll(() => icon.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
+  const hubIcon = page.locator('.dena-ecosystem-hub__icon img[src="/figma/dena-home/dena-symbol.svg"]');
+  await hubIcon.scrollIntoViewIfNeeded();
+  await expect.poll(() => hubIcon.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator(".dena-ecosystem-hub")).toContainText("بستر اتصال و هماهنگی");
   await expect(page.getByRole("heading", { name: "شفافیت از انتخاب دوره تا مسیر رشد" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "شرایط پرداخت از قبل مشخص است" })).toBeVisible();

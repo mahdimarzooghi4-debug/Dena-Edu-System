@@ -234,3 +234,33 @@ Base-retained classification is a triage disposition, not completed review. All 
 3. Review all divergent paths and prior staged decisions, run exact-head CI, then document final Code Review and only then consider retargeting/merge. Stage and production remain separate approvals.
 
 This inventory covers the ten open draft PRs in the consolidation scope, not the earlier closed-unmerged PRs #2–23; those have not been independently reviewed here. Source branches remain untouched.
+
+
+## Visual asset reconciliation — repository baseline 5197cc8
+
+The following dispositions concern current references and asset availability, not
+pixel equivalence or final design approval. The source #44 paths are absent from
+the unified target; do not copy alternate files just to increase blob parity.
+
+| Source #44 asset | Existing target reference | Disposition |
+|---|---|---|
+| public/app-icons/dena-student-alternate-512.png | public/app-icons/dena-student-192.png and dena-student-512.png | Preserve exact shared #44 icons and scoped demo manifest; alternate artwork not selected. |
+| public/figma/website/elite-club-network.png | public/figma/dena-home/elite-network.svg | Retain current Figma 59:5 homepage reference. |
+| public/figma/website/role-dena.svg | public/figma/dena-home/dena-symbol.svg | Retain current ecosystem hub asset. |
+| public/figma/website/role-institute.svg | public/figma/dena-home/role-institute.svg | Retain current role asset. |
+| public/figma/website/role-organizations.svg | public/figma/dena-home/role-organization.svg | Retain current role asset. |
+| public/figma/website/role-provider.svg | public/figma/dena-home/role-provider.svg | Retain current role asset. |
+| public/figma/website/role-student.svg | public/figma/dena-home/role-student.svg | Retain current role asset. |
+| public/images/dena-course-chemistry.png | public/figma/dena-home/chemistry-tenth.jpg | Retain homepage reference. |
+| public/images/dena-course-math.png | public/figma/dena-home/math-tenth.jpg | Retain homepage reference. |
+| public/images/dena-course-physics.png | public/figma/dena-home/physics-tenth.jpg | Retain homepage reference. |
+
+The catalog intentionally retains its existing six-subject illustrated sprite
+(public/course-covers/dena-course-art.svg), with its own Figma 134:37 geometry
+tests. Homepage imagery and catalog sprite are not interchangeable. Browser
+regressions now additionally verify that the role and hub SVGs and catalog
+sprite decode, and the scoped public PWA icons decode at their declared sizes.
+The new tests must pass exact-head CI before acceptance. No runtime design,
+APK distribution policy, demo scope or operational data contract is changed.
+Direct comparison to the approved Figma frames and final visual acceptance
+remain open; these checks are not a substitute for screenshot review.

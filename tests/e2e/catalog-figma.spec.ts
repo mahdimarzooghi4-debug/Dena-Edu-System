@@ -97,6 +97,15 @@ test("catalog retains Figma geometry while adding requested illustrated course c
   expect(Math.abs(cardBox!.width - 405.33)).toBeLessThanOrEqual(3);
   const cover = page.locator(".dena-catalog-card__cover").first();
   await expect(cover).toHaveCSS("background-image", /dena-course-art\.svg/);
+  // Computed CSS alone does not establish that the referenced sprite loads.
+  const spriteSize = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/course-covers/dena-course-art.svg";
+    await image.decode();
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  });
+  expect(spriteSize.width).toBeGreaterThan(0);
+  expect(spriteSize.height).toBeGreaterThan(0);
   const pseudo = await cover.evaluate((node) => getComputedStyle(node, "::before").display);
   expect(pseudo).toBe("none");
   for (const asset of ["search.svg", "chevron-down.svg"]) {
