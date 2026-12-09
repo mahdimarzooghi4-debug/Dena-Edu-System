@@ -80,15 +80,15 @@ export function VideoProgress({
                 src={`/api/student/courses/${courseId}/media/${selected.assetId}`}>
                 مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند.
               </video>
-              <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)]">
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,280px)]">
                 <Card className="space-y-3 rounded-[18px] p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 break-words">
                       <h2 className="font-extrabold text-dena-deep">{courseTitle} — {selected.title}</h2>
                       <p className="mt-2 text-xs text-dena-muted">ارائه‌دهنده: {providerName}</p>
                       {teacherName && <p className="mt-1 text-xs text-dena-muted">مدرس: {teacherName}</p>}
                     </div>
-                    <span className="shrink-0 rounded-full bg-dena-lavender px-3 py-1 text-xs font-bold text-dena-brand">
+                    <span className="max-w-full rounded-full bg-dena-lavender px-3 py-1 text-xs font-bold text-dena-brand">
                       {selected.completed ? "به انتخاب شما انجام‌شده" : "هنوز انجام‌شده علامت نخورده"}
                     </span>
                   </div>
@@ -104,7 +104,7 @@ export function VideoProgress({
                     {busyId === selected.assetId ? "در حال ذخیره…" :
                       selected.completed ? "برداشتن علامت انجام‌شده" : "علامت‌گذاری به‌عنوان انجام‌شده"}
                   </Button>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="outline" disabled={selectedIndex <= 0}
                       onClick={() => setSelectedId(items[selectedIndex - 1]?.assetId ?? "")}
                       className="flex-1">جلسه قبلی</Button>
@@ -161,7 +161,7 @@ export function VideoProgress({
                       ? "border-dena-brand bg-dena-lavender"
                       : "border-dena-border bg-white hover:border-dena-brand"}`}>
                     <span className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-semibold leading-6 text-dena-ink">
+                      <span className="min-w-0 break-words text-sm font-semibold leading-6 text-dena-ink">
                         جلسهٔ {(index + 1).toLocaleString("fa-IR")} — {video.title}
                       </span>
                       <span className={`mt-1 size-2 shrink-0 rounded-full ${video.completed ? "bg-dena-mint" : active ? "bg-dena-brand" : "bg-dena-muted/40"}`} aria-hidden="true" />

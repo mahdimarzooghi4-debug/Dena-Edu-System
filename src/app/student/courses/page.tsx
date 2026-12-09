@@ -43,18 +43,18 @@ export default async function StudentCoursesPage({
       <div className="space-y-7">
         <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
           <p className="text-sm font-bold text-dena-brand">دوره‌های من</p>
-          <h1 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</h1>
+          <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</h2>
           <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">یادگیری خودت را ادامه بده و وضعیت جلسه‌های دوره را ببین.</p>
         </section>
 
         <section className="space-y-4" aria-labelledby="student-my-courses">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="student-my-courses" className="text-xl font-extrabold text-dena-deep">دوره‌های ثبت‌نام‌شده</h2>
-            <nav aria-label="فیلتر دوره‌ها" className="flex flex-wrap gap-2">
+            <nav aria-label="فیلتر دوره‌ها" className="flex flex-wrap gap-1 rounded-xl border border-dena-border bg-white p-1.5">
               {filters.map((filter) => <Link key={filter.value}
                 href={filter.value === "all" ? "/student/courses" : `/student/courses?status=${filter.value}`}
                 aria-current={status === filter.value ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-sm font-bold ${status === filter.value ? "bg-dena-brand text-white" : "bg-white text-dena-muted ring-1 ring-dena-border"}`}>
+                className={`rounded-lg px-3 py-2 text-sm font-bold ${status === filter.value ? "bg-dena-lavender text-dena-brand" : "text-dena-muted hover:bg-dena-bg"}`}>
                 {filter.label}
               </Link>)}
             </nav>
@@ -72,9 +72,9 @@ export default async function StudentCoursesPage({
                 const percent = course.readyVideos > 0 ? Math.min(100, Math.round(course.markedVideos / course.readyVideos * 100)) : 0;
                 const complete = course.readyVideos > 0 && course.markedVideos >= course.readyVideos;
                 return <li key={course.courseId}>
-                  <Card className="flex h-full flex-col gap-4 rounded-[22px] p-5 md:p-6">
-                    <div className="flex items-start justify-between gap-3">
-                      <div><h3 className="text-lg font-extrabold text-dena-deep">{course.title}</h3><p className="mt-1 text-sm text-dena-muted">{complete ? "تکمیل‌شده بر اساس علامت‌های شخصی" : "در حال یادگیری"}</p></div>
+                  <Card className="flex h-full min-w-0 flex-col gap-4 rounded-[20px] p-4 md:p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 break-words"><h3 className="text-lg font-extrabold text-dena-deep">{course.title}</h3><p className="mt-1 text-sm text-dena-muted">{complete ? "تکمیل‌شده بر اساس علامت‌های شخصی" : "در حال یادگیری"}</p></div>
                       <span className="rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">{percent.toLocaleString("fa-IR")}٪</span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-dena-lavender" role="progressbar" aria-label={`علامت‌های تکمیل شخصی برای ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>

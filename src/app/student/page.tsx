@@ -58,38 +58,39 @@ export default async function StudentHomePage() {
       <div className="space-y-7">
         <section
           aria-labelledby="student-home-title"
-          className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8"
+          className="relative isolate overflow-hidden rounded-[24px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white md:px-8 md:py-8"
         >
-          <p className="text-sm font-bold text-dena-brand">خانه من در دنا</p>
+          <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
+          <p className="text-sm font-bold text-indigo-100">خانه من در دنا</p>
           <h2
             id="student-home-title"
-            className="mt-2 text-[26px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]"
+            className="mt-2 text-[26px] font-extrabold leading-relaxed break-words text-white md:text-[31px]"
           >
             سلام، {profile?.name || "به دنا خوش آمدی"} 👋
           </h2>
-          <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">
+          <p className="mt-2 max-w-3xl text-sm leading-8 text-indigo-100">
             آماده‌ای مسیر یادگیری‌ات را ادامه بدهی؟ فقط دوره‌های مجاز و محتوای آماده نمایش داده می‌شوند.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/student/courses" className={buttonClassName()}>
+            <Link href="/student/courses" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#3729a8]">
               دوره‌های من
             </Link>
-            <Link href="/student/ai-tutor" className={buttonClassName("outline")}>
+            <Link href="/student/ai-tutor" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               معلم هوشمند
             </Link>
-            <Link href="/student/progress" className={buttonClassName("outline")}>
+            <Link href="/student/progress" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               پیگیری یادگیری
             </Link>
-            <Link href="/student/assessments" className={buttonClassName("outline")}>
+            <Link href="/student/assessments" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               آزمون‌ها و ارزیابی‌ها
             </Link>
-            <Link href="/student/notifications" className={buttonClassName("outline")}>
+            <Link href="/student/notifications" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               اعلان‌ها
             </Link>
-            <Link href="/student/elite-club" className={buttonClassName("outline")}>
+            <Link href="/student/elite-club" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               باشگاه نخبگان
             </Link>
-            <Link href="/student/services" className={buttonClassName("outline")}>
+            <Link href="/student/services" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
               مرکز خدمات
             </Link>
           </div>

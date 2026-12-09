@@ -97,11 +97,11 @@ export default async function StudentCourseDetailPage({
           <EnrollmentBadge status={detail.enrollmentStatus} />
         </div>
 
-        <Card className="rounded-[22px] p-6 md:p-8">
+        <Card className="rounded-[22px] p-5 md:p-8">
           <div className="flex flex-col gap-7">
             <div className="flex flex-col gap-3">
               <p className="text-sm font-bold text-dena-brand">دوره آموزشی</p>
-              <h2 className="text-2xl font-extrabold leading-10 text-dena-ink md:text-3xl">
+              <h2 className="break-words text-2xl font-extrabold leading-10 text-dena-ink md:text-3xl">
                 {detail.title}
               </h2>
               <div className="flex flex-col gap-3 text-xs text-dena-muted">
@@ -189,7 +189,10 @@ export default async function StudentCourseDetailPage({
             </Card>
 
             <section aria-labelledby="course-assessments-title" className="space-y-3">
-              <h2 id="course-assessments-title" className="text-lg font-extrabold text-dena-deep">تمرین دوره</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="course-assessments-title" className="text-lg font-extrabold text-dena-deep">تمرین دوره</h2>
+                <Link href={`/student/assessments?courseId=${encodeURIComponent(courseId)}`} className="text-sm font-bold text-dena-brand hover:underline">مشاهده تمرین‌ها و آزمون‌های این دوره</Link>
+              </div>
               <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] p-5">
                 <p className="text-sm text-dena-muted">
                   {practice?.attempt ? "پاسخ تمرین در حساب خودت ثبت شده است." :
@@ -198,9 +201,6 @@ export default async function StudentCourseDetailPage({
                 {practice && <Link href={`/student/courses/${courseId}/watch#course-practice-heading`}
                   className={buttonClassName("outline")}>مشاهده تمرین دوره</Link>}
               </Card>
-              <Link href={`/student/assessments?courseId=${encodeURIComponent(courseId)}`} className="text-sm font-bold text-dena-brand hover:underline">
-                مشاهده تمرین‌ها و آزمون‌های این دوره
-              </Link>
             </section>
             <section aria-labelledby="course-content-title" className="space-y-3">
               <div>
