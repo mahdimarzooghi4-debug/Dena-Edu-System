@@ -376,7 +376,9 @@ export async function replyToTechnicalSupportTicket(
       body: technicalSupportMessages.body,
       createdAt: technicalSupportMessages.createdAt,
     });
-    const isSupport = actor.memberships.some((membership) =>
+    // Ticket ownership determines the requester side even for a support operator.
+    // Match readTechnicalSupportTicket: a requester cannot answer their own SLA.
+    const isSupport = ticket.requesterUserId !== userId && actor.memberships.some((membership) =>
       membership.role === "admin" && membership.canHandleTechnicalSupport);
     const now = message.createdAt;
     let nextStatus = ticket.status as SupportStatus;

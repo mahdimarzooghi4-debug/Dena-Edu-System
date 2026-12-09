@@ -61,7 +61,7 @@ test.describe("shared technical support tickets", () => {
   test.afterAll(async () => {
     const tickets = await db.select({ id: technicalSupportTickets.id })
       .from(technicalSupportTickets)
-      .where(inArray(technicalSupportTickets.requesterUserId, [users.requester, users.institute]));
+      .where(inArray(technicalSupportTickets.requesterUserId, [users.requester, users.institute, users.operator]));
     const ids = tickets.map((ticket) => ticket.id);
     if (ids.length) {
       await db.delete(technicalSupportNotifications)
@@ -267,6 +267,30 @@ test.describe("shared technical support tickets", () => {
         operator.dispose(), adminWithoutSupport.dispose(),
       ]);
     }
+  });
+
+  test("support operator replying to own ticket remains the requester", async () => {
+    const operator = await client("operator");
+    try {
+      const created = await operator.post("/api/support/tickets", {
+        data: { subject: "درخواست شخصی اپراتور", body: "مشکل فنی حساب خودم" },
+        headers: { Origin: origin },
+      });
+      expect(created.status()).toBe(201);
+      const id = (await created.json()).ticket.id;
+      const path = "/api/support/tickets/" + id;
+      expect((await operator.post(path, {
+        data: { body: "توضیح تکمیلی درخواست خودم" }, headers: { Origin: origin },
+      })).status()).toBe(201);
+      const [stored] = await db.select().from(technicalSupportTickets)
+        .where(eq(technicalSupportTickets.id, id));
+      expect(stored).toMatchObject({ status: "new", firstRespondedAt: null });
+      const response = await operator.get(path);
+      expect(response.status()).toBe(200);
+      expect((await response.json()).ticket.messages.map(
+        (message: { fromSupport: boolean }) => message.fromSupport,
+      )).toEqual([false, false]);
+    } finally { await operator.dispose(); }
   });
 
   test("institute support uses own tickets and persisted notification read state", async ({ page }) => {
