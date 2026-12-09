@@ -14,8 +14,8 @@ export default async function NewDenaExamPage() {
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "admin")) notFound();
   return <AdminShell active="exams" canHandleSupport={actor.memberships.some((member) => member.role === "admin" && member.canHandleTechnicalSupport)}>
-    <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-6 px-5 py-8 md:px-8 lg:px-10">
-      <header><p className="text-sm font-bold text-dena-brand">آزمون هماهنگ دنا</p><h1 className="mt-1 text-2xl font-extrabold text-dena-deep">ساخت آزمون</h1></header>
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-5xl space-y-6 px-4 py-6 md:px-8 lg:px-10">
+      <header className="rounded-xl border border-dena-border bg-white p-5"><p className="text-sm font-bold text-dena-brand">آزمون هماهنگ دنا</p><h1 className="mt-1 text-2xl font-extrabold text-dena-deep">ساخت آزمون</h1></header>
       <ExamCreationForm kind="dena" />
     </main>
   </AdminShell>;

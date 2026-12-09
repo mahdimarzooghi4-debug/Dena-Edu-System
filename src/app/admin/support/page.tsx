@@ -46,9 +46,9 @@ export default async function AdminSupportPage({
 
   return (
     <AdminShell active="support" canHandleSupport>
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">
+    <main id="main-content" className="min-h-screen bg-dena-bg px-4 py-6 md:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
+        <header className="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-xl border border-dena-border bg-white p-4 md:p-5">
           <div>
             <h1 id="admin-support-title" className="text-2xl font-extrabold text-dena-deep">
               صندوق پشتیبانی فنی
@@ -60,13 +60,13 @@ export default async function AdminSupportPage({
         </header>
         <SupportNotifications />
         <form action="/admin/support" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
-          <label className="flex-1 text-sm font-bold">وضعیت
+          <label className="min-w-0 basis-full text-sm font-bold sm:basis-40 sm:flex-1">وضعیت
             <select name="status" defaultValue={status ?? ""} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3 font-normal">
               <option value="">همهٔ وضعیت‌ها</option>
               {supportStatuses.map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}
             </select>
           </label>
-          <label className="flex-1 text-sm font-bold">اولویت
+          <label className="min-w-0 basis-full text-sm font-bold sm:basis-40 sm:flex-1">اولویت
             <select name="priority" defaultValue={priority ?? ""} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3 font-normal">
               <option value="">همهٔ اولویت‌ها</option>
               {supportPriorities.map((value) => <option key={value} value={value}>{priorityLabels[value]}</option>)}

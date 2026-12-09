@@ -58,7 +58,7 @@ function QuestionEditor({ question, onCancel }: {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-5 rounded-xl border border-dena-border bg-dena-bg p-5">
+    <form onSubmit={(event) => void submit(event)} className="min-w-0 space-y-5 rounded-xl border border-dena-border bg-dena-bg p-4 md:p-5">
       <h2 className="font-extrabold">{question ? "ویرایش سؤال دنا" : "افزودن سؤال به بانک دنا"}</h2>
       <label className="block space-y-2 text-sm font-bold">
         <span>متن سؤال</span>
@@ -78,7 +78,7 @@ function QuestionEditor({ question, onCancel }: {
               onChange={(event) => setOptions((current) => current.map((value, item) =>
                 item === index ? event.target.value : value) as typeof current)}
               placeholder={"گزینهٔ " + (index + 1).toLocaleString("fa-IR")}
-              className="min-h-11 flex-1 rounded-lg border border-dena-border bg-white px-3 text-sm" />
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-dena-border bg-white px-3 text-sm" />
           </div>
         ))}
       </fieldset>
@@ -115,7 +115,7 @@ export function DenaQuestionBankWorkspace({ questions, filtered = false }: { que
       ) : (
         <ol className="space-y-3">
           {questions.map((question) => (
-            <li key={question.id} className="rounded-xl border border-dena-border bg-white p-5">
+            <li key={question.id} className="min-w-0 break-words rounded-xl border border-dena-border bg-white p-4 md:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="font-bold leading-7">{question.prompt}</h2>

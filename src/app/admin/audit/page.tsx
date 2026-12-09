@@ -94,8 +94,8 @@ export default async function AdminAuditPage({
   return (
     <AdminShell active="audit" canHandleSupport={canHandleSupport}>
     <main id="main-content"
-      className="mx-auto min-h-screen max-w-5xl space-y-6 px-5 py-8 md:px-10">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      className="mx-auto min-h-screen min-w-0 w-full max-w-5xl space-y-6 px-4 py-6 md:px-10">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white p-4 md:p-5">
         <h1 className="text-3xl font-extrabold text-dena-deep">رویدادهای سیستم</h1>
       </header>
       <p className="text-sm leading-7 text-dena-muted">

@@ -30,8 +30,8 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
   };
   const selected = state.rows.find((row) => row.id === params.item);
   return <AdminShell active={section} canHandleSupport={actor.memberships.some((m) => m.role === "admin" && m.canHandleTechnicalSupport)}>
-    <main id="main-content" className="mx-auto min-h-screen max-w-7xl space-y-5 px-5 py-6 md:px-7">
-      <header className="space-y-3">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-5 px-4 py-6 md:px-7">
+      <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6">
         <p className="text-xs text-dena-muted">مدیریت / {config.group}</p>
         <h1 className="text-[27px] font-extrabold text-dena-deep">{config.title}</h1>
         <p className="text-sm leading-7 text-dena-muted">{config.description}</p>
@@ -41,13 +41,13 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
         <Card><p className="text-xs text-dena-muted">صفحهٔ فعلی</p><p className="mt-2 text-2xl font-extrabold text-dena-deep">{state.page.toLocaleString("fa-IR")} از {state.pageCount.toLocaleString("fa-IR")}</p></Card>
         <Card><p className="text-xs text-dena-muted">دامنهٔ نمایش</p><p className="mt-2 text-sm font-bold text-dena-deep">اطلاعات مدیریتی · فقط‌خواندنی</p></Card>
       </div>
-      <Card className="space-y-4 rounded-xl p-5">
+      <Card className="min-w-0 space-y-4 rounded-xl p-4 md:p-5">
         <form action={base} method="get" className="flex flex-wrap gap-3">
-          <label className="min-w-0 flex-1"><span className="sr-only">جست‌وجو</span><input type="search" name="q" defaultValue={state.query} maxLength={120} placeholder="جست‌وجو با نام، شناسه یا عنوان…" className="min-h-10 w-full rounded-lg border border-dena-border bg-dena-bg px-3 text-sm" /></label>
+          <label className="min-w-0 basis-full sm:basis-48 sm:flex-1"><span className="sr-only">جست‌وجو</span><input type="search" name="q" defaultValue={state.query} maxLength={120} placeholder="جست‌وجو با نام، شناسه یا عنوان…" className="min-h-10 w-full rounded-lg border border-dena-border bg-dena-bg px-3 text-sm" /></label>
           <button type="submit" className="rounded-lg bg-dena-brand px-4 py-2 text-sm font-bold text-white">جست‌وجو</button>
           {state.query && <Link href={base} className="px-3 py-2 text-sm text-dena-brand">حذف جست‌وجو</Link>}
         </form>
-        {!state.rows.length ? <p className="py-5 text-sm text-dena-muted">{state.query ? "موردی مطابق جست‌وجو پیدا نشد." : "هنوز رکوردی در این بخش ثبت نشده است."}</p> : <div className="overflow-x-auto rounded-lg border border-dena-border">
+        {!state.rows.length ? <p className="py-5 text-sm text-dena-muted">{state.query ? "موردی مطابق جست‌وجو پیدا نشد." : "هنوز رکوردی در این بخش ثبت نشده است."}</p> : <div className="min-w-0 overflow-x-auto rounded-lg border border-dena-border">
           <table className="w-full min-w-[720px] text-right text-xs">
             <thead className="h-[42px] bg-dena-bg text-dena-muted"><tr>{["نام / عنوان", "وضعیت", "خلاصه", "تاریخ ثبت / انتشار", "جزئیات"].map((label) => <th key={label} scope="col" className="px-4 font-bold">{label}</th>)}</tr></thead>
             <tbody>{state.rows.map((row) => <tr key={row.id} className="h-[54px] border-t border-dena-border odd:bg-white even:bg-[#fcfbff]">
@@ -65,8 +65,8 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
         </nav>
       </Card>
       {selected && <Card id="directory-detail" className="scroll-mt-5 space-y-3">
-        <div className="flex justify-between gap-3"><h2 className="text-lg font-extrabold text-dena-deep">{translate(selected.name)}</h2><Link href={href(state.page)} className="text-sm text-dena-brand">بستن جزئیات</Link></div>
-        <dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-dena-muted">شناسه</dt><dd className="mt-2 break-all"><bdi>{selected.id}</bdi></dd></div><div><dt className="text-dena-muted">وضعیت</dt><dd className="mt-2">{translate(selected.status)}</dd></div><div><dt className="text-dena-muted">خلاصه</dt><dd className="mt-2 leading-7">{translate(selected.detail)}</dd></div></dl>
+        <div className="flex flex-wrap justify-between gap-3"><h2 className="text-lg font-extrabold text-dena-deep">{translate(selected.name)}</h2><Link href={href(state.page)} className="text-sm text-dena-brand">بستن جزئیات</Link></div>
+        <dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-dena-muted">شناسه</dt><dd className="mt-2 break-all"><bdi>{selected.id}</bdi></dd></div><div><dt className="text-dena-muted">وضعیت</dt><dd className="mt-2">{translate(selected.status)}</dd></div><div><dt className="text-dena-muted">خلاصه</dt><dd className="mt-2 break-words leading-7">{translate(selected.detail)}</dd></div></dl>
         <Link href="/admin/audit" className="inline-block text-sm font-bold text-dena-brand">مشاهدهٔ گزارش رویدادها</Link>
       </Card>}
     </main>

@@ -89,8 +89,8 @@ export default async function AdminHomePage() {
   return (
     <AdminShell active="home" canHandleSupport={canHandleSupport}>
     <main id="main-content"
-      className="mx-auto min-h-screen max-w-7xl space-y-6 px-5 py-6 md:px-8">
-      <section className="rounded-xl border border-dena-border bg-white px-6 py-5">
+      className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-6 px-4 py-6 md:px-8">
+      <section className="rounded-xl border border-dena-border bg-white px-5 py-5 md:px-6">
         <p className="text-sm font-bold text-dena-brand">خانه مدیر دنا</p>
         <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
           نمای کلی فضای مدیریتی

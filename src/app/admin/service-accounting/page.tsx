@@ -47,8 +47,8 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
   const statusFilters: Array<AdminServiceOrderStatus | undefined> = [undefined, ...adminServiceOrderStatuses];
 
   return <AdminShell active="service-accounting" canHandleSupport={canHandleSupport}>
-    <main id="main-content" className="mx-auto min-h-screen max-w-6xl space-y-6 px-5 py-7 md:px-8 lg:px-10">
-      <header className="space-y-3">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-6xl space-y-6 px-4 py-6 md:px-8 lg:px-10">
+      <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6">
         <p className="text-sm font-bold text-dena-brand">پنل مدیریت دنا / خدمات مؤسسه</p>
         <h1 className="text-2xl font-extrabold text-dena-deep md:text-3xl">نظارت، گزارش و حسابداری خدمات مؤسسه</h1>
         <p className="text-sm leading-7 text-dena-muted">وضعیت سفارش‌های خدمات و سهم‌های ثبت‌شده را بر پایهٔ داده‌های واقعی سامانه مرور کنید.</p>
@@ -97,7 +97,7 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
           })}
         </div>
         <Card className="overflow-hidden p-0">
-          {overview.orders.length ? <div className="overflow-x-auto">
+          {overview.orders.length ? <div className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[850px] border-collapse text-right text-sm">
               <thead className="bg-dena-bg text-xs text-dena-muted"><tr>
                 <th scope="col" className="px-4 py-3 font-bold">خدمت</th><th scope="col" className="px-4 py-3 font-bold">مؤسسه</th>

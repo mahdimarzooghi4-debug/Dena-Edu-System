@@ -72,19 +72,19 @@ function AdminNavigation({ active, canHandleSupport, mobile = false }: {
 
 export function AdminShell({ active, canHandleSupport = false, children }: Props) {
   return (
-    <div className="min-h-screen min-w-0 bg-dena-bg lg:flex">
+    <div dir="rtl" className="min-h-screen min-w-0 bg-dena-bg lg:flex">
       <aside className="hidden h-dvh w-[248px] shrink-0 border-l border-white/10 bg-[#352b68] px-3 py-5 text-white lg:sticky lg:top-0 lg:flex lg:flex-col">
-        <Link href="/admin" aria-label="دنا، خانهٔ ادمین" className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-[#42cfa7]">
+        <Link href="/admin" aria-label="دنا، خانهٔ ادمین" className="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-[#42cfa7]">
           <span className="inline-flex shrink-0 rounded-lg bg-white px-2 py-1">
             <Image src="/dena-app-logo.png" alt="دنا" width={63} height={36} priority />
           </span>
           <span className="min-w-0"><span className="block text-base font-extrabold text-white">سامانه دنا</span>
             <span className="mt-1 block text-[10px] text-[#bdb2ff]">پنل مدیریت</span></span>
         </Link>
-        <div className="mt-[18px] min-h-0 flex-1 overflow-y-auto">
+        <div className="mt-[18px] min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <AdminNavigation active={active} canHandleSupport={canHandleSupport} />
         </div>
-        <div className="mt-5 space-y-3 border-t border-white/15 pt-4">
+        <div className="mt-5 shrink-0 space-y-3 border-t border-white/15 pt-4">
           <Link href="/account" className="flex min-h-11 items-center rounded-xl px-4 text-sm text-[#e5e1ed] hover:bg-[#443678]">
             حساب من
           </Link>
@@ -100,7 +100,7 @@ export function AdminShell({ active, canHandleSupport = false, children }: Props
             </Link>
             <Link href="/account" className="text-sm font-semibold text-dena-brand">حساب من</Link>
           </div>
-          <details className="group mt-3 rounded-xl border border-dena-border">
+          <details key={active} className="group mt-3 rounded-xl border border-dena-border">
             <summary className="flex min-h-11 cursor-pointer items-center justify-between px-4 text-sm font-bold text-dena-deep">
               بخش‌های پنل ادمین
               <span className="text-xs font-normal text-dena-muted">بازکردن / بستن</span>

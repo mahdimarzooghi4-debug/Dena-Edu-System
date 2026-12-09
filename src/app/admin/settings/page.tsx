@@ -21,8 +21,8 @@ export default async function AdminSettingsPage() {
     ["انتشار آزمون", "پیش‌نویس و سپس انتشار توسط مدیر"],
   ];
   return <AdminShell active="settings" canHandleSupport={support}>
-    <main id="main-content" className="mx-auto min-h-screen max-w-7xl space-y-6 px-5 py-6 md:px-7">
-      <header className="space-y-3"><p className="text-xs text-dena-muted">مدیریت / تنظیمات</p><h1 className="text-[27px] font-extrabold text-dena-deep">تنظیمات مدیریت</h1><p className="text-sm leading-7 text-dena-muted">وضعیت دسترسی نشست و تنظیمات فعلی نمایش سامانه.</p></header>
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-6 px-4 py-6 md:px-7">
+      <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6"><p className="text-xs text-dena-muted">مدیریت / تنظیمات</p><h1 className="text-[27px] font-extrabold text-dena-deep">تنظیمات مدیریت</h1><p className="text-sm leading-7 text-dena-muted">وضعیت دسترسی نشست و تنظیمات فعلی نمایش سامانه.</p></header>
       <Card><dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{settings.map(([label,value]) => <div key={label}><dt className="text-xs text-dena-muted">{label}</dt><dd className="mt-2 text-sm font-bold text-dena-deep">{value}</dd></div>)}</dl></Card>
       <div className="grid gap-4 sm:grid-cols-2"><Card><h2 className="font-extrabold">حساب مدیر</h2><p className="my-3 text-sm leading-7 text-dena-muted">مشاهده و مدیریت مشخصات حساب از صفحهٔ حساب من انجام می‌شود.</p><Link href="/account" className="text-sm font-bold text-dena-brand">رفتن به حساب من</Link></Card>
       <Card><h2 className="font-extrabold">پیگیری عملیات</h2><p className="my-3 text-sm leading-7 text-dena-muted">گزارش تغییرات ثبت‌شده و تصمیم‌های مدیریتی را مشاهده کنید.</p><Link href="/admin/audit" className="text-sm font-bold text-dena-brand">مشاهدهٔ رویدادهای سیستم</Link></Card></div>

@@ -65,9 +65,9 @@ export function ProviderCollaborationReviewQueue() {
     finally { setBusy(null); }
   }
 
-  return <div className="space-y-5">
+  return <div className="min-w-0 space-y-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <label className="flex-1">
+      <label className="min-w-0 flex-1">
         <span className="sr-only">جست‌وجوی همکاری</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
           placeholder="نام ارائه‌دهنده، مؤسسه یا شناسه پرونده…"
@@ -91,7 +91,7 @@ export function ProviderCollaborationReviewQueue() {
       : !loaded ? null
       : !items.length ? <p className="text-sm text-dena-muted">درخواستی در صف بررسی دنا نیست.</p>
       : !filtered.length ? <p className="text-sm text-dena-muted">درخواستی مطابق جست‌وجوی شما پیدا نشد.</p>
-      : <ul className="space-y-5" aria-label="همکاری‌های در انتظار تصمیم دنا">{filtered.map((item) => <li key={item.id} className="rounded-xl border border-dena-border p-5">
+      : <ul className="space-y-5" aria-label="همکاری‌های در انتظار تصمیم دنا">{filtered.map((item) => <li key={item.id} className="min-w-0 break-words rounded-xl border border-dena-border p-4 md:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="font-extrabold text-dena-deep">{item.providerName}</h2>
             <p className="mt-1 text-sm text-dena-muted">درخواست همکاری با {item.instituteName}</p></div>
@@ -99,7 +99,7 @@ export function ProviderCollaborationReviewQueue() {
           <p className="text-xs text-dena-muted">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(new Date(item.requestedAt))}</p>
         </div>
         <p className="mt-3 text-sm leading-7 text-dena-muted">دلیل پذیرش مؤسسه: {item.instituteDecisionReason}</p>
-        <p className="mt-2 text-xs text-dena-muted">شناسه پرونده: <bdi dir="ltr">{item.id}</bdi></p>
+        <p className="mt-2 text-xs text-dena-muted">شناسه پرونده: <bdi dir="ltr" className="break-all">{item.id}</bdi></p>
         <form onSubmit={(event) => decide(event, item.id)} className="mt-4 space-y-3">
           <label className="block text-sm font-bold">دلیل تصمیم دنا (حداقل ۱۵ نویسه)
             <textarea name="reason" required minLength={15} maxLength={500} rows={3} className="mt-2 w-full rounded-xl border border-dena-border p-4" />

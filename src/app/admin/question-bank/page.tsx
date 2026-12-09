@@ -23,8 +23,8 @@ export default async function AdminQuestionBankPage({ searchParams }: { searchPa
     <AdminShell active="question-bank" canHandleSupport={actor.memberships.some((member) =>
       member.role === "admin" && member.canHandleTechnicalSupport,
     )}>
-      <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-6 px-5 py-8 md:px-8 lg:px-10">
-        <header>
+      <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-5xl space-y-6 px-4 py-6 md:px-8 lg:px-10">
+        <header className="rounded-xl border border-dena-border bg-white p-5">
           <p className="text-sm font-bold text-dena-brand">مدیریت محتوای آزمون</p>
           <h1 className="mt-1 text-2xl font-extrabold text-dena-deep">بانک سؤال دنا</h1>
           <p className="mt-2 text-sm leading-7 text-dena-muted">
@@ -32,7 +32,7 @@ export default async function AdminQuestionBankPage({ searchParams }: { searchPa
           </p>
         </header>
         <form action="/admin/question-bank" method="get" className="flex flex-wrap items-end gap-3">
-          <label className="flex-1 text-sm font-bold">جست‌وجو در متن سؤال
+          <label className="min-w-0 basis-full text-sm font-bold sm:basis-40 sm:flex-1">جست‌وجو در متن سؤال
             <input type="search" name="q" maxLength={200} defaultValue={state.query} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border bg-white px-3 font-normal" />
           </label>
           <button type="submit" className="min-h-11 rounded-lg bg-dena-brand px-4 text-sm font-bold text-white">جست‌وجو</button>

@@ -99,7 +99,7 @@ export function RoleReviewQueue() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
         <div role="group" aria-label="فیلتر نقش" className="flex flex-wrap gap-2">
           {(["all", "institute", "organization", "provider", "benefactor"] as const).map((value) => (
@@ -112,7 +112,7 @@ export function RoleReviewQueue() {
             </button>
           ))}
         </div>
-        <label className="flex-1 text-xs text-dena-muted">
+        <label className="min-w-0 flex-1 text-xs text-dena-muted">
           <span className="sr-only">جست‌وجوی درخواست</span>
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
             placeholder="جست‌وجو با نام، شناسه یا نقش…"
@@ -142,12 +142,12 @@ export function RoleReviewQueue() {
             ? <p className="text-sm text-dena-muted">درخواستی با این جست‌وجو و نقش پیدا نشد.</p>
         : <ul className="space-y-5" aria-label="درخواست‌های در انتظار بررسی">
             {filtered.map((item) => <li key={item.id} id={`application-${item.id}`}
-              className="rounded-xl border border-dena-border p-5">
+              className="min-w-0 break-words rounded-xl border border-dena-border p-4 md:p-5">
               <h2 className="font-extrabold">{roleNames[item.role]} · {item.proposedName}</h2>
               <p className="mt-2 text-xs text-dena-muted">
                 شناسه پرونده: <bdi dir="ltr">{item.id}</bdi>
               </p>
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-7">{item.statement}</p>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">{item.statement}</p>
               <form className="mt-5 space-y-3" onSubmit={(event) => submit(event, item.id)}>
                 <label className="block text-sm font-bold">
                   نام بررسی‌شده

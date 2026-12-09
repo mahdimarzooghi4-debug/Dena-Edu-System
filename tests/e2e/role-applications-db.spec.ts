@@ -631,7 +631,40 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       value: signed.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    const adminViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [
+      ["/admin/accounts", "حساب‌ها و عضویت‌ها"],
+      ["/admin/institutes", "مؤسسه‌ها و آموزشگاه‌ها"],
+      ["/admin/providers", "ارائه‌دهندگان"],
+      ["/admin/organizations", "سازمان‌ها"],
+      ["/admin/benefactors", "خیرین و حامیان"],
+      ["/admin/courses", "دوره‌ها"],
+      ["/admin/supervision", "نظارت دوره‌ها"],
+      ["/admin/practices", "تمرین‌ها"],
+      ["/admin/learning-assessments", "ارزیابی‌های یادگیری"],
+      ["/admin/organization-statistics", "آمار ثبت دانش‌آموزان سازمانی"],
+      ["/admin/privacy-events", "رویدادهای ثبت، حذف و API"],
+      ["/admin/reports", "گزارش‌های مدیریتی"],
+      ["/admin/audit", "رویدادهای سیستم"],
+      ["/admin/settings", "تنظیمات مدیریت"],
+      ["/admin/provider-collaborations", "درخواست‌های پذیرفته‌شدهٔ مؤسسه‌ها"],
+      ["/admin/service-accounting", "نظارت، گزارش و حسابداری خدمات مؤسسه"],
+      ["/admin/question-bank", "بانک سؤال دنا"],
+      ["/admin/exams", "آزمون‌های هماهنگ دنا"],
+      ["/admin/exams/new", "ساخت آزمون"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto("http://localhost:3000/admin");
+    await page.getByText("بخش‌های پنل ادمین", { exact: false }).click();
+    const adminNav = page.getByRole("navigation", { name: "منوی ادمین موبایل" });
+    await expect(adminNav.getByRole("link", { name: "نمای کلی", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(adminNav.getByRole("link", { name: "پشتیبانی فنی", exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (adminViewport) await page.setViewportSize(adminViewport);
     await expect(page.getByRole("heading", {
       name: "نمای کلی درخواست‌های نقش",
     })).toBeVisible();
