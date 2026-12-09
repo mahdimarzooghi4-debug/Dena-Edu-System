@@ -71,16 +71,18 @@ export default async function InstituteLearningPage({ searchParams }: {
   const readyVideos = courses.reduce((total, course) => total + course.readyVideos, 0);
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-8 px-5 py-8 md:px-10 md:py-12">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="text-xl font-extrabold text-dena-deep">آمادگی آموزشی دوره‌ها</h1>
+      <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
         <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به خانهٔ مؤسسه</Link>
-        <Link href="/account" className={buttonClassName("secondary")}>حساب من</Link>
-      </header>
-      <section className="rounded-[20px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="rounded-xl border border-dena-border bg-white p-5">
         <p className="text-sm font-bold text-dena-brand">پایش محتوای آموزشی</p>
-        <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">آمادگی آموزشی دوره‌ها</h1>
+        <h2 className="mt-2 text-lg font-extrabold text-dena-deep">پایش وضعیت دوره‌ها و فعالیت ثبت‌شده</h2>
         <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">
-          این صفحه وضعیت نظارت، محتوای آماده و صف بازبینی را در محدودهٔ عضویت مؤسسه نشان می‌دهد؛ تلاش‌ها و نتیجهٔ فردی دانش‌آموزان در آن نیست.
+          این صفحه وضعیت نظارت، محتوای آماده و صف بازبینی را در محدودهٔ عضویت مؤسسه نشان می‌دهد. فعالیت ثبت‌شده فقط برای ثبت‌نام مجاز انتخاب‌شده نمایش داده می‌شود و نتیجهٔ یادگیری نیست.
         </p>
       </section>
       <nav aria-label="بخش‌های پنل مؤسسه" className="flex flex-wrap gap-2">
@@ -93,7 +95,7 @@ export default async function InstituteLearningPage({ searchParams }: {
         <h2 id="student-learning-title" className="text-xl font-extrabold">مسیر رشد ثبت‌شده دانش‌آموزان</h2>
         <p className="text-sm leading-7 text-dena-muted">ابتدا یک ثبت‌نام فعال در دوره تحت نظارت تأییدشده انتخاب کنید. این نما فعالیت ثبت‌شده را نشان می‌دهد، نه نتیجه یادگیری یا تشخیص افت و بازیابی.</p>
         <form action="/institute/learning" method="get" role="search" className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[220px] flex-1">
+          <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
             <label htmlFor="learning-student-query" className="block text-sm font-bold">جست‌وجو نام دانش‌آموز</label>
             <input id="learning-student-query" name="query" type="search" maxLength={200} defaultValue={query} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3" />
           </div>
@@ -175,6 +177,7 @@ export default async function InstituteLearningPage({ searchParams }: {
           شاخص نتیجهٔ آموزشی برای نقش مؤسسه هنوز تعریف و تأیید نشده است؛ آمادگی محتوا و صف کار از فعالیت ثبت‌شده دانش‌آموز جدا هستند و هیچ‌یک به‌تنهایی نتیجه یادگیری را اثبات نمی‌کنند.
         </p>
       </Card>
+      </div>
     </main>
   );
 }

@@ -34,14 +34,18 @@ export default async function InstituteAccessPage({ searchParams }: {
     if (nextCursor) params.set("cursor", nextCursor);
     return "/institute/access" + (params.size ? "?" + params.toString() : "");
   };
-  return <main id="main-content" dir="rtl" className="min-h-screen space-y-6 p-5 md:p-8">
-    <header className="space-y-3">
-      <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به داشبورد</Link>
-      <h1 className="text-2xl font-extrabold">اعضا و دسترسی‌های مؤسسه</h1>
-      <p className="text-sm leading-7 text-dena-muted">نمای خواندنی عضویت‌های واقعی در مؤسسه‌هایی که حساب شما در آن‌ها عضویت فعال دارد.</p>
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="text-xl font-extrabold text-dena-deep">اعضا و دسترسی‌های مؤسسه</h1>
+      <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
     </header>
+    <div className="space-y-6 p-5 md:p-8">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به داشبورد</Link>
+      <p className="text-sm leading-7 text-dena-muted">نمای خواندنی عضویت‌های واقعی در مؤسسه‌هایی که حساب شما در آن‌ها عضویت فعال دارد.</p>
+    </div>
     <form action="/institute/access" method="get" role="search" className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
-      <div className="min-w-[220px] flex-1">
+      <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
         <label htmlFor="access-query" className="block text-sm font-bold">جست‌وجوی نام عضو</label>
         <input id="access-query" name="query" type="search" maxLength={200} defaultValue={query} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3" />
       </div>
@@ -56,7 +60,7 @@ export default async function InstituteAccessPage({ searchParams }: {
       <Link href="/institute/access" className={buttonClassName("secondary")}>پاک‌کردن فیلترها</Link>
     </form>
     <section aria-labelledby="membership-directory" className="overflow-hidden rounded-xl border border-dena-border bg-white">
-      <h2 id="membership-directory" className="border-b border-dena-border p-4 font-extrabold">فهرست اعضای مؤسسه</h2>
+      <h2 id="membership-directory" className="border-b border-dena-border bg-dena-bg p-4 font-extrabold">فهرست اعضای مؤسسه</h2>
       {result.rows.length ? <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-right text-sm">
           <thead className="bg-dena-bg"><tr>
@@ -77,5 +81,6 @@ export default async function InstituteAccessPage({ searchParams }: {
       {result.nextCursor && <Link href={href(result.nextCursor)} className={buttonClassName("secondary")}>صفحهٔ بعد</Link>}
     </nav>
     <p className="text-xs leading-7 text-dena-muted">حداکثر ۲۰ عضویت در هر صفحه. افزودن کاربر، تغییر نقش، تعلیق، لغو و اعطای مجوز از این نما پشتیبانی نمی‌شود. نقش‌های دیگر و اطلاعات تماس نمایش داده نمی‌شوند.</p>
+    </div>
   </main>;
 }
