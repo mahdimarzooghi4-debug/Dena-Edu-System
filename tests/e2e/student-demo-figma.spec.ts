@@ -174,17 +174,23 @@ test("public demo PWA manifest and worker remain isolated from real student rout
 });
 
 
-test("student demo service navigation remains available at tablet widths", async ({ page }) => {
+test("student demo service center retains its student navigation at tablet widths", async ({ page }) => {
   for (const width of [768, 900, 1023]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/student-demo/services");
-    const nav = page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" });
+    await expect(page.getByRole("heading", { name: "مرکز خدمات", exact: true })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" });
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "خانه", exact: true })).toHaveAttribute("href", "/student-demo");
-    await expect(nav.getByRole("link", { name: "مرکز خدمات" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "دوره‌ها", exact: true })).toHaveAttribute("href", "/student-demo/courses");
+    const clearance = await page.locator("main").evaluate(node => parseFloat(getComputedStyle(node).paddingBottom));
+    const navHeight = await nav.evaluate(node => node.getBoundingClientRect().height);
+    expect(clearance).toBeGreaterThanOrEqual(navHeight);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" })).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "منوی دانش‌آموز" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeHidden();
+  const desktop = page.getByRole("navigation", { name: "منوی دانش‌آموز", exact: true });
+  await expect(desktop).toBeVisible();
+  await expect(desktop.getByRole("link", { name: "مرکز خدمات", exact: true })).toHaveAttribute("aria-current", "page");
 });
