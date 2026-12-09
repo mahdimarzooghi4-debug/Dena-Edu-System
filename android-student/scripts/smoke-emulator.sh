@@ -14,23 +14,28 @@ trap cleanup EXIT
 adb logcat -c
 # Avoid the streamed-install stall observed on the API 28 runner.
 timeout 180 adb install --no-streaming -r "$apk"
-adb shell am start -W -n "$package/ir.dena.student.MainActivity"
+# Force a new Activity rather than deliver an intent to an existing WebView.
+adb shell am start -S -W -n "$package/ir.dena.student.MainActivity"
 rendered=false
 for attempt in $(seq 1 18); do
   adb shell pidof "$package" >/dev/null
+  # Only act on a hierarchy successfully captured in this iteration.
+  rm -f "$window"
   if timeout 20 adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 &&
-     adb pull /sdcard/window.xml "$window" >/dev/null 2>&1 &&
-     grep -Fq 'سلام محمد' "$window"; then
-    rendered=true
-    break
-  fi
-  # A failing system launcher must not obscure the app under test. Match the
-  # exact system dialog; a Dena crash/ANR is never dismissed by this helper.
-  button=$(python3 android-student/scripts/launcher-dialog-button.py "$window")
-  if [ -n "$button" ]; then
-    read -r x y <<< "$button"
-    adb shell input tap "$x" "$y"
-    adb shell am start -W -n "$package/ir.dena.student.MainActivity"
+     adb pull /sdcard/window.xml "$window" >/dev/null 2>&1; then
+    if grep -Fq 'سلام محمد' "$window"; then
+      rendered=true
+      break
+    fi
+    # Match only the exact launcher dialog. The dialog may disappear between
+    # dump and tap; restart the Activity so an accidental navigation cannot
+    # leave the smoke test on a different WebView screen.
+    button=$(python3 android-student/scripts/launcher-dialog-button.py "$window")
+    if [ -n "$button" ]; then
+      read -r x y <<< "$button"
+      adb shell input tap "$x" "$y"
+      adb shell am start -S -W -n "$package/ir.dena.student.MainActivity"
+    fi
   fi
   sleep 5
 done
