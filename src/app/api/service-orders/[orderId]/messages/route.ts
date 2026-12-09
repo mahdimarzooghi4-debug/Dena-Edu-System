@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getServerAccessContext } from "../../../../../server/access/actor";
 import { validSameOrigin } from "../../../../../server/access/role-application-contracts";
+import { readRequestTextAtMost, RequestBodyLimitError } from "../../../../../server/http/bounded-request-body";
 import {
   getServiceOrderConversation, sendServiceOrderMessage, ServiceOrderMessageError,
 } from "../../../../../server/student/service-order-messages";
@@ -33,8 +34,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { orderId } = await params;
   const actor = await participant(orderId);
   if (!actor) return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
-  const rawBody = await request.text();
-  if (rawBody.length > 12_000) {
+  // Preserve the existing UTF-16 length contract; valid UTF-8 needs at most
+  // three bytes per UTF-16 code unit, plus an optional three-byte BOM.
+  const maxCharacters = 12_000;
+  let rawBody: string;
+  try {
+    rawBody = await readRequestTextAtMost(request, maxCharacters * 3 + 3);
+  } catch (error) {
+    if (error instanceof RequestBodyLimitError) {
+      return NextResponse.json({ error: "Invalid message" }, { status: 413, headers: noStore });
+    }
+    return NextResponse.json({ error: "Invalid message" }, { status: 400, headers: noStore });
+  }
+  if (rawBody.length > maxCharacters) {
     return NextResponse.json({ error: "Invalid message" }, { status: 413, headers: noStore });
   }
   const parsed = (() => { try { return JSON.parse(rawBody); } catch { return null; } })();

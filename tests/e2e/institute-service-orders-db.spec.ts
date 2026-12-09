@@ -373,6 +373,18 @@ test.describe("institute service order guardian consent", () => {
       body: "contains unknown field", idempotencyKey: randomUUID(), role: "admin",
     })).status()).toBe(400);
 
+    // Reject oversized transport bodies before JSON parsing or persistence.
+    expect((await post(student, messagesPath, {
+      body: "x".repeat(36_004), idempotencyKey: randomUUID(),
+    })).status()).toBe(413);
+    // Preserve the existing character-based limit for multibyte JSON.
+    expect((await post(student, messagesPath, {
+      body: "漢".repeat(4001), idempotencyKey: randomUUID(),
+    })).status()).toBe(400);
+    expect((await post(student, messagesPath, {
+      body: "آ".repeat(12_001), idempotencyKey: randomUUID(),
+    })).status()).toBe(413);
+
     const firstKey = randomUUID();
     const first = await post(student, messagesPath, {
       body: "پیام آزمایشی دانش‌آموز", idempotencyKey: firstKey,
