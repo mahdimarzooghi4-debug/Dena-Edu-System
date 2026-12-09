@@ -64,21 +64,23 @@ export default async function InstituteCoursesPage({
   };
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-8 px-5 py-8 md:px-10 md:py-12">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
+        <h1 className="text-xl font-extrabold text-dena-deep">دوره‌های تحت نظارت من</h1>
+        <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
+      </header>
+      <div className="space-y-6 p-5 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به خانهٔ مؤسسه
         </Link>
         <Link href="/institute/providers" className={buttonClassName("secondary")}>
           بررسی درخواست‌های نظارت
         </Link>
-      </header>
+      </div>
 
-      <section className="rounded-[20px] bg-dena-lavender px-6 py-7 md:px-8">
-        <p className="text-sm font-bold text-dena-brand">مؤسسهٔ دنا</p>
-        <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
-          دوره‌های تحت نظارت من
-        </h1>
+      <section className="rounded-xl border border-dena-border bg-white px-5 py-5">
+        <h2 className="text-lg font-extrabold text-dena-deep">مدیریت دوره‌ها</h2>
         <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">
           دوره‌های تحت نظارت و دوره‌های متعلق به مؤسسه در محدودهٔ فعال شما نمایش داده می‌شوند.
           آمار ارزیابی‌ها از داده‌های همان صفحه محاسبه می‌شود.
@@ -87,7 +89,7 @@ export default async function InstituteCoursesPage({
 
       <form action="/institute/courses" method="get" role="search" aria-label="جست‌وجو و فیلتر دوره‌های مؤسسه"
         className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
-        <div className="min-w-[220px] flex-1">
+        <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
           <label htmlFor="institute-course-query" className="block text-sm font-bold">جست‌وجو در دوره‌ها</label>
           <input id="institute-course-query" name="query" type="search" maxLength={200} defaultValue={query}
             className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3 text-sm" />
@@ -125,8 +127,8 @@ export default async function InstituteCoursesPage({
           <ul className="grid gap-4 md:grid-cols-2">
             {result.courses.map((course) => (
               <li key={course.courseId}>
-                <Card className="h-full space-y-3 p-6">
-                  <h2 className="text-lg font-extrabold leading-8">{course.title}</h2>
+                <Card className="h-full min-w-0 space-y-3 rounded-xl p-5">
+                  <h2 className="break-words text-lg font-extrabold leading-8">{course.title}</h2>
                   <div className="flex flex-wrap items-center gap-2 text-sm text-dena-muted">
                     {course.providerName && <>
                       <span>{course.providerName}</span>
@@ -212,6 +214,7 @@ export default async function InstituteCoursesPage({
           )}
         </nav>
       </section>
+      </div>
     </main>
   );
 }

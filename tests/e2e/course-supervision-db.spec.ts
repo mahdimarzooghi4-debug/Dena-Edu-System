@@ -529,6 +529,24 @@ test.describe("course-scoped provider requests and independent institute decisio
       name: "داشبورد",
     })).toBeVisible();
     await expect(page.getByRole("heading", { name: uiTitle })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    const dashboardSearch = page.getByRole("search", { name: "جست‌وجوی دوره از داشبورد" });
+    await dashboardSearch.getByRole("searchbox").fill(uiTitle);
+    await dashboardSearch.getByRole("button", { name: "جست‌وجو" }).click();
+    await expect(page).toHaveURL(/\/institute\/courses\?query=/);
+    await expect(page.getByRole("heading", { name: uiTitle })).toBeVisible();
+    await expect(page.locator("main a[href='/institute/courses/new']")).toHaveCount(0);
+    for (const [path, title] of [
+      ["/institute/courses", "دوره‌های تحت نظارت من"],
+      ["/institute/sessions", "جلسات و محتوا"],
+      ["/institute/students", "دانش‌آموزان"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("http://localhost:3000/institute");
     await page.getByRole("link", {
       name: "پروندهٔ وضعیت همین دوره",
     }).first().click();

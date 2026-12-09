@@ -40,16 +40,20 @@ export default async function InstituteStudentsPage({ searchParams }: {
     if (nextCursor) params.set("cursor", nextCursor);
     return "/institute/students" + (params.size ? "?" + params.toString() : "");
   };
-  return <main id="main-content" dir="rtl" className="min-h-screen space-y-6 p-5 md:p-8">
-    <header>
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
+      <h1 className="text-xl font-extrabold text-dena-deep">دانش‌آموزان</h1>
+      <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+    <div className="space-y-3">
       <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به داشبورد</Link>
-      <h1 className="mt-4 text-2xl font-extrabold">دانش‌آموزان</h1>
       <p className="mt-2 text-sm leading-7 text-dena-muted">ثبت‌نام‌های دوره‌های دارای نظارت تأییدشدهٔ مؤسسه؛ هر ردیف یک ثبت‌نام است، نه یک دانش‌آموز یکتا.</p>
       {course && <p className="mt-2 font-bold">دوره: {course.title}</p>}
-    </header>
+    </div>
     <form action="/institute/students" method="get" role="search" className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
       {courseId && <input type="hidden" name="courseId" value={courseId} />}
-      <div className="min-w-[220px] flex-1">
+      <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
         <label htmlFor="student-query" className="block text-sm font-bold">جست‌وجو نام دانش‌آموز</label>
         <input id="student-query" name="query" type="search" maxLength={200} defaultValue={query} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3" />
       </div>
@@ -63,7 +67,7 @@ export default async function InstituteStudentsPage({ searchParams }: {
       <Link href="/institute/students" className={buttonClassName("secondary")}>همه دوره‌ها و پاک‌کردن فیلترها</Link>
     </form>
     <section aria-labelledby="student-directory" className="overflow-hidden rounded-xl border border-dena-border bg-white">
-      <h2 id="student-directory" className="border-b border-dena-border p-4 font-extrabold">فهرست دانش‌آموزان</h2>
+      <h2 id="student-directory" className="border-b border-dena-border bg-dena-bg p-4 font-extrabold">فهرست دانش‌آموزان</h2>
       {result.rows.length ? <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-right text-sm">
           <thead className="bg-dena-bg"><tr><th scope="col" className="p-4">نام دانش‌آموز</th><th scope="col" className="p-4">دوره</th><th scope="col" className="p-4">وضعیت ثبت‌نام</th><th scope="col" className="p-4">پرونده</th></tr></thead>
@@ -81,5 +85,6 @@ export default async function InstituteStudentsPage({ searchParams }: {
       {result.nextCursor && <Link href={href(result.nextCursor)} className={buttonClassName("secondary")}>صفحهٔ بعد</Link>}
     </nav>
     <p className="text-xs leading-7 text-dena-muted">حداکثر ۲۰ ثبت‌نام در هر صفحه. این فهرست شامل اطلاعات تماس، نمره، پاسخ‌ها، یادداشت خصوصی و زمان آخرین فعالیت نیست.</p>
+    </div>
   </main>;
 }

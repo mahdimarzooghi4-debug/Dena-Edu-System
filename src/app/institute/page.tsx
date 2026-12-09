@@ -89,14 +89,20 @@ export default async function InstituteHomePage() {
   ];
   return (
     <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
-      <header className="flex min-h-[72px] items-center justify-between border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
         <div>
           <h1 className="text-xl font-extrabold text-[#1e1a33]">داشبورد</h1>
           <p className="mt-1 text-xs text-[#7e7a94]">نمای کلی عملیات مؤسسه</p>
         </div>
-        <Link href="/account" className="rounded-lg border border-[#e5e1ed] bg-[#f8f7fc] px-4 py-2 text-sm font-bold text-[#382973] hover:bg-[#eeeaff]">
-          حساب من
-        </Link>
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+          <form action="/institute/courses" method="get" role="search" aria-label="جست‌وجوی دوره از داشبورد"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e5e1ed] bg-[#f8f7fc] px-3 py-2">
+            <input name="query" type="search" maxLength={200} aria-label="جست‌وجو در دوره‌ها"
+              placeholder="جستجو در دوره‌ها..." className="min-w-0 flex-1 bg-transparent text-sm" />
+            <button type="submit" className="shrink-0 rounded px-2 py-1 text-xs font-bold text-dena-brand">جست‌وجو</button>
+          </form>
+          <Link href="/account" className="rounded-lg border border-[#e5e1ed] bg-[#f8f7fc] px-4 py-2 text-sm font-bold text-[#382973] hover:bg-[#eeeaff]">حساب من</Link>
+        </div>
       </header>
 
       <div className="space-y-6 p-5 md:space-y-6 md:p-8">
