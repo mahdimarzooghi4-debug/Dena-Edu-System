@@ -23,7 +23,7 @@ export default async function StudentEliteClubPage() {
   return (
     <StudentShell active="elite" title="باشگاه نخبگان">
       <div className="space-y-6">
-        <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+        <section className="rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
           <p className="text-sm font-bold text-dena-brand">باشگاه نخبگان دنا</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">
             استعدادها در کنار هم شکوفا می‌شوند
@@ -34,8 +34,8 @@ export default async function StudentEliteClubPage() {
           </p>
         </section>
 
-        <Card className="rounded-[22px] p-6 md:p-8">
-          <h2 className="text-lg font-extrabold">
+        <Card className="rounded-[22px] border-amber-300 bg-amber-50 p-5 md:p-6">
+          <h2 className="text-lg font-extrabold text-amber-950">
             دسترسی عملیاتی باشگاه هنوز فعال نشده است
           </h2>
           <p className="mt-3 text-sm leading-8 text-dena-muted">
@@ -45,18 +45,18 @@ export default async function StudentEliteClubPage() {
           </p>
         </Card>
 
-        <Card className="space-y-4 rounded-[22px] p-5">
+        <Card className="min-w-0 space-y-4 rounded-[22px] p-5">
           <h2 className="text-lg font-extrabold">آشنایی با بخش‌های باشگاه</h2>
           <p className="text-sm leading-7 text-dena-muted">این بخش‌ها فقط معرفی قابلیت‌های پیش‌بینی‌شده هستند؛ عضویت، ارزیابی، پذیرش و تخصیص حمایت هنوز قابل انجام نیستند.</p>
           <nav aria-label="معرفی بخش‌های باشگاه" className="grid gap-3 sm:grid-cols-2">
-            <Link href="/student/elite-club/register" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">آشنایی با ثبت‌نام</Link>
-            <Link href="/student/elite-club/evaluation" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">آشنایی با ارزیابی</Link>
-            <Link href="/student/elite-club/educational-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت آموزشی</Link>
-            <Link href="/student/elite-club/teaching-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت تدریس</Link>
-            <Link href="/student/elite-club/welfare-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت رفاهی</Link>
-            <Link href="/student/elite-club/business-support" className="rounded-lg border border-dena-border p-3 font-bold text-dena-brand">حمایت کسب‌وکار</Link>
+            <Link href="/student/elite-club/register" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">آشنایی با ثبت‌نام</Link>
+            <Link href="/student/elite-club/evaluation" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">آشنایی با ارزیابی</Link>
+            <Link href="/student/elite-club/educational-support" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">حمایت آموزشی</Link>
+            <Link href="/student/elite-club/teaching-support" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">حمایت تدریس</Link>
+            <Link href="/student/elite-club/welfare-support" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">حمایت رفاهی</Link>
+            <Link href="/student/elite-club/business-support" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">حمایت کسب‌وکار</Link>
           </nav>
-          <Link href="/student-demo/elite-club" className="inline-flex rounded-lg bg-dena-lavender p-3 text-sm font-bold text-dena-brand">مشاهده نسخه نمایشی با داده ساختگی</Link>
+          <Link href="/student-demo/elite-club" className="inline-flex min-h-11 items-center rounded-xl border border-dena-brand px-4 py-3 text-sm font-bold text-dena-brand">مشاهده نسخه نمایشی با داده ساختگی</Link>
         </Card>
         <div className="grid gap-4 md:grid-cols-3">
           {[

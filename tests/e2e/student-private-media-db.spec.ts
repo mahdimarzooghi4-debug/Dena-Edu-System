@@ -1254,6 +1254,16 @@ test.describe("free enrollment and private video access must stay course-scoped"
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
+    await page.goto("http://localhost:3000/student/elite-club");
+    await expect(page.getByRole("heading", { name: "دسترسی عملیاتی باشگاه هنوز فعال نشده است" })).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
+    const clubNav = page.getByRole("navigation", { name: "معرفی بخش‌های باشگاه" });
+    await expect(clubNav.getByRole("link")).toHaveCount(6);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await clubNav.getByRole("link", { name: "آشنایی با ثبت‌نام" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "دسترسی عملیاتی این بخش فعال نیست." })).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "ورود به پیش‌نمایش جداگانه باشگاه" })).toHaveAttribute("href", "/student-demo/elite-club");
     if (previousViewport) await page.setViewportSize(previousViewport);
     await page.goto("http://localhost:3000/student");
     await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();

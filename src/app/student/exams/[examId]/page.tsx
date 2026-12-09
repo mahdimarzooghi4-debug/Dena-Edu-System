@@ -31,12 +31,12 @@ export default async function StudentExamDetailsPage({
   return <StudentShell active="assessments" title="جزئیات آزمون">
     <div className="mx-auto max-w-4xl space-y-6">
       <Link href={backHref} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به تمرین‌ها و آزمون‌ها</Link>
-      <section className="space-y-5 rounded-[24px] border border-dena-border bg-white p-6 md:p-8">
+      <section className="min-w-0 space-y-5 break-words rounded-[22px] border border-dena-border bg-white p-4 md:p-8">
         <header>
           <p className="text-sm font-bold text-dena-brand">
             {exam.examType === "dena_coordinated" ? "آزمون هماهنگ دنا" : "آزمون برنامه‌ریزی‌شده"}
           </p>
-          <h1 className="mt-2 text-2xl font-extrabold leading-10 text-dena-deep md:text-3xl">{exam.title}</h1>
+          <h2 className="mt-2 text-2xl font-extrabold leading-10 text-dena-deep md:text-3xl">{exam.title}</h2>
           <p className="mt-2 text-sm text-dena-muted">دوره مرتبط: {exam.courseId && exam.courseTitle
             ? <Link href={"/student/courses/" + encodeURIComponent(exam.courseId)} className="font-bold text-dena-brand hover:underline">{exam.courseTitle}</Link>
             : "آزمون هماهنگ دنا"}</p>
@@ -57,7 +57,7 @@ export default async function StudentExamDetailsPage({
         </div>
         <div className="space-y-2">
           <h2 className="font-bold text-dena-deep">راهنمای آزمون</h2>
-          <p className="whitespace-pre-wrap text-sm leading-8 text-dena-muted">{exam.instructions}</p>
+          <p className="whitespace-pre-wrap break-words text-sm leading-8 text-dena-muted">{exam.instructions}</p>
         </div>
         <p className="text-xs leading-6 text-dena-muted">
           پاسخ‌ها پس از تأیید ذخیره از سرور ثبت می‌شوند. با پایان زمان، پاسخ‌های ذخیره‌شده مبنای نتیجه هستند.

@@ -50,13 +50,13 @@ export default async function StudentEliteClubSection({ params }: { params: Prom
   if (!knownPath(section)) notFound();
   const content = sections[section[0] as keyof typeof sections];
   return <StudentShell active="elite" title="باشگاه نخبگان">
-    <Card className="mx-auto max-w-2xl space-y-5 rounded-2xl p-6">
+    <Card className="mx-auto min-w-0 max-w-2xl space-y-5 break-words rounded-[22px] p-5 md:p-6">
       <Link href="/student/elite-club" className="text-sm font-bold text-dena-brand">بازگشت به باشگاه نخبگان</Link>
       <h2 className="text-xl font-extrabold">{content.title}</h2>
       <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-7 text-amber-950">دسترسی عملیاتی این بخش فعال نیست.</p>
       <p className="text-sm leading-7 text-dena-muted">{content.detail} هیچ وضعیت واقعی از نشانی این صفحه استنباط نمی‌شود.</p>
       <p className="text-sm leading-7 text-dena-muted">در نسخه نمایشی، همه اطلاعات نمونه‌اند و هیچ درخواست، پاسخ، عضویت یا حمایت واقعی ثبت نمی‌شود.</p>
-      <Link href="/student-demo/elite-club" className="inline-flex rounded-lg bg-dena-lavender p-3 text-sm font-bold text-dena-brand">ورود به پیش‌نمایش جداگانه باشگاه</Link>
+      <Link href="/student-demo/elite-club" className="inline-flex min-h-11 items-center rounded-xl border border-dena-brand px-4 py-3 text-sm font-bold text-dena-brand">ورود به پیش‌نمایش جداگانه باشگاه</Link>
     </Card>
   </StudentShell>;
 }

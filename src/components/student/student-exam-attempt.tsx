@@ -83,7 +83,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     }
   }
 
-  if (result) return <section aria-live="polite" className="rounded-2xl border border-dena-border bg-white p-6">
+  if (result) return <section aria-live="polite" className="min-w-0 break-words rounded-2xl border border-dena-border bg-white p-4 md:p-6">
     <p className="text-sm font-bold text-dena-brand">{attempt.status === "expired" ? "زمان آزمون به پایان رسید" : "آزمون ثبت شد"}</p>
     <h2 className="mt-2 text-xl font-extrabold text-dena-deep">نتیجهٔ شما</h2>
     <p className="mt-3 text-lg">{attempt.earnedPoints ?? 0} از {attempt.totalPoints ?? attempt.questions.length} امتیاز</p>
@@ -93,15 +93,15 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className="space-y-5">
-    <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white/95 p-4 shadow-sm">
+    <div className="sticky top-[60px] z-10 lg:top-[80px] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white/95 p-4 shadow-sm">
       <p className="font-extrabold text-dena-deep" aria-live="polite">
         زمان باقی‌مانده: {String(minutes).padStart(2, "0")}:{String(remainder).padStart(2, "0")}
       </p><p className="text-sm text-dena-muted">{answeredCount} از {attempt.questions.length} پاسخ ذخیره شد</p>
     </div>
     {attempt.questions.map((question, index) => {
       const options = [question.option0, question.option1, question.option2, question.option3];
-      return <fieldset key={question.id} className="space-y-3 rounded-2xl border border-dena-border bg-white p-5">
-        <legend className="font-extrabold leading-7 text-dena-deep">
+      return <fieldset key={question.id} className="min-w-0 space-y-3 break-words rounded-2xl border border-dena-border bg-white p-4 md:p-5">
+        <legend className="max-w-full break-words font-extrabold leading-7 text-dena-deep">
           سؤال {(index + 1).toLocaleString("fa-IR")} — {question.prompt}
         </legend>
         {options.map((option, optionIndex) => <label key={optionIndex}
