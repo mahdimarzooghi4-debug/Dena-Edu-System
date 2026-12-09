@@ -540,6 +540,10 @@ test.describe("course-scoped provider requests and independent institute decisio
       ["/institute/courses", "دوره‌های تحت نظارت من"],
       ["/institute/sessions", "جلسات و محتوا"],
       ["/institute/students", "دانش‌آموزان"],
+      ["/institute/instructors", "مدرس‌ها"],
+      ["/institute/academic-supporters", "پشتیبانان تحصیلی"],
+      ["/institute/question-bank", "بانک سؤال"],
+      ["/institute/exams", "آزمون‌های مؤسسه"],
     ]) {
       await page.goto("http://localhost:3000" + path);
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();

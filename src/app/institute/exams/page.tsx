@@ -29,17 +29,21 @@ export default async function InstituteExamsPage({ searchParams }: { searchParam
   const now = new Date();
   const result = await getInstituteExams(actor.userId, { search, status, asOf: now });
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-6xl space-y-7 px-5 py-8 md:px-8 lg:px-10">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+        <h1 className="text-xl font-extrabold text-dena-deep">آزمون‌های مؤسسه</h1>
+        <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
+      </header>
+      <div className="space-y-6 p-5 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div><p className="text-sm font-bold text-dena-brand">مدیریت ارزیابی</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-dena-deep">آزمون‌های مؤسسه</h1>
           <p className="mt-2 text-sm leading-7 text-dena-muted">برای آزمون‌های برنامه‌ریزی‌شده از بانک سؤال همین مؤسسه استفاده می‌شود.</p></div>
         <Link href="/institute/exams/new" className={buttonClassName("primary")}>ساخت آزمون</Link>
-      </header>
+      </div>
       <section className="space-y-4" aria-labelledby="institute-exams-heading">
         <h2 id="institute-exams-heading" className="text-lg font-extrabold text-dena-deep">آزمون‌های برنامه‌ریزی‌شده</h2>
         <form action="/institute/exams" method="get" role="search" className="flex flex-wrap items-end gap-3 rounded-xl border border-dena-border bg-white p-4">
-          <div className="min-w-[220px] flex-1">
+          <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
             <label htmlFor="exam-search" className="block text-sm font-bold">جست‌وجو در نام آزمون</label>
             <input id="exam-search" name="search" type="search" maxLength={80} defaultValue={search} className="mt-2 min-h-11 w-full rounded-lg border border-dena-border px-3" />
           </div>
@@ -77,6 +81,7 @@ export default async function InstituteExamsPage({ searchParams }: { searchParam
             <Link href={`/institute/exams/national/${exam.id}`} className="block text-sm font-bold text-dena-brand hover:underline">مشاهده جزئیات آزمون هماهنگ</Link>
           </Card></li>)}</ul>}
       </section>
+      </div>
     </main>
   );
 }
