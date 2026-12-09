@@ -264,3 +264,7 @@ The new tests must pass exact-head CI before acceptance. No runtime design,
 APK distribution policy, demo scope or operational data contract is changed.
 Direct comparison to the approved Figma frames and final visual acceptance
 remain open; these checks are not a substitute for screenshot review.
+
+## Institute support and notification presentation reconciliation
+
+Ported the source #44 panel header, grouped tabs, bordered notification list and support list visual hierarchy onto the unified authenticated routes. Kept strict query validation, requester-only notification scope, server-side search/status filtering, distinct real statuses, pagination, SLA display and per-item/bulk read operations. No system notification tab without a real source. The institute navigation now exposes support on mobile as well as desktop, with active route indication and scrollable desktop menu. Account link text does not claim to log out. Browser regression extends the existing real PostgreSQL support flow to cover mobile navigation, active notification filter and viewport overflow. This is source-code presentation reconciliation, not direct Figma screenshot acceptance; exact-head CI remains required.

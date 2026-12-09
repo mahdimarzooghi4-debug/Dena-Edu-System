@@ -25,6 +25,7 @@ const sections = [
   { href: "/institute/notifications", label: "اعلان‌ها" },
   { href: "/institute/access", label: "اعضا و دسترسی‌ها" },
   { href: "/institute/profile", label: "پروفایل مؤسسه" },
+  { href: "/institute/support", label: "پشتیبانی آنلاین" },
 ] as const;
 
 function Navigation({ currentPath, mobile = false }: {
@@ -71,7 +72,7 @@ export function InstituteShell({ children }: { children: ReactNode }) {
   return (
     <div dir="rtl" className="min-h-screen min-w-0 bg-dena-bg lg:flex">
       <aside className="hidden h-screen w-[260px] shrink-0 flex-col justify-between bg-[#1d124e] p-6 text-white lg:sticky lg:top-0 lg:flex">
-        <div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <Link href={demoMode ? "/institute/demo" : "/institute"} aria-label="خانهٔ پنل مؤسسه"
             className="flex items-center justify-end gap-3 text-base font-extrabold">
             پنل آموزشگاه
@@ -81,12 +82,9 @@ export function InstituteShell({ children }: { children: ReactNode }) {
             <Navigation currentPath={currentPath} />
           </div>
         </div>
-        <div className="space-y-1 border-t border-white/15 pt-4">
-          <Link href={demoMode ? "/institute/demo?section=support" : "/institute/support"} className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#382973]">
-            پشتیبانی آنلاین
-          </Link>
+        <div className="shrink-0 space-y-1 border-t border-white/15 pt-4">
           <Link href={demoMode ? "/institutes/request" : "/account"} className="flex min-h-11 items-center rounded-lg px-4 text-sm text-[#e5e1ed] hover:bg-[#382973]">
-            {demoMode ? "درخواست همکاری مؤسسه" : "خروج از حساب"}
+            {demoMode ? "درخواست همکاری مؤسسه" : "حساب من"}
           </Link>
         </div>
       </aside>

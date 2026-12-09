@@ -303,6 +303,12 @@ test.describe("shared technical support tickets", () => {
       const separator = pair.indexOf("=");
       await page.context().addCookies([{ name: pair.slice(0, separator), value: pair.slice(separator + 1), url: "http://localhost:3000", httpOnly: true, sameSite: "Lax" }]);
       const subject = "پیگیری اختصاصی مؤسسه " + randomUUID().slice(0, 8);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("http://localhost:3000/institute/support");
+      await page.getByText("بخش‌های پنل مؤسسه", { exact: false }).click();
+      const mobileNav = page.getByRole("navigation", { name: "منوی موبایل مؤسسه" });
+      await expect(mobileNav.getByRole("link", { name: "پشتیبانی آنلاین" })).toHaveAttribute("aria-current", "page");
+      await expect(mobileNav.getByRole("link", { name: "اعلان‌ها" })).toHaveAttribute("href", "/institute/notifications");
       await page.goto("http://localhost:3000/institute/support?new=1");
       await page.getByLabel("موضوع").fill(subject);
       await page.getByLabel("شرح درخواست").fill("توضیح مشکل فنی مؤسسه");
@@ -319,6 +325,8 @@ test.describe("shared technical support tickets", () => {
       expect((await other.get("/institute/notifications")).status()).toBe(404);
       expect((await other.get("/support/" + id)).status()).toBe(404);
       await page.goto("http://localhost:3000/institute/notifications?tab=unread");
+      await expect(page.getByRole("navigation", { name: "فیلتر اعلان‌ها" }).getByRole("link", { name: /خوانده‌نشده/ })).toHaveAttribute("aria-current", "page");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
       await expect(page.getByRole("link", { name: subject })).toBeVisible();
       const notice = (await (await institute.get("/api/support/notifications")).json()).notifications.find((item: { ticketId: string }) => item.ticketId === id);
       expect(notice).toBeTruthy();
