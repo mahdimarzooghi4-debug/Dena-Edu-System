@@ -2,11 +2,12 @@
 
 import { ConnectionState, Room, RoomEvent, VideoPresets } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
+import { CallRoomAttempt } from "./call-room-attempt";
 
 type Props = { callId: string };
 
 export function LiveKitCallRoom({ callId }: Props) {
-  const roomRef = useRef<Room | null>(null);
+  const attemptRef = useRef<CallRoomAttempt<Room> | null>(null);
   const localRef = useRef<HTMLDivElement>(null);
   const remoteRef = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -22,8 +23,9 @@ export function LiveKitCallRoom({ callId }: Props) {
   const [message, setMessage] = useState("");
 
   useEffect(() => () => {
-    roomRef.current?.disconnect();
-    roomRef.current = null;
+    const attempt = attemptRef.current;
+    attemptRef.current = null;
+    attempt?.cancel();
   }, []);
 
   useEffect(() => {
@@ -35,9 +37,12 @@ export function LiveKitCallRoom({ callId }: Props) {
   }, [connectedAt]);
 
   function attachLocalVideo(room: Room) {
+    for (const publication of room.localParticipant.videoTrackPublications.values()) {
+      publication.track?.detach().forEach((element) => element.remove());
+    }
     localRef.current?.replaceChildren();
     for (const publication of room.localParticipant.videoTrackPublications.values()) {
-      if (!publication.track || !localRef.current) continue;
+      if (!publication.track || publication.isMuted || !localRef.current) continue;
       const element = publication.track.attach() as HTMLVideoElement;
       element.className = "max-h-72 max-w-full rounded-xl bg-black object-contain";
       element.muted = true;
@@ -51,69 +56,99 @@ export function LiveKitCallRoom({ callId }: Props) {
   }
 
   async function join() {
-    if (!confirmed || busy || connected) return;
+    if (!confirmed || busy || connected || attemptRef.current?.active) return;
+    const attempt = new CallRoomAttempt<Room>((room) => {
+      // Stop any tracks that resolved after cancellation as well as closing the room.
+      for (const publication of room.localParticipant.trackPublications.values()) {
+        publication.track?.detach().forEach((element) => element.remove());
+        publication.track?.stop();
+      }
+      void room.disconnect().catch(() => undefined);
+    });
+    attemptRef.current = attempt;
+    const ownsAttempt = () => attemptRef.current === attempt;
+    const current = () => ownsAttempt() && attempt.active;
     setBusy(true);
     setMessage("");
+    setMicrophoneEnabled(false);
+    setCameraEnabled(false);
+    setConnectedAt(null);
+    setElapsedSeconds(0);
+    setEndConfirm(false);
     let cameraFallback = false;
     try {
-      const response = await fetch(`/api/service-calls/${encodeURIComponent(callId)}/token`, {
+      const response = await attempt.step(() => fetch(`/api/service-calls/${encodeURIComponent(callId)}/token`, {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
+        signal: attempt.signal,
         headers: { "Content-Type": "application/json" },
         body: "{}",
-      });
+      }));
+      if (!current()) return;
       if (!response.ok) {
         setMessage(response.status === 503
           ? "سرویس تماس هنوز برای این محیط تنظیم نشده است."
           : "ورود به جلسه مجاز نیست؛ وضعیت پرداخت، رضایت و شروع جلسه را بررسی کنید.");
+        attempt.cancel();
         return;
       }
-      const credentials = await response.json() as { url: string; token: string };
+      const credentials = await attempt.step(() => response.json()) as { url: string; token: string };
+      if (!current()) return;
       const room = new Room({
         adaptiveStream: true,
         dynacast: true,
         videoCaptureDefaults: { resolution: VideoPresets.h360.resolution },
       });
-      roomRef.current = room;
+      attempt.setRoom(room);
       room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (!current() || !remoteRef.current) return;
         const element = track.attach();
         element.className = "max-h-72 max-w-full rounded-xl bg-black object-contain";
-        if (remoteRef.current) remoteRef.current.appendChild(element);
+        remoteRef.current.appendChild(element);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
         track.detach().forEach((element) => element.remove());
       });
-      room.on(RoomEvent.Reconnecting, () => setConnectionLabel("در حال اتصال مجدد…"));
-      room.on(RoomEvent.Reconnected, () => setConnectionLabel("متصل"));
+      room.on(RoomEvent.Reconnecting, () => { if (current()) setConnectionLabel("در حال اتصال مجدد…"); });
+      room.on(RoomEvent.Reconnected, () => { if (current()) setConnectionLabel("متصل"); });
       room.on(RoomEvent.ConnectionStateChanged, (state) => {
+        if (!current()) return;
         if (state === ConnectionState.Connected) setConnectionLabel("متصل");
         if (state === ConnectionState.Disconnected) setConnectionLabel("ارتباط قطع شد");
       });
       room.on(RoomEvent.Disconnected, () => {
+        if (!current()) return;
+        attempt.cancel();
         setConnected(false);
         setMicrophoneEnabled(false);
         setCameraEnabled(false);
         setConnectedAt(null);
+        setElapsedSeconds(0);
+        setConnectionLabel("ارتباط قطع شد");
         localRef.current?.replaceChildren();
         remoteRef.current?.replaceChildren();
-        if (roomRef.current === room) roomRef.current = null;
       });
-      await room.connect(credentials.url, credentials.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
+      await attempt.step(() => room.connect(credentials.url, credentials.token));
+      if (!current()) return;
+      await attempt.step(() => room.localParticipant.setMicrophoneEnabled(true));
+      if (!current()) return;
       setMicrophoneEnabled(true);
       if (!audioOnly) {
         try {
-          await room.localParticipant.setCameraEnabled(true, {
+          await attempt.step(() => room.localParticipant.setCameraEnabled(true, {
             resolution: VideoPresets.h360.resolution,
-          });
+          }));
+          if (!current()) return;
           setCameraEnabled(true);
           attachLocalVideo(room);
         } catch {
+          if (!current()) return;
           setCameraEnabled(false);
           cameraFallback = true;
         }
       }
+      if (!current()) return;
       setConnected(true);
       setConnectedAt(Date.now());
       setConnectionLabel("متصل");
@@ -121,18 +156,25 @@ export function LiveKitCallRoom({ callId }: Props) {
         ? "دوربین در دسترس نبود؛ جلسه با صدا ادامه پیدا می‌کند."
         : audioOnly ? "با صدا به جلسه متصل شدید." : "به جلسه متصل شدید.");
     } catch {
-      roomRef.current?.disconnect();
-      roomRef.current = null;
+      if (!current()) return;
+      attempt.cancel();
+      localRef.current?.replaceChildren();
+      remoteRef.current?.replaceChildren();
       setConnected(false);
+      setMicrophoneEnabled(false);
+      setCameraEnabled(false);
+      setConnectedAt(null);
+      setElapsedSeconds(0);
       setConnectionLabel("اتصال برقرار نشد");
       setMessage("اتصال برقرار نشد یا اجازهٔ میکروفن داده نشد؛ مجوز مرورگر و شبکه را بررسی کنید. می‌توانید جلسه را فقط با صدا امتحان کنید.");
     } finally {
-      setBusy(false);
+      if (ownsAttempt()) setBusy(false);
     }
   }
 
   async function endCall() {
-    if (busy) return;
+    const attempt = attemptRef.current;
+    if (busy || !attempt) return;
     setBusy(true);
     setMessage("");
     try {
@@ -143,14 +185,14 @@ export function LiveKitCallRoom({ callId }: Props) {
         headers: { "Content-Type": "application/json" },
         body: "{}",
       });
+      if (attemptRef.current !== attempt) return;
       if (!response.ok) {
         setMessage(response.status === 503
           ? "پایان تماس ثبت شد، اما بستن اتاق تماس تأیید نشد. دوباره تلاش کنید."
           : "پایان تماس انجام نشد؛ ممکن است جلسه قبلاً پایان یافته باشد.");
         return;
       }
-      roomRef.current?.disconnect();
-      roomRef.current = null;
+      attempt.cancel();
       localRef.current?.replaceChildren();
       remoteRef.current?.replaceChildren();
       setConnected(false);
@@ -162,49 +204,55 @@ export function LiveKitCallRoom({ callId }: Props) {
       setConnectionLabel("جلسه پایان یافت");
       setMessage("جلسه برای هر دو طرف پایان یافت.");
     } catch {
-      setMessage("ارتباط برقرار نشد؛ جلسه هنوز پایان‌یافته اعلام نشده است.");
+      if (attemptRef.current === attempt) setMessage("ارتباط برقرار نشد؛ جلسه هنوز پایان‌یافته اعلام نشده است.");
     } finally {
-      setBusy(false);
+      if (attemptRef.current === attempt) setBusy(false);
     }
   }
 
   async function toggleMicrophone() {
-    const room = roomRef.current;
-    if (!room || busy) return;
+    const attempt = attemptRef.current;
+    const room = attempt?.room;
+    if (!attempt?.active || !room || busy) return;
+    const current = () => attemptRef.current === attempt && attempt.active;
     setBusy(true);
     try {
-      await room.localParticipant.setMicrophoneEnabled(!microphoneEnabled);
+      await attempt.step(() => room.localParticipant.setMicrophoneEnabled(!microphoneEnabled));
+      if (!current()) return;
       setMicrophoneEnabled(!microphoneEnabled);
       setMessage(!microphoneEnabled ? "میکروفن روشن شد." : "میکروفن خاموش شد.");
     } catch {
-      setMessage("تغییر وضعیت میکروفن انجام نشد؛ مجوز مرورگر را بررسی کنید.");
+      if (current()) setMessage("تغییر وضعیت میکروفن انجام نشد؛ مجوز مرورگر را بررسی کنید.");
     } finally {
-      setBusy(false);
+      if (attemptRef.current === attempt) setBusy(false);
     }
   }
 
   async function toggleCamera() {
-    const room = roomRef.current;
-    if (!room || busy) return;
+    const attempt = attemptRef.current;
+    const room = attempt?.room;
+    if (!attempt?.active || !room || busy) return;
+    const current = () => attemptRef.current === attempt && attempt.active;
     setBusy(true);
     try {
-      await room.localParticipant.setCameraEnabled(!cameraEnabled, {
+      await attempt.step(() => room.localParticipant.setCameraEnabled(!cameraEnabled, {
         resolution: VideoPresets.h360.resolution,
-      });
+      }));
+      if (!current()) return;
       setCameraEnabled(!cameraEnabled);
       attachLocalVideo(room);
       setMessage(!cameraEnabled ? "دوربین روشن شد." : "دوربین خاموش شد.");
     } catch {
-      setMessage("تغییر وضعیت دوربین انجام نشد؛ دستگاه و مجوز مرورگر را بررسی کنید.");
+      if (current()) setMessage("تغییر وضعیت دوربین انجام نشد؛ دستگاه و مجوز مرورگر را بررسی کنید.");
     } finally {
-      setBusy(false);
+      if (attemptRef.current === attempt) setBusy(false);
     }
   }
 
   return <section aria-label="تماس زندهٔ جلسه" className="space-y-3 rounded-xl border border-dena-lavender p-4">
     <h5 className="font-bold text-dena-deep">تماس زنده</h5>
     {!connected && <label className="flex items-start gap-2 text-sm leading-7 text-dena-muted">
-      <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)}
+      <input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)}
         className="mt-2 size-4 accent-dena-brand" />
       <span>می‌دانم با ورود به جلسه، صدا و در صورت روشن‌بودن دوربین، تصویرم برای افراد حاضر در اتاق پخش می‌شود.</span>
     </label>}
