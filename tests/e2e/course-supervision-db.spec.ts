@@ -551,6 +551,12 @@ test.describe("course-scoped provider requests and independent institute decisio
       ["/institute/exams/new", "ساخت آزمون"],
       ["/institute/question-bank/new", "افزودن سؤال جدید"],
       ["/institute/services/new", "تعریف خدمت جدید"],
+      ["/institute/collaborations", "درخواست همکاری ارائه‌دهندگان"],
+      ["/institute/provider-contracts", "قراردادهای سهم ارائه‌دهندگان"],
+      ["/institute/educators", "همکاران مستقل مؤسسه"],
+      ["/institute/profile", "پروفایل مؤسسه"],
+      ["/institute/assessments", "تمرین‌ها و آزمون‌ها"],
+      ["/institute/providers", "درخواست‌های دوره‌های ارائه‌دهندگان"],
     ]) {
       await page.goto("http://localhost:3000" + path);
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
