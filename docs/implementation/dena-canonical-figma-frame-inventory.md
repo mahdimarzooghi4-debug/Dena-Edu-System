@@ -1,0 +1,107 @@
+# Canonical Figma reconciliation — initial evidence and visual acceptance gates
+
+- Source: [Dena Ecosystem](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem), read directly on 2026-12-09.
+- Implementation baseline: `de6c456aa0170d24dea483ffd7128f884d048ff0`, PR #103 Draft/Open; CI runs 48342501939 and 48342501937: all five jobs passed.
+- The Figma Starter-plan MCP call limit was reached after page metadata and benefactor dashboard reference retrieval. Full per-frame export, screenshot collection and actual browser pixel comparison are not complete. No Figma mutation or runtime change in this audit.
+
+## Product design inventory
+
+| Figma page | Top-level frame containers |
+|---|---:|
+| [Website](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=39-3) | 13 |
+| [Student App V2](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=267-360) | 160 |
+| [Institute Panel V1](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=413-1750) | 45 |
+| [Organization Panel V1](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=478-2) | 31 |
+| [Benefactor Panel V1](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-2) | 27 |
+| [Admin Panel V1](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=544-2) | 13 |
+| [Provider Panel V1](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=570-17550) | 1 |
+| Total | 290 |
+
+These are top-level frame containers, not unique screens: boards, state collections and responsive variants are included. Nested board screens need individual mapping. Logo Exploration and both Design System pages are excluded from this product count.
+
+## Direct reference comparison: benefactor dashboard
+
+Frame [500:2130](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-2130), reference design context and screenshot retrieved (natural 1440 × 900). The design specifies a 260 px sidebar, 1180 px content column, 84 px top header, 32 px desktop padding, 20 px stat-grid gap, and 12 px cards. The implementation uses a 260 px sidebar, 32 px desktop padding, 20 px grid gaps, rounded-xl cards, and a 72 px minimum header. Actual rendered geometry and static asset equivalence have not been verified. Header minimum height is not proof of actual height. The design contains identifier search, sample counts, a growth chart and individual learner status; operational code deliberately shows available identity scope and unavailable report state instead of claiming unsupported learner data. Preserve privacy and actual data; do not copy mock values or create a fake search.
+
+## Initial route candidates (68 matched to existing page files)
+
+These are semantic candidates only; all remain visually unaccepted. A single route can represent multiple responsive or state frames. Provider nodes are nested in board 570:16142.
+
+| Frame | Design | Existing route |
+|---|---|---|
+| [59:5](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=59-5) | Homepage | `/` |
+| [134:37](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=134-37) | Course catalog | `/courses` |
+| [145:94](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=145-94) | Elite club | `/elite-club` |
+| [147:121](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=147-121) | Growth path | `/growth` |
+| [147:323](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=147-323) | Assessments | `/assessments` |
+| [147:464](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=147-464) | About Dena | `/about` |
+| [280:50](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=280-50) | Student desktop dashboard | `/student` |
+| [280:120](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=280-120) | Student mobile dashboard | `/student` |
+| [287:78](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=287-78) | Student desktop full preview | `/student` |
+| [287:238](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=287-238) | Student mobile full preview | `/student` |
+| [349:937](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=349-937) | Student elite club desktop | `/student/elite-club` |
+| [349:1039](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=349-1039) | Student elite club mobile | `/student/elite-club` |
+| [353:1037](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=353-1037) | Student profile desktop | `/student/profile` |
+| [353:1144](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=353-1144) | Student profile mobile | `/student/profile` |
+| [413:2131](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=413-2131) | Institute dashboard | `/institute` |
+| [413:2260](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=413-2260) | Institute courses | `/institute/courses` |
+| [413:2379](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=413-2379) | Institute course detail | `/institute/courses/[courseId]` |
+| [413:2668](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=413-2668) | Institute sessions | `/institute/sessions` |
+| [414:2376](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=414-2376) | Institute students | `/institute/students` |
+| [414:2751](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=414-2751) | Institute instructors | `/institute/instructors` |
+| [415:2236](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=415-2236) | Institute question bank | `/institute/question-bank` |
+| [415:2358](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=415-2358) | Institute new question | `/institute/question-bank/new` |
+| [415:2470](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=415-2470) | Institute edit question | `/institute/question-bank/[questionId]/edit` |
+| [416:2354](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=416-2354) | Institute academic supporters | `/institute/academic-supporters` |
+| [416:2551](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=416-2551) | Institute access | `/institute/access` |
+| [417:2129](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=417-2129) | Institute notifications | `/institute/notifications` |
+| [417:2266](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=417-2266) | Institute support | `/institute/support` |
+| [417:2624](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=417-2624) | Institute profile | `/institute/profile` |
+| [418:2133](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=418-2133) | Institute mobile dashboard | `/institute` |
+| [418:2218](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=418-2218) | Institute mobile courses | `/institute/courses` |
+| [478:2130](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=478-2130) | Organization dashboard | `/organization` |
+| [478:2271](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=478-2271) | Organization students | `/organization/students` |
+| [478:2395](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=478-2395) | Organization student detail | `/organization/students/[studentId]` |
+| [479:3045](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=479-3045) | Organization growth | `/organization/growth` |
+| [479:3189](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=479-3189) | Organization reports | `/organization/reports` |
+| [479:3330](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=479-3330) | Organization growth report | `/organization/reports/growth` |
+| [482:2129](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=482-2129) | Organization course report | `/organization/reports/course` |
+| [482:2342](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=482-2342) | Organization access | `/organization/access` |
+| [482:2428](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=482-2428) | Organization notifications | `/organization/notifications` |
+| [482:2517](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=482-2517) | Organization support | `/organization/support` |
+| [483:2128](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=483-2128) | Organization new support request | `/organization/support/new` |
+| [483:2214](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=483-2214) | Organization support detail | `/organization/support/[ticketId]` |
+| [483:2318](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=483-2318) | Organization profile | `/organization/profile` |
+| [543:15](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=543-15) | Manual student registration | `/organization/students/registration/[method]` |
+| [543:54](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=543-54) | Bulk registration | `/organization/students/registration/[method]` |
+| [543:77](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=543-77) | Organization API keys | `/organization/students/registration/[method]` |
+| [500:2130](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-2130) | Benefactor dashboard | `/benefactor` |
+| [500:2265](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-2265) | Benefactor students | `/benefactor/students` |
+| [500:2954](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-2954) | Benefactor growth | `/benefactor/growth` |
+| [500:3078](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3078) | Benefactor reports | `/benefactor/reports` |
+| [500:3186](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3186) | Benefactor growth report | `/benefactor/reports/growth` |
+| [500:3302](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3302) | Benefactor course report | `/benefactor/reports/course` |
+| [500:3439](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3439) | Benefactor student report | `/benefactor/reports/student` |
+| [500:3573](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3573) | Benefactor access | `/benefactor/access` |
+| [500:3684](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3684) | Benefactor notifications | `/benefactor/notifications` |
+| [500:3770](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=500-3770) | Benefactor support | `/benefactor/support` |
+| [501:3880](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=501-3880) | Benefactor new support request | `/benefactor/support/new` |
+| [501:3953](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=501-3953) | Benefactor support detail | `/benefactor/support/[ticketId]` |
+| [501:4054](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=501-4054) | Benefactor profile | `/benefactor/profile` |
+| [544:3](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=544-3) | Admin dashboard | `/admin` |
+| [558:26215](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=558-26215) | Admin service accounting | `/admin/service-accounting` |
+| [552:12354](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=552-12354) | Admin provider supervision | `/admin/provider-collaborations` |
+| [501:4282](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=501-4282) | Benefactor mobile dashboard | `/benefactor` |
+| [483:2471](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=483-2471) | Organization mobile dashboard | `/organization` |
+| [570:16159](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=570-16159) | Provider profile | `/provider/profile` |
+| [570:16280](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=570-16280) | Provider institute discovery | `/provider/collaborations` |
+| [570:16411](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=570-16411) | Provider collaboration review | `/provider/collaborations/[collaborationId]` |
+| [570:16560](https://www.figma.com/design/8Bo8BNS5LVQfTJhxwCYQmo/Dena-Ecosystem?node-id=570-16560) | Provider dashboard | `/provider` |
+
+## Remaining acceptance procedure
+
+1. Restore Figma read access after the current call limit; inventory remaining and nested frames, and retrieve high-fidelity design context plus screenshots.
+2. Render actual role-scoped application views at reference dimensions, with controlled test fixtures only; verify assets, geometry, content boundaries and responsive states against the canonical frame.
+3. Record route, node, viewport, exact SHA, visual differences, and domain/security exceptions. Implement grounded differences without inventing features, payments, membership or reports.
+4. Re-run exact-head CI and record independent visual acceptance. Source branch parity, responsive overflow tests, and design metadata are not pixel acceptance.
+5. Keep PR #103 Draft/Open; no merge or deployment authorization.
