@@ -691,6 +691,24 @@ test.describe("institute service order guardian consent", () => {
       }));
     }
     expect(secondPresenceResults.at(-1)).toMatchObject({ connectedSeconds: 21, duplicate: false });
+    const lateJoin = {
+      eventId: `late-rejoin-${randomUUID()}`, callId: secondCallId,
+      identity: users.student, kind: "joined" as const,
+      occurredAt: new Date(secondPresenceStart + 120_000),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await recordLiveKitPresenceEvent(lateJoin)).toMatchObject({
+        connectedSeconds: 21, ignored: true, shouldEndRoom: true,
+      });
+    }
+    expect(await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.providerEventId, lateJoin.eventId),
+    )).toHaveLength(0);
+    expect(await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, secondCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ))).toHaveLength(1);
+
     const studentHistory = await client("student");
     const studentHistoryBody = await (await studentHistory.get("/student/services/orders")).text();
     expect(studentHistoryBody).toContain("زمان جلسه");

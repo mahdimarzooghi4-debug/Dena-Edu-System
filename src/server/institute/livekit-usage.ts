@@ -59,6 +59,19 @@ export class LiveKitUsageEventError extends Error {
   }
 }
 
+/** A finished room must not remain open on a late join, and a started
+ * room with no quota must be closed even before both sides overlap. */
+export function shouldCloseLiveKitRoom(
+  status: "started" | "ended",
+  kind: PresenceEvent["kind"],
+  remainingSeconds: number,
+  connectedSeconds: number,
+) {
+  if (kind === "room_finished") return false;
+  if (status === "ended") return kind === "joined";
+  return connectedSeconds >= remainingSeconds;
+}
+
 export async function recordLiveKitPresenceEvent(input: {
   eventId: string;
   callId: string;
@@ -95,10 +108,12 @@ export async function recordLiveKitPresenceEvent(input: {
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       status: instituteServiceCalls.status,
+      endedAt: instituteServiceCalls.endedAt,
+      connectedSeconds: instituteServiceCalls.connectedSeconds,
       serviceOrderId: instituteServiceCalls.serviceOrderId,
     }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, callReference.id))
       .limit(1).for("update");
-    if (!order || !call || !["started", "ended"].includes(call.status) ||
+    if (!order || !call || (call.status !== "started" && call.status !== "ended") ||
         order.status !== "paid" ||
         (order.guardianConsentRequired && !order.guardianConsentConfirmedAt)) {
       throw new LiveKitUsageEventError("call_unavailable");
@@ -124,8 +139,19 @@ export async function recordLiveKitPresenceEvent(input: {
       const remainingSeconds = await remainingServiceSeconds(tx, order.id);
       return {
         callId: call.id, connectedSeconds: current?.connectedSeconds ?? 0, duplicate: true,
-        shouldEndRoom: input.kind !== "room_finished" && remainingSeconds > 0 &&
-          (current?.connectedSeconds ?? 0) >= remainingSeconds,
+        shouldEndRoom: shouldCloseLiveKitRoom(call.status, input.kind, remainingSeconds,
+          current?.connectedSeconds ?? 0),
+      };
+    }
+
+    // Provider timestamps are whole seconds. A join strictly after the
+    // recorded end cannot belong to this appointment. Historical events
+    // (including the end's own second) must still be eligible for accounting.
+    if (call.status === "ended" && call.endedAt && input.kind === "joined" &&
+        input.occurredAt.getTime() > call.endedAt.getTime()) {
+      return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: false, ignored: true, shouldEndRoom: true,
       };
     }
 
@@ -199,8 +225,7 @@ export async function recordLiveKitPresenceEvent(input: {
     const remainingSeconds = await remainingServiceSeconds(tx, order.id);
     return {
       callId: call.id, connectedSeconds, duplicate: false,
-      shouldEndRoom: input.kind !== "room_finished" && remainingSeconds > 0 &&
-        connectedSeconds >= remainingSeconds,
+      shouldEndRoom: shouldCloseLiveKitRoom(call.status, input.kind, remainingSeconds, connectedSeconds),
     };
   });
   if (result.shouldEndRoom && process.env.DENA_LIVEKIT_ENABLED === "1" &&

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateConnectedOverlapSeconds, calculatePresenceSummary, type PresenceEvent } from "./livekit-usage";
+import { calculateConnectedOverlapSeconds, calculatePresenceSummary, shouldCloseLiveKitRoom, type PresenceEvent } from "./livekit-usage";
 
 const instant = (seconds: number) => new Date(seconds * 1000);
 const event = (
@@ -43,5 +43,19 @@ describe("LiveKit billable overlap seconds", () => {
     expect(summary).toEqual({
       connectedSeconds: 0, activeOverlap: true, lastEventAt: instant(107),
     });
+  });
+});
+
+describe("LiveKit room shutdown decisions", () => {
+  it("closes started rooms when quota is exhausted, including zero balance", () => {
+    expect(shouldCloseLiveKitRoom("started", "joined", 0, 0)).toBe(true);
+    expect(shouldCloseLiveKitRoom("started", "left", 60, 60)).toBe(true);
+    expect(shouldCloseLiveKitRoom("started", "joined", 60, 59)).toBe(false);
+  });
+
+  it("requests closure on ended-call joins without closing on room_finished", () => {
+    expect(shouldCloseLiveKitRoom("ended", "joined", 100, 0)).toBe(true);
+    expect(shouldCloseLiveKitRoom("ended", "left", 100, 0)).toBe(false);
+    expect(shouldCloseLiveKitRoom("ended", "room_finished", 0, 100)).toBe(false);
   });
 });
