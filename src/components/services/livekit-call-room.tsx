@@ -3,10 +3,11 @@
 import { ConnectionState, Room, RoomEvent, VideoPresets } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { CallRoomAttempt } from "./call-room-attempt";
+import { classifyCallEnd, serviceCallEndRequest, type CallRoomRole } from "./call-room-end";
 
-type Props = { callId: string };
+type Props = { callId: string; role: CallRoomRole };
 
-export function LiveKitCallRoom({ callId }: Props) {
+export function LiveKitCallRoom({ callId, role }: Props) {
   const attemptRef = useRef<CallRoomAttempt<Room> | null>(null);
   const localRef = useRef<HTMLDivElement>(null);
   const remoteRef = useRef<HTMLDivElement>(null);
@@ -14,6 +15,8 @@ export function LiveKitCallRoom({ callId }: Props) {
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
+  const [endState, setEndState] = useState<"idle" | "pending" | "ended">("idle");
+  const endInFlight = useRef(false);
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
@@ -56,7 +59,7 @@ export function LiveKitCallRoom({ callId }: Props) {
   }
 
   async function join() {
-    if (!confirmed || busy || connected || attemptRef.current?.active) return;
+    if (!confirmed || busy || connected || endState !== "idle" || endInFlight.current || attemptRef.current?.active) return;
     const attempt = new CallRoomAttempt<Room>((room) => {
       // Stop any tracks that resolved after cancellation as well as closing the room.
       for (const publication of room.localParticipant.trackPublications.values()) {
@@ -174,38 +177,49 @@ export function LiveKitCallRoom({ callId }: Props) {
 
   async function endCall() {
     const attempt = attemptRef.current;
-    if (busy || !attempt) return;
+    if (busy || endInFlight.current || !attempt || endState === "ended") return;
+    if (endState === "idle" && (!connected || !endConfirm)) return;
+    endInFlight.current = true;
+    setEndState("pending");
+    setEndConfirm(false);
     setBusy(true);
     setMessage("");
+    // User confirmed ending: stop local media immediately, independently of
+    // whether the server acknowledges the end or closes the remote room.
+    attempt.cancel();
+    localRef.current?.replaceChildren();
+    remoteRef.current?.replaceChildren();
+    setConnected(false);
+    setMicrophoneEnabled(false);
+    setCameraEnabled(false);
+    setConnectedAt(null);
+    setElapsedSeconds(0);
+    setConnectionLabel("ارتباط محلی قطع شد؛ در انتظار تأیید پایان جلسه");
     try {
-      const response = await fetch(`/api/student/service-calls/${encodeURIComponent(callId)}/end`, {
+      const request = serviceCallEndRequest(callId, role);
+      const response = await fetch(request.url, {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: "{}",
+        body: request.body,
       });
+      const body: unknown = await response.json().catch(() => null);
       if (attemptRef.current !== attempt) return;
-      if (!response.ok) {
-        setMessage(response.status === 503
+      const result = classifyCallEnd(response.status, body, callId);
+      if (result !== "confirmed") {
+        setMessage(result === "media_shutdown_failed"
           ? "پایان تماس ثبت شد، اما بستن اتاق تماس تأیید نشد. دوباره تلاش کنید."
-          : "پایان تماس انجام نشد؛ ممکن است جلسه قبلاً پایان یافته باشد.");
+          : "پایان جلسه در سرور تأیید نشد؛ ارتباط محلی قطع است. دوباره تلاش کنید.");
         return;
       }
-      attempt.cancel();
-      localRef.current?.replaceChildren();
-      remoteRef.current?.replaceChildren();
-      setConnected(false);
-      setMicrophoneEnabled(false);
-      setCameraEnabled(false);
-      setConnectedAt(null);
-      setElapsedSeconds(0);
-      setEndConfirm(false);
+      setEndState("ended");
       setConnectionLabel("جلسه پایان یافت");
-      setMessage("جلسه برای هر دو طرف پایان یافت.");
+      setMessage("پایان جلسه از سرور تأیید شد.");
     } catch {
-      if (attemptRef.current === attempt) setMessage("ارتباط برقرار نشد؛ جلسه هنوز پایان‌یافته اعلام نشده است.");
+      if (attemptRef.current === attempt) setMessage("ارتباط محلی قطع است؛ نتیجه پایان جلسه در سرور نامشخص است. دوباره تلاش کنید.");
     } finally {
+      endInFlight.current = false;
       if (attemptRef.current === attempt) setBusy(false);
     }
   }
@@ -251,12 +265,12 @@ export function LiveKitCallRoom({ callId }: Props) {
 
   return <section aria-label="تماس زندهٔ جلسه" className="space-y-3 rounded-xl border border-dena-lavender p-4">
     <h5 className="font-bold text-dena-deep">تماس زنده</h5>
-    {!connected && <label className="flex items-start gap-2 text-sm leading-7 text-dena-muted">
+    {!connected && endState === "idle" && <label className="flex items-start gap-2 text-sm leading-7 text-dena-muted">
       <input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)}
         className="mt-2 size-4 accent-dena-brand" />
       <span>می‌دانم با ورود به جلسه، صدا و در صورت روشن‌بودن دوربین، تصویرم برای افراد حاضر در اتاق پخش می‌شود.</span>
     </label>}
-    {!connected && <label className="flex items-center gap-2 text-sm text-dena-deep">
+    {!connected && endState === "idle" && <label className="flex items-center gap-2 text-sm text-dena-deep">
       <input type="checkbox" checked={audioOnly} onChange={(event) => setAudioOnly(event.target.checked)}
         disabled={busy} className="size-4 accent-dena-brand" />
       <span>ورود فقط با صدا</span>
@@ -270,7 +284,10 @@ export function LiveKitCallRoom({ callId }: Props) {
       <div ref={remoteRef} aria-label="تصویر افراد حاضر در جلسه" className="flex min-h-24 flex-wrap gap-2" />
     </div>
     <div className="flex flex-wrap gap-2">
-      {!connected ? <button type="button" onClick={() => void join()} disabled={!confirmed || busy}
+      {endState === "pending" ? <button type="button" onClick={() => void endCall()} disabled={busy}
+        className="min-h-11 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+        {busy ? "در حال تأیید پایان جلسه…" : "تلاش مجدد برای پایان جلسه"}
+      </button> : endState === "ended" ? null : !connected ? <button type="button" onClick={() => void join()} disabled={!confirmed || busy}
         className="min-h-11 rounded-lg bg-dena-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
         {busy ? "در حال اتصال…" : audioOnly ? "ورود به جلسه با صدا" : "ورود به جلسه"}
       </button> : <>

@@ -152,7 +152,7 @@ export function InstituteServiceCallManagement({
           </button>}
         </div>
         {call.status === "started" && <div className="w-full">
-          <LiveKitCallRoom callId={call.id} />
+          <LiveKitCallRoom callId={call.id} role="institute" />
         </div>}
       </li>)}
     </ul> : <p className="text-sm text-dena-muted">برای این سفارش هنوز جلسه‌ای ثبت نشده است.</p>}

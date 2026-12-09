@@ -111,7 +111,7 @@ export default async function StudentServiceOrdersPage() {
                 </section>}
               </div>)}
               {order.calls.filter((call) => call.status === "started").map((call) =>
-                <LiveKitCallRoom key={call.id} callId={call.id} />)}
+                <LiveKitCallRoom key={call.id} callId={call.id} role="student" />)}
             </section>}
 
             <Link href={`/student/services/orders/${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
