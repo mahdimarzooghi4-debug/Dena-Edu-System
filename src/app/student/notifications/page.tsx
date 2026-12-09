@@ -25,7 +25,7 @@ export default async function StudentNotificationsPage() {
   return (
     <StudentShell active="notifications" title="اعلان‌ها">
       <div className="space-y-5">
-        <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+        <section className="rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
           <p className="text-sm font-bold text-dena-brand">پیگیری حساب دانش‌آموز</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">
             اعلان‌ها
@@ -34,7 +34,7 @@ export default async function StudentNotificationsPage() {
             در این نسخه، اعلان‌های مربوط به درخواست‌های پشتیبانی نمایش داده می‌شوند.
           </p>
         </section>
-        <Card>
+        <Card className="min-w-0 rounded-[22px] p-4 md:p-6">
           <SupportNotifications />
         </Card>
       </div>

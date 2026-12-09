@@ -21,7 +21,10 @@ export default async function StudentPhoneChangePage() {
   return <StudentShell active="account" title="تغییر شماره همراه">
     <div className="mx-auto max-w-2xl space-y-5">
       <Link href="/student/profile" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به پروفایل</Link>
-      <StudentPhoneChangeForm />
+      <div className="rounded-[22px] border border-dena-border bg-white p-4 md:p-6">
+        <h2 className="mb-2 text-xl font-extrabold text-dena-deep">تغییر شماره همراه حساب</h2>
+        <StudentPhoneChangeForm />
+      </div>
     </div>
   </StudentShell>;
 }

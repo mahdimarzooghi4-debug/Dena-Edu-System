@@ -360,7 +360,10 @@ test.describe("shared technical support tickets", () => {
     }
 
     await signInAs("requester");
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("http://localhost:3000/support");
+    await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const subject = `رابط پشتیبانی ${randomUUID().slice(0, 8)}`;
     const initialMessage = "در رابط کاربری برای ورود به حساب با مشکل روبه‌رو شدم.";
     await page.getByLabel("موضوع").fill(subject);
@@ -369,6 +372,9 @@ test.describe("shared technical support tickets", () => {
     await expect(page).toHaveURL(/\/support\/[0-9a-f-]+$/);
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
     await expect(page.getByText(initialMessage)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");

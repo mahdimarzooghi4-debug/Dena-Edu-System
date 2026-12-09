@@ -203,7 +203,7 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
         <DesktopNavigation active={active} demo={demo} />
 
         <div className="mt-auto shrink-0 border-t border-dena-border pt-4">
-          <Link href={demo === "session" ? "/student/demo/support" : demo ? "/student-demo/support" : "/support"} className="flex min-h-[44px] items-center gap-3 rounded-xl px-4 text-sm text-dena-muted hover:bg-dena-bg hover:text-dena-ink">
+          <Link href={demo === "session" ? "/student/demo/support" : demo ? "/student-demo/support" : "/support"} aria-current={active === "support" ? "page" : undefined} className={`flex min-h-[44px] items-center gap-3 rounded-xl px-4 text-sm ${active === "support" ? "bg-dena-lavender font-bold text-dena-brand" : "text-dena-muted hover:bg-dena-bg hover:text-dena-ink"}`}>
             <Icon name="help" />
             <span>پشتیبانی آنلاین</span>
           </Link>

@@ -1249,6 +1249,11 @@ test.describe("free enrollment and private video access must stay course-scoped"
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
+    for (const [route, heading] of [["/student/profile", "اعلان‌ها و پشتیبانی"], ["/student/notifications", "اعلان‌های پشتیبانی"], ["/student/privacy", "مدیریت یادداشت‌های شخصی"]]) {
+      await page.goto("http://localhost:3000" + route);
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     if (previousViewport) await page.setViewportSize(previousViewport);
     await page.goto("http://localhost:3000/student");
     await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();

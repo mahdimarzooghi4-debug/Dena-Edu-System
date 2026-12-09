@@ -89,7 +89,7 @@ export function StudentPhoneChangeForm() {
     }
   }
 
-  return <section className="space-y-4 rounded-2xl border border-dena-border bg-dena-bg p-5" aria-labelledby="student-phone-change-title">
+  return <section className="space-y-4 rounded-2xl border border-dena-border bg-dena-bg p-4 md:p-5" aria-labelledby="student-phone-change-title">
     <div>
       <h3 id="student-phone-change-title" className="font-extrabold text-dena-deep">تغییر شماره همراه</h3>
       <p className="mt-1 text-sm leading-7 text-dena-muted">
@@ -97,7 +97,7 @@ export function StudentPhoneChangeForm() {
       </p>
     </div>
     {phase === "phone" ? <form onSubmit={(event) => void requestCode(event)} className="flex flex-wrap items-end gap-3">
-      <label className="min-w-[220px] flex-1 text-sm font-bold text-dena-deep" htmlFor="student-new-phone">
+      <label className="min-w-0 basis-full sm:basis-[220px] sm:flex-1 text-sm font-bold text-dena-deep" htmlFor="student-new-phone">
         شمارهٔ جدید
         <input id="student-new-phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr"
           value={phoneInput} onChange={(event) => setPhoneInput(event.target.value)} disabled={busy}
@@ -109,7 +109,7 @@ export function StudentPhoneChangeForm() {
         {busy ? "در حال ارسال…" : "ارسال کد تأیید"}
       </button>
     </form> : <form onSubmit={verifyCode} className="flex flex-wrap items-end gap-3">
-      <div className="min-w-[220px] flex-1">
+      <div className="min-w-0 basis-full sm:basis-[220px] sm:flex-1">
         <p className="text-xs text-dena-muted" dir="ltr">{phoneNumber}</p>
         <label className="mt-1 block text-sm font-bold text-dena-deep" htmlFor="student-phone-change-code">کد یک‌بارمصرف</label>
         <input id="student-phone-change-code" type="text" inputMode="numeric" autoComplete="one-time-code"
