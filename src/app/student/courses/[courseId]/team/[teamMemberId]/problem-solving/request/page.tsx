@@ -35,8 +35,8 @@ export default async function ProblemSolvingRequestPage({
   return <StudentShell active="courses" title="درخواست جلسه رفع اشکال">
     <div className="-mt-1 mx-auto max-w-2xl space-y-4 md:mt-0 md:space-y-5">
       <Link href={sessionsHref} className="inline-flex text-sm font-bold text-dena-brand hover:underline">بازگشت به جلسات رفع اشکال</Link>
-      <Card className="flex h-[78px] flex-col items-start justify-center rounded-[16px] px-4 text-right md:h-auto md:rounded-[22px] md:px-6 md:py-5">
-        <h1 className="text-[18px] font-bold leading-7 text-dena-deep">درخواست جلسه رفع اشکال</h1>
+      <Card className="flex min-h-[78px] min-w-0 flex-col items-start justify-center break-words rounded-[16px] px-4 py-4 text-right md:rounded-[22px] md:px-6 md:py-5">
+        <h2 className="text-[18px] font-bold leading-7 text-dena-deep">درخواست جلسه رفع اشکال</h2>
         <p className="text-[12px] leading-5 text-dena-muted">{member.courseTitle}</p>
       </Card>
 

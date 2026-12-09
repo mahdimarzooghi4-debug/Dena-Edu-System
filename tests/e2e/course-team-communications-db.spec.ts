@@ -463,7 +463,11 @@ test.describe("course team communication and problem-solving stay course-scoped"
 
     await page.goto(`http://localhost:3000/student/courses/${courseId}`);
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await page.getByRole("link", { name: "مشاهده گفت‌وگو" }).click();
+    await expect(page.getByRole("region", { name: "پیام‌های گفت‌وگو" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
 
     const message = "برای ادامهٔ درس از رابط دانش‌آموز پیام می‌فرستم.";
     await page.getByLabel("پیام خود را بنویسید").fill(message);
@@ -482,6 +486,7 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await page.reload();
     await expect(page.getByText(reply)).toBeVisible();
     await page.getByRole("link", { name: "همه گفت‌وگوهای همین دوره" }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByText("دوره آزمون ارتباط تیم آموزشی", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
     await expect(page.getByText(reply)).toBeVisible();
@@ -623,7 +628,10 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await page.goto(`http://localhost:3000/student/courses/${courseId}`);
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
 
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole("link", { name: "درخواست رفع اشکال" }).click();
+    await expect(page.getByRole("heading", { name: "درخواست جلسه رفع اشکال", exact: true, level: 2 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const subject = "پیگیری رفع اشکال از رابط دانش‌آموز";
     const description = "برای حل تمرین‌های پایانی راهنمایی می‌خواهم.";
     await page.getByLabel("موضوع درخواست").fill(subject);
@@ -679,7 +687,9 @@ test.describe("course team communication and problem-solving stay course-scoped"
     const studentCards = page.locator("li").filter({ hasText: subject });
     await expect(studentCards.nth(0)).toContainText("تعیین جلسه");
     await expect(studentCards.nth(1)).toContainText("برگزارش‌شده");
+    await page.setViewportSize({ width: 375, height: 812 });
     await studentCards.nth(1).getByRole("link", { name: subject }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
     await expect(page.getByText("برگزارش‌شده", { exact: true })).toBeVisible();
   });

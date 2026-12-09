@@ -53,8 +53,8 @@ export default async function CourseConversationsPage({
           بازگشت به جزئیات دوره
         </Link>
 
-        <div>
-          <h2 className="text-2xl font-extrabold">گفت‌وگوهای دوره</h2>
+        <div className="rounded-[22px] border border-dena-border bg-white p-4 md:p-5">
+          <h2 className="text-lg font-extrabold text-dena-deep">گفت‌وگوهای دوره</h2>
           <p className="mt-2 font-bold">{courseTitle}</p>
           <p className="mt-2 text-sm leading-8 text-dena-muted">
             فقط گفت‌وگوهای واقعی شما با پشتیبان تحصیلی یا مشاور همین دوره
@@ -71,12 +71,12 @@ export default async function CourseConversationsPage({
             </p>
           </Card>
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-2 rounded-[22px] border border-dena-border bg-white p-3 md:p-4">
             {conversations.map((conversation) => (
               <li key={conversation.conversationId}>
                 <Link
                   href={`/student/courses/${courseId}/team/${conversation.teamMemberId}/conversation`}
-                  className="block rounded-[22px] border border-dena-border bg-white p-5 transition hover:border-dena-brand hover:shadow-sm"
+                  className="block min-w-0 break-words rounded-xl border border-dena-border bg-white p-4 md:p-5 transition hover:border-dena-brand hover:shadow-sm"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>

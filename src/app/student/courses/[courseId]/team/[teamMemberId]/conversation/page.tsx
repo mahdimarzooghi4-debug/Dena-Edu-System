@@ -48,6 +48,7 @@ export default async function CourseConversationPage({
   return (
     <StudentShell active="courses" title="گفت‌وگوی دوره">
       <div className="space-y-6">
+        <nav aria-label="بازگشت به تیم آموزشی" className="flex flex-wrap gap-3">
         <Link
           href={`/student/courses/${courseId}/team/${teamMemberId}`}
           className="text-sm font-bold text-dena-brand hover:underline"
@@ -56,7 +57,8 @@ export default async function CourseConversationPage({
         </Link>
 
         <Link href={`/student/courses/${courseId}/conversations`} className="block text-sm font-bold text-dena-brand hover:underline">همه گفت‌وگوهای همین دوره</Link>
-        <Card className="rounded-[22px] p-5 md:p-7">
+        </nav>
+        <Card className="min-w-0 break-words rounded-[22px] p-4 md:p-7">
           <p className="text-xs font-bold text-dena-brand">{label}</p>
           <h2 className="mt-1 text-xl font-extrabold">
             {conversation.member.name}
@@ -70,7 +72,7 @@ export default async function CourseConversationPage({
         <Card className="rounded-[22px] p-4 md:p-6">
           <section
             aria-label="پیام‌های گفت‌وگو"
-            className="flex min-h-[280px] flex-col gap-3"
+            className="flex min-h-[280px] min-w-0 flex-col gap-4"
           >
             {conversation.messages.length === 0 ? (
               <div className="m-auto max-w-sm text-center">
@@ -84,7 +86,7 @@ export default async function CourseConversationPage({
                 <article
                   key={message.id}
                   className={
-                    "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-7 " +
+                     "min-w-0 max-w-[90%] break-words rounded-2xl px-4 py-3 text-sm leading-7 sm:max-w-[85%] " +
                     (message.sender === "student"
                       ? "self-start bg-dena-brand text-white"
                       : "self-end border border-dena-border bg-dena-bg text-dena-ink")
