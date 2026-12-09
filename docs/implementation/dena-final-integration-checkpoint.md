@@ -1,0 +1,57 @@
+# Integrated release reconciliation checkpoint — 2026-12-09
+
+## Verified repository baseline
+
+PR #103 remains Draft/Open on integration/dena-unified. Reviewed head `989b484511496c375b08ffd60b20a3392122ba4a`; direct main `9cfe1b095484440fabd2ebb7268bf78f612c2656`. GitHub comparison returned ahead 167, behind 0. Current PR base is the head of #55 (`1cecf1e3ae992b9b855beff1cc0fe35263e5531e`), not main. The eventual main-targeted comparison/review must be explicitly verified before merge. No base change, closure, merge or deployment in this checkpoint.
+
+All ten source PRs #43, #44, #45, #46, #51, #52, #53, #54, #55 and #56 are Draft/Open with heads and bases unchanged from dena-unified-cross-branch-inventory.md. Compared sixteen unique complete, non-truncated Git trees including main and integrated head. Full main delta by path/blob/mode: 389 paths, 229 additions, 160 modifications, no deletions. The compare endpoint's 300-file response is not a complete file inventory.
+
+| Source | Changed | Exact | Base retained | Diverged | Source-present / target-absent |
+|---|---:|---:|---:|---:|---:|
+| #43 | 10 | 9 | 0 | 1 | 0 |
+| #44 | 176 | 7 | 70 | 99 | 61 |
+| #45 | 207 | 136 | 0 | 71 | 0 |
+| #46 | 25 | 23 | 0 | 2 | 0 |
+| #51 | 5 | 3 | 0 | 2 | 0 |
+| #52 | 2 | 0 | 0 | 2 | 0 |
+| #53 | 6 | 6 | 0 | 0 | 0 |
+| #54 | 10 | 5 | 0 | 5 | 0 |
+| #55 | 25 | 23 | 0 | 2 | 0 |
+| #56 | 4 | 2 | 0 | 2 | 0 |
+
+Counts use each PR's own base and overlap; do not sum as unique changes or interpret a different blob as a failed or completed semantic reconciliation.
+
+### #44 retained-path triage
+
+All 70 current base-retained paths match a disposition in the earlier inventory: 4 rebased migrations/snapshots, 5 APK owner-decision paths, 10 visual assets, 5 PWA-boundary paths, 4 unsupported preview create/edit/opportunity routes, 5 existing scoped alternatives, 31 safe elite-club alternatives, and 6 review-required paths. These categories are not final acceptance. The 61 target-absent paths include deliberately excluded alternatives and require reasoned dispositions, not blind copying.
+
+Review of the six residual paths:
+- `src/components/services/consent-status-refresh.tsx`: source refresh component; current authorized consent page already provides a direct same-page reload and redirects after a real state change. Student cannot confirm consent. Functional alternative present.
+- `src/components/student/phone-change-wizard.tsx`: source multistep UX; current verified-phone-gated page uses the existing real request/verify OTP form, with error handling and server refresh. Functional alternative present; wizard visual parity not accepted.
+- `src/components/student/problem-solving-request-form.tsx`: current and source POST the same scoped request payload and refresh on success. Source has additional explanatory/placeholder copy and a different validation presentation. Preserve real request versus scheduled-session distinction; visual/copy review remains.
+- `src/app/student/services/orders/loading.tsx` and `error.tsx`: source dedicated skeleton/retry boundaries absent in target. Review with authenticated and unauthorized HTTP status regression before restoring any streaming boundary. Do not silently substitute a successful response for a denied request.
+- `src/components/services/livekit-call-room.tsx`: source has additional camera preview, participant/connection feedback, mobile media containers and audio handling. Current uses actual room token, connection events, track attachment, microphone/camera and end-call API. Not equivalent at UX/lifecycle level. Review resource cleanup and late async completion, and verify real media infrastructure before accepting this divergence; do not copy source wholesale.
+
+Remaining divergent server/API paths in #44 require semantic review of access, assessment, course, messaging, services and migration/workflow differences. Prior security fixes must not regress.
+
+## Exact-head CI evidence
+
+Runs [48348448274](https://github.com/mahdimarzooghi4-debug/Dena-Edu-System/actions/runs/48348448274) and [48348448014](https://github.com/mahdimarzooghi4-debug/Dena-Edu-System/actions/runs/48348448014), associated with reviewed head, completed SUCCESS. Read all five job conclusions and logs.
+
+| Gate | Result |
+|---|---|
+| Foundation | 4 journal tests, TypeScript, lint, 286 Vitest tests across 62 files, build, 63 Chromium tests passed |
+| PostgreSQL / Auth | 14 tests passed |
+| PostgreSQL / Course | 31 tests passed |
+| PostgreSQL / Operations | 38 tests passed; PostgreSQL 16 custom archive backup/restore and sentinel recovery verified |
+| Android debug | JVM and APK builds successful; emulator launch API 28 and API 35 successful; screenshot/artifact steps successful |
+
+146 total browser test executions across the four suites. No count inferred for Android JVM tests. All seventeen database spec files are assigned to existing auth/course/operations scripts; remaining public/demo/access specs run through foundation. Migration generation/no-drift checks and disposable PostgreSQL migrations passed in all three DB shards. Integration application role was verified non-superuser.
+
+## Acceptance gaps and next gate
+
+CI is meaningful repository-level regression evidence, not proof of final visual or real external integration acceptance. SMS and MP4 origin use CI-local mocks; LiveKit room control is disabled in this CI and uses a non-real WSS endpoint. Android emulator smoke is not real-device acceptance. Figma Starter call limit remains unresolved; direct comparison inventory is in dena-canonical-figma-frame-inventory.md. Do not mark visual acceptance complete.
+
+Next: finish semantic Code Review (prioritize remaining LiveKit client lifecycle, residual #44 API/server divergences, PWA/download boundaries and dedicated loading/error UX), record review findings and resolve demonstrated defects, rerun exact-head CI after each correction. Verify final full main comparison, required visual acceptance or explicit owner decision on remaining scope, and explicit release/merge authorization. Only then consider moving the PR base to main and final merge; source PRs must not be blindly merged or closed. No Stage/Production deployment approved.
+
+This checkpoint changes documentation only; the new commit requires its own CI evidence.
