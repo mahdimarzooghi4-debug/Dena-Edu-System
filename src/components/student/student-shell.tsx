@@ -108,7 +108,7 @@ function Icon({ name, className = "size-5" }: { name: IconName; className?: stri
 
 function DesktopNavigation({ active, demo }: { active: StudentSection; demo: boolean | "session" }) {
   return (
-    <nav aria-label="منوی دانش‌آموز" className="mt-7">
+    <nav aria-label="منوی دانش‌آموز" className="mt-7 min-h-0 flex-1 overflow-y-auto">
       <ul className="space-y-2">
         {desktopItems.map((item) => {
           const selected = active === item.key;
@@ -147,7 +147,7 @@ function MobileNavigation({ active, demo, variant = "student", serviceActive = "
       { key: "orders", href: "/student/services/orders", label: "خدمات من" },
       { key: "home", href: "/student", label: "خانه" },
     ] as const;
-    return <nav aria-label="ناوبری خدمات دانش‌آموز" className="fixed inset-x-0 bottom-0 z-40 border-t border-dena-border bg-white px-2 pb-[max(.55rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
+    return <nav aria-label="ناوبری خدمات دانش‌آموز" className="fixed inset-x-0 bottom-0 z-40 border-t border-dena-border bg-white px-2 pb-[max(.55rem,env(safe-area-inset-bottom))] pt-1.5 lg:hidden">
       <ul className="mx-auto grid max-w-[430px] grid-cols-3">
         {serviceItems.map((item) => {
           const selected = serviceActive === item.key;
@@ -196,13 +196,13 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
   return (
     <div dir="rtl" className="min-h-screen bg-dena-bg lg:flex">
       <aside className="hidden h-screen w-[260px] shrink-0 border-l border-dena-border bg-white lg:sticky lg:top-0 lg:flex lg:flex-col lg:px-4 lg:py-5">
-        <Link href={hrefFor("/student", demo)} aria-label="دنا، خانه دانش‌آموز" className="inline-flex px-3">
+        <Link href={hrefFor("/student", demo)} aria-label="دنا، خانه دانش‌آموز" className="inline-flex shrink-0 px-3">
           <Image src="/dena-app-logo.png" alt="دنا" width={84} height={48} priority />
         </Link>
 
         <DesktopNavigation active={active} demo={demo} />
 
-        <div className="mt-auto border-t border-dena-border pt-4">
+        <div className="mt-auto shrink-0 border-t border-dena-border pt-4">
           <Link href={demo === "session" ? "/student/demo/support" : demo ? "/student-demo/support" : "/support"} className="flex min-h-[44px] items-center gap-3 rounded-xl px-4 text-sm text-dena-muted hover:bg-dena-bg hover:text-dena-ink">
             <Icon name="help" />
             <span>پشتیبانی آنلاین</span>
@@ -259,7 +259,7 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
           </div>}
         </header>
 
-        <main id="main-content" className="mx-auto w-full max-w-[1180px] px-4 py-5 pb-24 md:px-7 md:py-7 lg:px-10 lg:py-10 lg:pb-10">
+        <main id="main-content" className="mx-auto w-full max-w-[1180px] px-4 py-5 pb-24 md:px-7 md:pt-7 md:pb-24 lg:px-10 lg:py-10 lg:pb-10">
           {demo && <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold leading-6 text-amber-900">نسخهٔ آزمایشی با دادهٔ ساختگی؛ اطلاعات، نمره‌ها، پرداخت و عضویت واقعی نیستند.</div>}
           <InstallStudentApp />
           {children}

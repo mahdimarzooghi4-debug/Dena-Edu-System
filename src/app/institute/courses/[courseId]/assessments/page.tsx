@@ -33,14 +33,15 @@ export default async function InstituteLearningAssessmentsPage({
   if (!course || !state) notFound();
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:py-14">
-      <Link href={`/institute/courses/${courseId}`} className="text-sm font-bold text-dena-brand hover:underline">
-        بازگشت به دوره
-      </Link>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">{course.title}</h1>
+      <Link href={`/institute/courses/${courseId}`} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به دوره</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+      <Card className="space-y-6 rounded-xl p-5 md:p-6">
         <div>
           <p className="text-sm font-bold text-dena-brand">بازبینی مستقل ارزیابی یادگیری</p>
-          <h1 className="mt-2 text-2xl font-extrabold">{course.title}</h1>
           <p className="mt-3 text-sm leading-8 text-dena-muted">
             بررسی کنید که پرسش‌ها، کلیدهای اعلام‌شده و حدنصاب همین ارزیابی با محتوای دوره سازگار باشند. تصمیم شما نهایی است و فقط برای همین ارزیابی ثبت می‌شود.
           </p>
@@ -51,6 +52,7 @@ export default async function InstituteLearningAssessmentsPage({
           حساب ارائه‌دهندهٔ همین دوره نمی‌تواند تصمیم مؤسسه را ثبت کند. هیچ تلاش یا دادهٔ دانش‌آموزی در این صفحه خوانده نمی‌شود.
         </p>
       </Card>
+    </div>
     </main>
   );
 }

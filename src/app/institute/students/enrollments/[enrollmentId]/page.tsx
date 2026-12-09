@@ -30,15 +30,18 @@ export default async function InstituteEnrollmentProfilePage({ params }: {
   if (!profile) notFound();
   const growth = profile.growth;
   const percent = growth && growth.ready > 0 ? Math.round(growth.marked / growth.ready * 100) : null;
-  return <main id="main-content" dir="rtl" className="min-h-screen space-y-6 p-5 md:p-8">
-    <Link href={"/institute/students?courseId=" + encodeURIComponent(profile.courseId)} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به دانش‌آموزان دوره</Link>
-    <header className="space-y-3 rounded-xl border border-dena-border bg-white p-5">
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">{profile.name}</h1>
+      <Link href={"/institute/students?courseId=" + encodeURIComponent(profile.courseId)} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به دانش‌آموزان دوره</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+    <section aria-label="پرونده ثبت‌نام دانش‌آموز" className="space-y-3 rounded-xl border border-dena-border bg-white p-5">
       <p className="text-sm font-bold text-dena-brand">پرونده ثبت‌نام دانش‌آموز</p>
-      <h1 className="text-2xl font-extrabold">{profile.name}</h1>
       <p>دوره: <Link href={"/institute/courses/" + profile.courseId} className="font-bold text-dena-brand hover:underline">{profile.courseTitle}</Link></p>
       <p className="text-sm text-dena-muted">تاریخ ثبت‌نام: {date(profile.enrolledAt)}</p>
       <p className="text-sm font-bold">{profile.status === "active" ? "ثبت‌نام فعال" : "ثبت‌نام لغوشده"}</p>
-    </header>
+    </section>
     {growth ? <>
       <section aria-labelledby="enrollment-growth" className="space-y-3 rounded-xl border border-dena-border bg-white p-5">
         <h2 id="enrollment-growth" className="text-lg font-extrabold">پیشرفت ثبت‌شده در دوره</h2>
@@ -69,5 +72,6 @@ export default async function InstituteEnrollmentProfilePage({ params }: {
       </section>
     </> : <p className="rounded-xl border border-dena-border bg-white p-5 text-sm">پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود.</p>}
     <p className="text-xs leading-7 text-dena-muted">این پرونده فقط به همین ثبت‌نام و دوره محدود است؛ اطلاعات تماس، یادداشت خصوصی، پاسخ‌ها و نمرات نمایش داده نمی‌شوند.</p>
-  </main>;
+  </div>
+    </main>;
 }

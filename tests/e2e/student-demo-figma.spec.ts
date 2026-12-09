@@ -172,3 +172,19 @@ test("public demo PWA manifest and worker remain isolated from real student rout
   await page.goto("/");
   expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
 });
+
+
+test("student demo service navigation remains available at tablet widths", async ({ page }) => {
+  for (const width of [768, 900, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/student-demo/services");
+    const nav = page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link", { name: "خانه", exact: true })).toHaveAttribute("href", "/student-demo");
+    await expect(nav.getByRole("link", { name: "مرکز خدمات" })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" })).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "منوی دانش‌آموز" })).toBeVisible();
+});
