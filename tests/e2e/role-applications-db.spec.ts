@@ -576,7 +576,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
-    await page.goto(`${baseURL}/organization/students?organizationId=${organizationId}`);
+    await page.goto("http://localhost:3000/benefactor");
     await page.getByText("منوی پنل", { exact: true }).click();
     await expect(page.getByRole("navigation", { name: "منوی موبایل خیر و حامی" }).getByRole("link", { name: "داشبورد", exact: true })).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
