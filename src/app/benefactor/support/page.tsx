@@ -30,7 +30,7 @@ export default async function SupportPage({
   const { tickets } = result;
 
   return (
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">
+    <main id="main-content" className="min-h-screen bg-dena-bg p-4 md:p-8">
       <div className="mx-auto max-w-4xl space-y-7">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>

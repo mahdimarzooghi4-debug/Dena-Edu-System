@@ -13,7 +13,7 @@ export default async function OrganizationProfile() {
     SELECT organization_id, phone, email, address, description, revision
     FROM dena_organization_contact_profiles WHERE organization_id IN ${sql`(${sql.join(scopes.map(({ id }) => sql`${id}`), sql`, `)})`}
   `);
-  return <main id="main-content" className="space-y-6 p-5 md:p-8">
+  return <main id="main-content" className="space-y-6 p-4 md:p-8">
     <h1 className="text-2xl font-extrabold text-dena-deep">پروفایل سازمان</h1>
     {scopes.map((scope) => {
       const contact = contacts.find((item) => item.organization_id === scope.id)

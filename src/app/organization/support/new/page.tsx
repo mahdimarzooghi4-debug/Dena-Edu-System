@@ -9,7 +9,7 @@ export const metadata = { title: "درخواست پشتیبانی سازمان |
 export default async function NewOrganizationTicket() {
   await requireOrganizationAccess();
   return (
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Link href="/organization/support" className="text-sm font-bold text-dena-brand">
         بازگشت به پشتیبانی
       </Link>

@@ -42,7 +42,7 @@ export default async function SupportTicketPage({ params }: Props) {
   );
 
   return (
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">
+    <main id="main-content" className="min-h-screen bg-dena-bg p-4 md:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <Link href={canReply ? "/admin/support" : "/benefactor/support"}
           className="text-sm font-semibold text-dena-brand underline-offset-4 hover:underline">
@@ -70,7 +70,7 @@ export default async function SupportTicketPage({ params }: Props) {
               <p className="mb-2 text-xs font-bold text-dena-muted">
                 {message.fromSupport ? "پشتیبانی دنا" : "شما"} · {message.createdAt.toLocaleString("fa-IR")}
               </p>
-              <p className="whitespace-pre-wrap text-sm leading-7">{message.body}</p>
+              <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.body}</p>
             </Card>
           ))}
         </section>

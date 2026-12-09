@@ -10,7 +10,7 @@ export default async function OrganizationAccessPage() {
   const { scopes } = await requireOrganizationAccess();
   const snapshot = await getOrganizationPanelSnapshot(scopes);
   const number = new Intl.NumberFormat("fa-IR");
-  return <main id="main-content" className="space-y-5 p-5 md:p-8">
+  return <main id="main-content" className="space-y-5 p-4 md:p-8">
     <h1 className="text-2xl font-extrabold text-dena-deep">دامنهٔ دسترسی و حریم خصوصی سازمان</h1>
     <Card>
       <h2 className="font-extrabold">قوانین دسترسی به اطلاعات</h2>

@@ -8,7 +8,7 @@ export default async function BenefactorAccessPage() {
   const { scopes } = await requireBenefactorAccess();
   return <div>
     <BenefactorPageHeader title="دامنهٔ دسترسی و حریم خصوصی" section="تنظیمات" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Card><h2 className="font-extrabold">قوانین دسترسی به اطلاعات آموزشی</h2>
         <p className="mt-3 text-sm leading-7 text-dena-muted">گزارش‌های حمایت با حفظ حریم خصوصی دریافت‌کنندگان ارائه می‌شوند. نام، اطلاعات تماس و یادداشت‌های خصوصی دانش‌آموزان در پنل خیر قابل مشاهده نیستند.</p></Card>
       <div className="grid gap-5 md:grid-cols-2">

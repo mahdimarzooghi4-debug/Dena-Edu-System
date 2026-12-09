@@ -39,13 +39,13 @@ export function BenefactorShell({ children }: { children: ReactNode }) {
 
   return <div dir="rtl" className="min-h-screen min-w-0 bg-[#f8f7fc] lg:flex">
     <aside className="sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col border-l border-white/5 bg-[#1e1145] p-5 text-white lg:flex">
-      <div className="px-1 py-2">{brand}</div>
-      <nav aria-label="منوی خیر و حامی" className="mt-7 min-h-0 flex-1 overflow-y-auto">
+      <div className="shrink-0 px-1 py-2">{brand}</div>
+      <nav aria-label="منوی خیر و حامی" className="mt-7 min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <ul className="space-y-1.5">{links(navigation)}</ul>
       </nav>
-      <div className="mt-5 space-y-3 border-t border-white/15 pt-4">
+      <div className="mt-5 shrink-0 space-y-3 border-t border-white/15 pt-4">
         <nav aria-label="حساب و پشتیبانی"><ul className="space-y-1">{links(utilities)}</ul></nav>
-        <SignOutButton />
+        <SignOutButton appearance="sidebar" />
       </div>
     </aside>
     <div className="min-w-0 flex-1">
@@ -56,9 +56,9 @@ export function BenefactorShell({ children }: { children: ReactNode }) {
         </div>
         <details key={pathname} className="mt-4 rounded-xl border border-white/15">
           <summary className="cursor-pointer px-4 py-3 text-sm font-bold focus-visible:outline-2">منوی پنل</summary>
-          <nav aria-label="منوی موبایل خیر و حامی" className="border-t border-white/10 p-2">
+          <nav aria-label="منوی موبایل خیر و حامی" className="max-h-[60dvh] overflow-y-auto overscroll-contain border-t border-white/10 p-2">
             <ul className="space-y-1">{links(navigation)}{links(utilities)}</ul>
-            <div className="p-3"><SignOutButton /></div>
+            <div className="p-3"><SignOutButton appearance="sidebar" /></div>
           </nav>
         </details>
       </header>

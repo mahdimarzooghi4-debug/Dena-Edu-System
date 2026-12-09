@@ -51,7 +51,7 @@ export default async function OrganizationStudentDetail({ params, searchParams }
       </nav>
       <h1 className="mt-1 text-xl font-extrabold text-dena-deep">{current.title} {name}</h1>
     </header>
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Card className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">

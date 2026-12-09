@@ -30,7 +30,7 @@ export default async function BenefactorStudentsPage() {
   const recipients = [...new Set(learning.map((row) => row.recipient_id))];
   return <div>
     <BenefactorPageHeader title="دانش‌آموزان تحت حمایت شما" section="دانش‌آموزان" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <div>
         <h2 className="font-extrabold text-dena-deep">گزارش‌های تحصیلی دانش‌آموزان تحت حمایت</h2>
         <p className="mt-2 text-sm text-dena-muted">گزارش‌های این بخش با حفظ حریم خصوصی دریافت‌کنندگان حمایت نمایش داده می‌شوند.</p>

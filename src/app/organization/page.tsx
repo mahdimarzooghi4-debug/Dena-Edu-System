@@ -80,7 +80,7 @@ export default async function OrganizationHomePage() {
 
 
       <div className="min-w-0 flex-1">
-        <header className="flex min-h-[84px] items-center justify-between gap-4 border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
+        <header className="flex min-h-[84px] flex-wrap items-center justify-between gap-4 border-b border-[#e5e1ed] bg-white px-5 py-4 md:px-8">
           <div>
             <p className="text-[11px] text-[#7e7a94]">داشبورد</p>
             <h1 className="mt-1 text-xl font-extrabold text-[#1e1a33]">داشبورد سازمان</h1>
@@ -111,7 +111,7 @@ export default async function OrganizationHomePage() {
           ))}
         </nav>
 
-        <main className="space-y-6 p-5 md:p-8">
+        <main className="min-w-0 space-y-6 p-4 md:p-8">
           <section aria-label="آمار سازمان" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
             {metrics.map((metric) => (
               <article key={metric.label} className="flex min-h-[98px] items-center gap-4 rounded-xl border border-[#e5e1ed] bg-white p-5">

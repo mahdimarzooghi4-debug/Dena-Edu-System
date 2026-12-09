@@ -24,7 +24,7 @@ export function OrganizationPanelAnalytics({
   const maxMonthly = Math.max(1, ...snapshot.months.map((item) => item.registrations));
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-7">
       <nav aria-label="بخش‌های پنل سازمان" className="flex flex-wrap gap-2">
         <Link href="/organization" className={buttonClassName("secondary")}>خانهٔ سازمان</Link>
         <Link href="/organization/students" className={buttonClassName("secondary")}>دانش‌آموزان</Link>
@@ -46,7 +46,7 @@ export function OrganizationPanelAnalytics({
               فقط جمع پرونده‌های محدوده‌های مجاز این حساب نمایش داده می‌شود.
             </p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <table className="w-full min-w-[34rem] text-right text-sm">
               <thead><tr className="border-b border-dena-border text-dena-muted">
                 <th className="px-3 py-3">سازمان</th><th className="px-3 py-3">کل پرونده</th>
@@ -150,7 +150,7 @@ function MonthlyTrend({
     </div>
     <ul className="space-y-3">
       {snapshot.months.map((item) => (
-        <li key={item.month} className="grid grid-cols-[6rem_1fr_2rem] items-center gap-3 text-sm">
+        <li key={item.month} className="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)_2rem] sm:grid-cols-[6rem_1fr_2rem] items-center gap-3 text-sm">
           <span>{monthLabel(item.month)}</span>
           <div className="h-3 overflow-hidden rounded-full bg-dena-bg" role="img"
             aria-label={`${monthLabel(item.month)}: ${fa(item.registrations)} پرونده`}>

@@ -47,7 +47,7 @@ export default async function BenefactorLearningPage({ searchParams }: {
 
   return <div>
     <BenefactorPageHeader title={current.label + " · دانش‌آموز " + recipient.slice(0, 8)} section="دانش‌آموزان تحت حمایت" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Link href="/benefactor/students" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به دانش‌آموزان تحت حمایت</Link>
       <Card className="space-y-4">
         <h2 className="font-extrabold">گزارش آموزشی با حفظ حریم خصوصی</h2>

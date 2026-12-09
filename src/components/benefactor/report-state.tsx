@@ -7,9 +7,9 @@ export function BenefactorReportState({ title, heading, columns, message }: {
 }) {
   return <div>
     <BenefactorPageHeader title={title} section="گزارش‌ها" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="min-w-0 space-y-5 p-4 md:p-8">
       <Link href="/benefactor/reports" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به گزارش‌ها</Link>
-      <Card className="overflow-x-auto">
+      <Card className="min-w-0 overflow-x-auto rounded-xl">
         <h2 className="mb-4 font-extrabold text-dena-deep">{heading}</h2>
         {columns ? <table className="w-full min-w-[36rem] text-right text-sm">
           <thead className="bg-dena-bg text-dena-muted"><tr>{columns.map((label) =>

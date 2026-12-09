@@ -10,7 +10,7 @@ export default async function BenefactorGrowthPage() {
   await requireBenefactorAccess();
   return <div>
     <BenefactorPageHeader title="رشد و پیشرفت دانش‌آموزان تحت حمایت" section="رشد و پیشرفت" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Card className="overflow-x-auto">
         <h2 className="mb-4 font-extrabold">نمای کلی پیشرفت آموزشی</h2>
         <table className="w-full min-w-[36rem] text-right text-sm">

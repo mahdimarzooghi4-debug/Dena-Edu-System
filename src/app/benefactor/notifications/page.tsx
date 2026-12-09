@@ -9,7 +9,7 @@ export default async function BenefactorNotificationsPage() {
   await requireBenefactorAccess();
   return <div>
     <BenefactorPageHeader title="اعلان‌ها و پیگیری‌ها" section="سامانه" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <h2 className="font-extrabold">پیگیری درخواست‌های پشتیبانی</h2>
       <SupportNotifications detailBase="/benefactor/support" />
     </main>

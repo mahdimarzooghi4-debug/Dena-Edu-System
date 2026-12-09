@@ -7,7 +7,7 @@ export const metadata = { title: "گزارش دوره | دنا", robots: { index
 
 export default async function OrganizationCourseReport() {
   await requireOrganizationAccess();
-  return <main id="main-content" className="space-y-5 p-5 md:p-8">
+  return <main id="main-content" className="space-y-5 p-4 md:p-8">
     <Link href="/organization/reports" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به گزارش‌ها</Link>
     <h1 className="text-2xl font-extrabold text-dena-deep">گزارش نهایی دورهٔ آموزشی</h1>
     <Card>

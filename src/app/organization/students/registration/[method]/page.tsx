@@ -14,7 +14,7 @@ export default async function RegistrationPage({ params, searchParams }: {
   const { organizationId } = await searchParams;
   const selected = organizationId ? scopes.find(({ id }) => id === organizationId) : scopes[0];
   if (!selected) notFound();
-  return <main id="main-content" className="space-y-5 p-5 md:p-8">
+  return <main id="main-content" className="space-y-5 p-4 md:p-8">
     <Link href={`/organization/students?organizationId=${selected.id}`} className="text-sm font-bold text-dena-brand">بازگشت به دانش‌آموزان</Link>
     <h1 className="text-2xl font-extrabold">{({ manual: "ثبت دستی دانش‌آموز", bulk: "ورود گروهی دانش‌آموزان", api: "اتصال API سازمان" })[method]}</h1>
     <OrganizationStudentWorkspace key={`${method}:${selected.id}`} scopes={scopes} initialStudents={[]}

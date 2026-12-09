@@ -569,7 +569,18 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       value: signed.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
-    await page.goto("http://localhost:3000/benefactor");
+    const benefactorViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [["/benefactor/students", "دانش‌آموزان تحت حمایت شما"], ["/benefactor/growth", "رشد و پیشرفت دانش‌آموزان تحت حمایت"], ["/benefactor/reports", "گزارش‌های آموزشی"], ["/benefactor/reports/course", "گزارش دورهٔ آموزشی"], ["/benefactor/reports/student", "گزارش عملکرد ناشناس دانش‌آموزان"], ["/benefactor/reports/growth", "روند رشد دانش‌آموزان تحت حمایت"], ["/benefactor/access", "دامنهٔ دسترسی و حریم خصوصی"], ["/benefactor/notifications", "اعلان‌ها و پیگیری‌ها"], ["/benefactor/profile", "پروفایل خیر و حامی"]]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await page.goto(`${baseURL}/organization/students?organizationId=${organizationId}`);
+    await page.getByText("منوی پنل", { exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل خیر و حامی" }).getByRole("link", { name: "داشبورد", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (benefactorViewport) await page.setViewportSize(benefactorViewport);
     await expect(page.getByRole("heading", {
       name: "هویت‌های حمایتی دارای دسترسی",
     })).toBeVisible();

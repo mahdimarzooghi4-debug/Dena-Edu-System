@@ -13,7 +13,7 @@ export default async function BenefactorProfile() {
     SELECT benefactor_id, phone, email, address, description, revision
     FROM dena_benefactor_contact_profiles WHERE benefactor_id IN ${sql`(${sql.join(scopes.map(({ id }) => sql`${id}`), sql`, `)})`}
   `);
-  return <main id="main-content" className="space-y-6 p-5 md:p-8">
+  return <main id="main-content" className="space-y-6 p-4 md:p-8">
     <h1 className="text-2xl font-extrabold text-dena-deep">پروفایل خیر و حامی</h1>
     {scopes.map((scope) => {
       const contact = contacts.find((item) => item.benefactor_id === scope.id)

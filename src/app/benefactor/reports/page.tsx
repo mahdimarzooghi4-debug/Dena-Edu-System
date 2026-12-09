@@ -10,7 +10,7 @@ export default async function BenefactorReportsPage() {
   await requireBenefactorAccess();
   return <div>
     <BenefactorPageHeader title="گزارش‌های آموزشی" section="گزارش‌ها" />
-    <main id="main-content" className="space-y-5 p-5 md:p-8">
+    <main id="main-content" className="space-y-5 p-4 md:p-8">
       <Card className="space-y-4">
         <h2 className="font-extrabold">گزارش‌های دانش‌آموزان تحت حمایت</h2>
         {[

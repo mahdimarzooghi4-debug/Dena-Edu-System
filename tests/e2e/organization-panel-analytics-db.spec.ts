@@ -174,7 +174,18 @@ test.describe("organization reports use only active tenant scopes", () => {
       name: cookiePair.slice(0, separator), value: cookiePair.slice(separator + 1),
       url: baseURL, httpOnly: true, sameSite: "Lax",
     }]);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [["/organization", "داشبورد سازمان"], ["/organization/growth", "رشد و پیشرفت"], ["/organization/reports", "گزارش ثبت و فعال‌سازی"], ["/organization/notifications", "پیگیری‌های سازمان"], ["/organization/access", "دامنهٔ دسترسی و حریم خصوصی سازمان"], ["/organization/profile", "پروفایل سازمان"]]) {
+      await page.goto(baseURL + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto(`${baseURL}/organization/students?organizationId=${organizationId}`);
+    await page.getByText("بخش‌های پنل", { exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل سازمان" }).getByRole("link", { name: "دانش‌آموزان", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (viewport) await page.setViewportSize(viewport);
     await expect(page.locator("tbody")).toContainText("verified");
     await page.getByLabel("سازمان فعال").selectOption(secondOrganizationId);
     await expect(page).toHaveURL(new RegExp(`organizationId=${secondOrganizationId}`));
