@@ -25,8 +25,8 @@ export default async function StudentServiceOrderConsentPage({ params }: { param
   return <StudentShell active="services" title="پیگیری رضایت سرپرست" mobileNav="service" mobileServiceActive="orders">
     <div className="mx-auto max-w-2xl space-y-5">
       <Link href={back} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به جزئیات درخواست</Link>
-      <Card className="space-y-4">
-        <h2 className="text-xl font-extrabold">در انتظار تأیید مؤسسه</h2>
+      <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
+        <h2 className="text-xl font-extrabold text-dena-deep">در انتظار تأیید مؤسسه</h2>
         <p className="text-sm leading-7">{order.title} · {order.instituteName}</p>
         <p className="rounded-xl bg-amber-50 p-4 text-sm leading-7 text-amber-950">مؤسسه هنوز دریافت رضایت سرپرست برای همین درخواست را ثبت نکرده است. تا تأیید مؤسسه، پرداخت و ارائهٔ خدمت مجاز نیست. پس از تأیید نیز شرایط مستقل پرداخت و جلسه باید برقرار باشند.</p>
         <p className="text-xs leading-7 text-dena-muted">دانش‌آموز نمی‌تواند از این صفحه رضایت را تأیید کند. برای مشاهده وضعیت ثبت‌شده، صفحه را دوباره بارگذاری کنید.</p>

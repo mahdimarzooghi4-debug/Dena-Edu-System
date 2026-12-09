@@ -27,7 +27,7 @@ export default async function ServiceOrderMessagesPage({ params }: { params: Pro
   // order, not an arbitrary preferred global membership for back navigation.
   const role = conversation.role;
 
-  const content = <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+  const content = <div className="mx-auto w-full min-w-0 max-w-3xl space-y-4 px-1 py-4 sm:px-6 sm:py-8">
     <Link href={role === "student" ? "/student/services/orders" : "/institute/service-orders"}
       className="inline-flex min-h-10 items-center text-sm font-bold text-dena-brand hover:underline">
       بازگشت به درخواست‌های خدمات
@@ -44,6 +44,6 @@ export default async function ServiceOrderMessagesPage({ params }: { params: Pro
   </div>;
 
   return role === "student"
-    ? <StudentShell active="services" title="گفت‌وگوی امن">{content}</StudentShell>
+    ? <StudentShell active="services" title="گفت‌وگوی امن" mobileNav="service" mobileServiceActive="orders">{content}</StudentShell>
     : <main id="main-content" className="min-h-screen">{content}</main>;
 }

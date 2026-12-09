@@ -41,9 +41,9 @@ export default async function StudentServiceOrdersPage() {
 
   const [orders,refunds] = await Promise.all([getStudentServiceOrders(actor.userId),listServiceRefunds(actor.userId,"student")]);
 
-  return <StudentShell active="services" title="درخواست‌های خدمات من">
+  return <StudentShell active="services" title="درخواست‌های خدمات من" mobileNav="service" mobileServiceActive="orders">
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
         <div>
           <p className="text-sm font-bold text-dena-brand">پیگیری درخواست‌ها</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">درخواست‌های خدمات من</h2>
@@ -70,7 +70,7 @@ export default async function StudentServiceOrdersPage() {
         </Link>
       </Card> : <ul className="space-y-4">
         {orders.map((order) => <li key={order.id}>
-          <Card className="space-y-5">
+          <Card className="min-w-0 space-y-5 break-words rounded-xl p-4 md:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-bold text-dena-brand">{order.instituteName}</p>

@@ -31,10 +31,10 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
   return <StudentShell active="services" title="جزئیات درخواست خدمت" mobileNav="service" mobileServiceActive="orders">
     <div className="mx-auto max-w-3xl space-y-5">
       <Link href="/student/services/orders" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به درخواست‌های من</Link>
-      <Card className="space-y-4">
+      <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
         <p className="text-xs font-bold text-dena-brand">{order.instituteName}</p>
         <h2 className="text-xl font-extrabold">{order.title}</h2>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <dl className="grid gap-3 rounded-xl bg-dena-bg p-4 text-sm sm:grid-cols-2">
           <div><dt className="text-dena-muted">وضعیت درخواست</dt><dd className="font-bold">{labels[order.status] ?? "نامشخص"}</dd></div>
           <div><dt className="text-dena-muted">مبلغ ثبت‌شده درخواست</dt><dd className="font-bold">{order.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
           <div><dt className="text-dena-muted">زمان ثبت</dt><dd>{date(order.createdAt)}</dd></div>
@@ -47,7 +47,7 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
         <ServiceOrderAction serviceId={order.serviceId} guardianConsentRequired={order.guardianConsentRequired} order={order} allowRetry={false} />
         {order.status === "paid" && <Link href={`/service-orders/${order.id}/messages`} className="block text-sm font-bold text-dena-brand hover:underline">پیام امن به مؤسسه</Link>}
       </Card>
-      <Card className="space-y-4">
+      <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
         <h2 className="text-lg font-extrabold">جلسات ثبت‌شده</h2>
         {order.calls.length ? <ul className="space-y-4">{order.calls.map((call) => <li key={call.id} className="space-y-2 border-b border-dena-border pb-4 last:border-0">
           <p className="font-bold">{call.noShowAt ? "عدم حضور ثبت‌شده" : callLabels[call.status] ?? "نامشخص"} · <time dateTime={call.scheduledAt.toISOString()}>{date(call.scheduledAt)}</time></p>

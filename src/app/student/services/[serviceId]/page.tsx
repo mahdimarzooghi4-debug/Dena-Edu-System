@@ -36,9 +36,9 @@ export default async function StudentServiceDetailPage({ params }: { params: Pro
   return <StudentShell active="services" title="جزئیات خدمت" mobileNav="service" mobileServiceActive="center">
     <div className="mx-auto max-w-3xl space-y-5">
       <Link href="/student/services" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به مرکز خدمات</Link>
-      <Card className="space-y-4">
+      <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
         <p className="text-xs font-bold text-dena-brand">{service.instituteName} · {categories[service.category] ?? "خدمت آموزشی"}</p>
-        <h2 className="text-xl font-extrabold">{service.title}</h2>
+        <h2 className="break-words text-xl font-extrabold">{service.title}</h2>
         <p className="whitespace-pre-wrap text-sm leading-7 text-dena-muted">{service.description}</p>
         <dl className="grid gap-3 rounded-xl bg-dena-bg p-4 text-sm sm:grid-cols-2">
           <div><dt className="text-dena-muted">هزینهٔ فعلی اعلام‌شده</dt><dd className="font-bold">{service.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
@@ -51,7 +51,7 @@ export default async function StudentServiceDetailPage({ params }: { params: Pro
           <p className="mt-2 whitespace-pre-wrap text-sm leading-7">{service.cancellationPolicy}</p>
         </section>
       </Card>
-      <Card className="space-y-4">
+      <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
         <h2 className="text-lg font-extrabold">ثبت و پیگیری درخواست</h2>
         <p className="text-sm leading-7 text-dena-muted">ثبت درخواست به معنی خرید یا تعیین نوبت نیست. در صورت لزوم، مؤسسه باید رضایت سرپرست را برای همان درخواست تأیید کند. پرداخت آنلاین فعال نیست و زمان جلسه جداگانه ثبت می‌شود.</p>
         {order && <div className="space-y-2 rounded-xl bg-dena-bg p-4 text-sm">

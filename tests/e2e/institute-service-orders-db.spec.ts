@@ -132,7 +132,7 @@ test.describe("institute service order guardian consent", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
-  test("scopes confirmation and aggregate summary to the responsible institute", async () => {
+  test("scopes confirmation and aggregate summary to the responsible institute", async ({ page }) => {
     const anonymous = await client();
     expect((await post(anonymous, consentPath, { consentConfirmed: true })).status()).toBe(401);
     await anonymous.dispose();
@@ -158,6 +158,30 @@ test.describe("institute service order guardian consent", () => {
     expect(consentView.status()).toBe(200);
     expect(await consentView.text()).toContain("در انتظار تأیید مؤسسه");
     expect((await student.get("/student/services/orders/" + randomUUID())).status()).toBe(404);
+    const signedStudentForNav = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const navCookie = signedStudentForNav.split(";")[0];
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: navCookie.slice(navCookie.indexOf("=") + 1),
+      url: "http://localhost:3000",
+    }]);
+    for (const width of [375, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [route, current] of [
+        ["/student/services", "مرکز خدمات"],
+        ["/student/services/" + serviceId, "مرکز خدمات"],
+        ["/student/services/orders", "خدمات من"],
+        [detailPath, "خدمات من"],
+        [detailPath + "/consent", "خدمات من"],
+      ]) {
+        await page.goto("http://localhost:3000" + route);
+        const nav = page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" });
+        await expect(nav).toBeVisible();
+        await expect(nav.getByRole("link", { name: current, exact: true })).toHaveAttribute("aria-current", "page");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      }
+    }
     const [unchanged] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
     expect(unchanged.status).toBe("awaiting_guardian_consent");
     expect(unchanged.guardianConsentConfirmedAt).toBeNull();
@@ -453,7 +477,9 @@ test.describe("institute service order guardian consent", () => {
       name: "better-auth.session_token", value: cookiePair.slice(cookiePair.indexOf("=") + 1),
       url: "http://localhost:3000",
     }]);
+    await page.setViewportSize({ width: 900, height: 900 });
     await page.goto("http://localhost:3000/service-orders/" + orderId + "/messages");
+    await expect(page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" }).getByRole("link", { name: "خدمات من", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "مشاورهٔ آزمایشی" })).toBeVisible();
     await expect(page.getByText("پیام آزمایشی دانش‌آموز")).toBeVisible();
     await expect(page.getByText("پاسخ مؤسسه")).toBeVisible();
