@@ -50,8 +50,12 @@ export function SupportNotifications({ detailBase = "/support" }: { detailBase?:
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
       });
       if (!response.ok) throw new Error("notification_unavailable");
+      const result = await response.json() as { marked?: boolean; readAt?: string };
+      if (result.marked !== true || typeof result.readAt !== "string" ||
+          !Number.isFinite(Date.parse(result.readAt))) throw new Error("notification_unavailable");
+      const readAt = result.readAt;
       setItems((current) => current.map((item) =>
-        item.id === id ? { ...item, readAt: new Date().toISOString() } : item));
+        item.id === id ? { ...item, readAt } : item));
     } catch { setError(true); }
     finally { setBusyId(null); }
   }

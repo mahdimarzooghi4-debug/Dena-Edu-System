@@ -150,9 +150,32 @@ test.describe("shared technical support tickets", () => {
         (item: { ticketId: string; kind: string }) => item.ticketId === ticketId && item.kind === "ticket_updated",
       );
       expect(statusNotice).toBeTruthy();
-      expect((await requester.patch(`/api/support/notifications/${statusNotice.id}`, {
+      const noticePath = `/api/support/notifications/${statusNotice.id}`;
+      const firstRead = await requester.patch(noticePath, {
         data: {}, headers: { Origin: origin },
-      })).status()).toBe(200);
+      });
+      expect(firstRead.status()).toBe(200);
+      const firstReadBody = await firstRead.json();
+      expect(firstReadBody).toMatchObject({ marked: true, readAt: expect.any(String) });
+      const [storedRead] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, statusNotice.id));
+      expect(storedRead.readAt?.toISOString()).toBe(firstReadBody.readAt);
+      const retries = await Promise.all([0, 1].map(() => requester.patch(noticePath, {
+        data: {}, headers: { Origin: origin },
+      })));
+      for (const retry of retries) {
+        expect(retry.status()).toBe(200);
+        expect(await retry.json()).toEqual(firstReadBody);
+      }
+      expect((await other.patch(noticePath, {
+        data: {}, headers: { Origin: origin },
+      })).status()).toBe(404);
+      expect((await requester.patch(noticePath, {
+        data: {}, headers: { Origin: "https://attacker.invalid" },
+      })).status()).toBe(403);
+      const [afterReplay] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, statusNotice.id));
+      expect(afterReplay.readAt?.toISOString()).toBe(firstReadBody.readAt);
 
       const requesterReply = await requester.post(`/api/support/tickets/${ticketId}`, {
         data: { body: "اطلاعات تکمیلی را فرستادم." }, headers: { Origin: origin },

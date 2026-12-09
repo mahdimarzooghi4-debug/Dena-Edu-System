@@ -105,6 +105,7 @@ export async function markTechnicalSupportNotificationRead(
     const [notification] = await tx.select({
       id: technicalSupportNotifications.id,
       recipientUserId: technicalSupportNotifications.recipientUserId,
+      readAt: technicalSupportNotifications.readAt,
       ticketId: technicalSupportTickets.id,
       requesterUserId: technicalSupportTickets.requesterUserId,
     }).from(technicalSupportNotifications)
@@ -120,12 +121,16 @@ export async function markTechnicalSupportNotificationRead(
       ticketId: notification.ticketId,
       requesterUserId: notification.requesterUserId,
     })) return false;
-    await tx.update(technicalSupportNotifications).set({ readAt: new Date() })
+    // A replay must retain the first persisted read time, even across clients.
+    // Authorization is deliberately rechecked before returning that time.
+    if (notification.readAt) return notification.readAt;
+    const readAt = new Date();
+    await tx.update(technicalSupportNotifications).set({ readAt })
       .where(and(
         eq(technicalSupportNotifications.id, notificationId),
         eq(technicalSupportNotifications.recipientUserId, userId),
       ));
-    return true;
+    return readAt;
   });
 }
 
