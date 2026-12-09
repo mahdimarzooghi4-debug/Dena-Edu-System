@@ -1365,7 +1365,11 @@ test.describe("student learning assessment lifecycle", () => {
         value: educatorCookie.split(";")[0].split("=").slice(1).join("="),
         domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
       }]);
+      const educatorViewport = page.viewportSize();
+      await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(`http://localhost:3000/account/independent-educator/courses/${independentCourseId}/assessments`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      if (educatorViewport) await page.setViewportSize(educatorViewport);
       await expect(page.getByRole("heading", { name: "ساخت ارزیابی تازه" })).toBeVisible();
       await page.getByLabel("عنوان ارزیابی").fill("ارزیابی مرورگر همکار مستقل");
       await page.getByLabel("دستورالعمل").fill("پرسش را با توجه به محتوای درس پاسخ دهید.");

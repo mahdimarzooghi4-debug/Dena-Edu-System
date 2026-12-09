@@ -324,3 +324,7 @@ Reviewed authenticated elite club landing and compatibility paths, scheduled exa
 ## Provider operational workspace presentation
 
 Reviewed provider shell, ten primary routes and five detail/authoring routes. Preserved the newer provider dashboard, server-side search, per-course supervision, contact/identity workflow, collaboration events, compensation drafts, revenue and services read models rather than replacing them with older preview implementations. Harmonized responsive page widths, cards, navigation and form presentation only. Added real authenticated provider mobile route and navigation assertions to the existing supervision browser workflow. No financial, publication, collaboration or authorization policy changed. Exact-head CI and direct Figma comparison remain pending.
+
+## Independent educator workspace presentation
+
+All four operational routes and their dedicated workspace matched source #44 before this package. Aligned account back navigation, responsive page/card widths, long text and form presentation with the integrated provider workspace without granting provider role or changing affiliation, per-course supervision, authoring, media quarantine, multipart planning or publication rules. Existing shared provider authoring components unchanged. Added mobile overflow assertions to existing authenticated affiliation and assessment-authoring browser flows; practice and multipart pages retain existing functional coverage, with no new browser layout test for them. Exact-head CI and direct Figma comparison remain pending.

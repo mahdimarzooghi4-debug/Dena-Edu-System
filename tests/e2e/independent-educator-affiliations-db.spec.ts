@@ -352,7 +352,9 @@ test.describe("independent educator institute affiliations", () => {
       name: "better-auth.session_token", value: cookieValue,
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("http://localhost:3000/account/independent-educator");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: "همکاری با مؤسسه‌های تأییدشده" })).toBeVisible();
     await expect(page.getByText("همکار مستقل · نشان نارنجی")).toBeVisible();
     await expect(page.getByRole("heading", {

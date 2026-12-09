@@ -51,12 +51,12 @@ export default async function IndependentEducatorMediaPage({
   const canCreate = course.publicationStatus === "draft" &&
     course.affiliationStatus === "approved" && course.supervisionStatus === "approved";
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-3xl px-5 py-8 md:py-14">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-3xl px-4 py-6 md:px-7 md:py-8">
       <Link href="/account/independent-educator"
         className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به دوره‌های من
       </Link>
-      <Card className="mt-6 rounded-[24px] p-6 md:p-10">
+      <Card className="mt-6 min-w-0 break-words rounded-xl p-4 md:p-8">
         <p className="text-sm font-bold text-dena-brand">مدرس مستقل زیرنظر مؤسسه</p>
         <h1 className="mt-3 text-2xl font-extrabold">برنامه‌ریزی ویدئوی حجیم</h1>
         <p className="mt-3 text-sm leading-8 text-dena-muted">{course.title}</p>

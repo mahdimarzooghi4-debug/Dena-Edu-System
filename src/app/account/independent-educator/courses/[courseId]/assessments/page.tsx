@@ -26,11 +26,11 @@ export default async function IndependentEducatorAssessmentsPage({
   const state = await getCourseLearningAssessmentsForOwner(actor.userId, courseId);
   if (!state) notFound();
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:px-10 md:py-12">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
       <Link href="/account/independent-educator" className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به همکاری و دوره‌ها
       </Link>
-      <Card className="space-y-5 rounded-[24px] p-6 md:p-8">
+      <Card className="space-y-5 min-w-0 break-words rounded-xl p-4 md:p-8">
         <div>
           <p className="text-sm font-bold text-dena-brand">محتوای آموزشی دوره</p>
           <h1 className="mt-2 text-2xl font-extrabold text-dena-deep">

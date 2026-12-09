@@ -236,8 +236,8 @@ export function IndependentEducatorWorkspace({
     finally { setBusy(false); }
   }
 
-  return <div className="space-y-8">
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-dena-border p-5">
+  return <div className="min-w-0 space-y-8">
+    <form onSubmit={submit} className="space-y-5 min-w-0 rounded-xl border border-dena-border bg-white p-4 md:p-5">
       <div>
         <h2 className="text-lg font-extrabold text-dena-deep">درخواست همکاری زیر نظر مؤسسه</h2>
         <p className="mt-2 text-sm leading-7 text-dena-muted">
@@ -248,12 +248,12 @@ export function IndependentEducatorWorkspace({
       <label className="block text-sm font-bold">نام نمایشی یا برند
         <input value={displayName} onChange={(event) => setDisplayName(event.target.value)}
           minLength={3} maxLength={120} required
-          className="mt-2 min-h-12 w-full rounded-xl border border-dena-border px-4" />
+          className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-dena-border px-4" />
       </label>
       <label className="block text-sm font-bold">مؤسسهٔ مقصد
         <select value={instituteId} onChange={(event) => setInstituteId(event.target.value)}
           required disabled={!institutes.length}
-          className="mt-2 min-h-12 w-full rounded-xl border border-dena-border bg-white px-4">
+          className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-dena-border bg-white px-4">
           {institutes.map((institute) => <option key={institute.id} value={institute.id}>
             {institute.name} · مؤسسهٔ تأییدشده
           </option>)}
@@ -282,7 +282,7 @@ export function IndependentEducatorWorkspace({
       </h2>
       {!items.length ? <p className="mt-3 text-sm text-dena-muted">درخواستی ثبت نشده است.</p>
         : <ul className="mt-4 space-y-3">{items.map((item) => <li key={item.id}
-          className="rounded-xl border border-dena-border p-5">
+          className="min-w-0 break-words rounded-xl border border-dena-border bg-white p-4 md:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="font-extrabold text-dena-deep">{item.displayName}</h3>
@@ -297,7 +297,7 @@ export function IndependentEducatorWorkspace({
             </span>}
           </div>
           <p className="mt-3 text-sm font-semibold">{statusText[item.status]}</p>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-dena-muted">{item.statement}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-dena-muted">{item.statement}</p>
           {item.decisionReason && <p className="mt-2 text-sm leading-7 text-dena-muted">
             پاسخ مؤسسه: {item.decisionReason}
           </p>}
@@ -321,16 +321,16 @@ export function IndependentEducatorWorkspace({
           فقط MP4 آزمایشی تا ۸ مگابایت پذیرفته می‌شود؛ هر ویدئو در قرنطینه می‌ماند تا پردازشگر مستقل آن را بررسی کند.
         </p>
       </div>
-      <form onSubmit={createCourse} className="space-y-4 rounded-2xl border border-dena-border p-5">
+      <form onSubmit={createCourse} className="space-y-4 min-w-0 rounded-xl border border-dena-border bg-white p-4 md:p-5">
         <label className="block text-sm font-bold">عنوان دوره
           <input value={courseTitle} onChange={(event) => setCourseTitle(event.target.value)}
             minLength={5} maxLength={160} required
-            className="mt-2 min-h-12 w-full rounded-xl border border-dena-border px-4" />
+            className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-dena-border px-4" />
         </label>
         <label className="block text-sm font-bold">مؤسسهٔ ناظر
           <select value={courseInstituteId} onChange={(event) => setCourseInstituteId(event.target.value)}
             required disabled={busy || !items.some((item) => item.status === "approved")}
-            className="mt-2 min-h-12 w-full rounded-xl border border-dena-border bg-white px-4">
+            className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-dena-border bg-white px-4">
             {items.filter((item) => item.status === "approved").map((item) => (
               <option key={item.instituteId} value={item.instituteId}>{item.instituteName}</option>
             ))}
@@ -351,7 +351,7 @@ export function IndependentEducatorWorkspace({
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {courses.map((course) => (
-            <li key={course.courseId} className="rounded-xl border border-dena-border p-5">
+            <li key={course.courseId} className="min-w-0 break-words rounded-xl border border-dena-border bg-white p-4 md:p-5">
               <h3 className="font-extrabold text-dena-deep">{course.title}</h3>
               <p className="mt-2 text-sm text-dena-muted">{course.instituteName}</p>
               <p className="mt-2 text-sm font-semibold">
@@ -386,13 +386,13 @@ export function IndependentEducatorWorkspace({
         </ul>
       )}
       <form onSubmit={uploadCourseMedia}
-        className="space-y-4 rounded-2xl border border-dena-border p-5">
+        className="space-y-4 min-w-0 rounded-xl border border-dena-border bg-white p-4 md:p-5">
         <h3 className="font-extrabold text-dena-deep">افزودن ویدئو به دورهٔ تأییدشده</h3>
         <label className="block text-sm font-bold">دوره
           <select value={mediaCourseId} onChange={(event) => setMediaCourseId(event.target.value)}
             required disabled={busy || !courses.some((item) =>
               item.publicationStatus === "draft" && item.supervisionStatus === "approved")}
-            className="mt-2 min-h-12 w-full rounded-xl border border-dena-border bg-white px-4">
+            className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-dena-border bg-white px-4">
             {courses.filter((item) => item.publicationStatus === "draft" &&
               item.supervisionStatus === "approved").map((item) => (
               <option key={item.courseId} value={item.courseId}>{item.title} · {item.instituteName}</option>
@@ -402,7 +402,7 @@ export function IndependentEducatorWorkspace({
         <label className="block text-sm font-bold">فایل ویدئو (MP4، حداکثر ۸ مگابایت)
           <input type="file" accept="video/mp4,.mp4" required disabled={busy}
             onChange={(event) => setMediaFile(event.target.files?.[0] ?? null)}
-            className="mt-2 block w-full rounded-xl border border-dena-border p-3 text-sm" />
+            className="mt-2 block w-full min-w-0 max-w-full rounded-xl border border-dena-border p-3 text-sm" />
         </label>
         {!courses.some((item) => item.publicationStatus === "draft" &&
           item.supervisionStatus === "approved") && (
