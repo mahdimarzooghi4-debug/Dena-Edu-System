@@ -98,7 +98,7 @@ export default async function StudentAssessmentsPage({
         <form action="/student/assessments" method="get" className="rounded-[22px] border border-dena-border bg-white p-4 md:p-5">
           <input type="hidden" name="status" value={status} />
           <div className="flex flex-wrap items-end gap-4">
-            <div className="min-w-56 flex-1 text-sm font-bold text-dena-deep">
+            <div className="min-w-0 basis-full text-sm font-bold text-dena-deep sm:basis-56 sm:flex-1">
               <label htmlFor="assessment-course-filter">دوره</label>
               <select id="assessment-course-filter" name="courseId" defaultValue={courseId}
                 className="mt-2 min-h-11 w-full rounded-xl border border-dena-border bg-white px-3 text-sm font-normal">
@@ -108,7 +108,7 @@ export default async function StudentAssessmentsPage({
             </div>
             <button type="submit" className="min-h-11 rounded-xl bg-dena-brand px-5 text-sm font-bold text-white">اعمال فیلتر</button>
           </div>
-          <nav className="mt-4 flex flex-wrap gap-2" aria-label="فیلتر وضعیت فعالیت">
+          <nav className="mt-4 flex flex-wrap gap-1 rounded-xl bg-dena-bg p-1.5" aria-label="فیلتر وضعیت فعالیت">
             {([
               ["all", "همه"],
               ["ready", "آماده انجام"],
@@ -116,7 +116,7 @@ export default async function StudentAssessmentsPage({
               ["done", "نتیجه ثبت‌شده"],
             ] as const).map(([value, label]) => <Link key={value} href={statusHref(value)}
               aria-current={status === value ? "page" : undefined}
-              className={`rounded-full px-4 py-2 text-sm font-bold ${status === value ? "bg-dena-brand text-white" : "border border-dena-border bg-white text-dena-muted"}`}>
+              className={`rounded-lg px-3 py-2 text-sm font-bold ${status === value ? "bg-dena-lavender text-dena-brand" : "bg-white text-dena-muted hover:bg-dena-lavender"}`}>
               {label}
             </Link>)}
           </nav>
@@ -157,7 +157,7 @@ export default async function StudentAssessmentsPage({
             <ul className="grid gap-4 md:grid-cols-2">
               {visiblePractices.map((course) => (
                 <li key={course.courseId}>
-                  <Card className="h-full rounded-[22px] p-6">
+                  <Card className="h-full min-w-0 break-words rounded-[20px] p-5">
                     <p className="text-xs font-bold text-dena-brand">تمرین دوره</p>
                     <h3 className="mt-2 text-lg font-extrabold">{course.title}</h3>
                     <p className="mt-3 text-sm leading-7 text-dena-muted">
