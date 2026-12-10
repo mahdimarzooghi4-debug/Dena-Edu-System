@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
 import {
   assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
@@ -1679,6 +1680,33 @@ test.describe("student learning assessment lifecycle", () => {
     const otherGrowth = await other.get("/student/growth");
     expect(otherGrowth.status()).toBe(200);
     expect(await otherGrowth.text()).not.toContain("ارزیابی فصل");
+
+    // A real submitted attempt must not be projected into either institute
+    // enrollment view, even as a bare ID, title or submission timestamp.
+    const [enrollment] = await db.select({ id: studentEnrollments.id })
+      .from(studentEnrollments).where(and(
+        eq(studentEnrollments.courseId, courseId),
+        eq(studentEnrollments.studentUserId, users.student),
+      ));
+    const [storedAttempt] = await db.select({ status: studentLearningAssessmentAttempts.status })
+      .from(studentLearningAssessmentAttempts).where(eq(studentLearningAssessmentAttempts.id, attemptId));
+    expect(storedAttempt.status).toBe("submitted");
+    const profile = await getInstituteEnrollmentProfile(users.institute, [instituteId], enrollment.id);
+    expect(profile?.growth).toBeTruthy();
+    expect(profile?.growth?.activities.every((activity) => activity.kind === "video")).toBe(true);
+    expect(JSON.stringify(profile)).not.toContain(attemptId);
+    expect(JSON.stringify(profile)).not.toContain("ارزیابی فصل");
+    for (const path of [
+      "/institute/students/enrollments/" + enrollment.id,
+      "/institute/learning?enrollmentId=" + enrollment.id,
+    ]) {
+      const response = await institute.get(path);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      expect(html).not.toContain(attemptId);
+      expect(html).not.toContain("ارزیابی فصل");
+      expect(html).not.toContain("ارسال ارزیابی یادگیری");
+    }
 
     const submittedAttempt = (await (await student.get(
       `${basePath}/attempts/${attemptId}`)).json()).attempt;

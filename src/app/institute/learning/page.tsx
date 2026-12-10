@@ -128,11 +128,11 @@ export default async function InstituteLearningPage({ searchParams }: {
             <h4 className="font-bold">فعالیت‌های ثبت‌شده اخیر</h4>
             {growth.activities.length ? <ol className="divide-y divide-dena-border">
               {growth.activities.map((activity) => <li key={activity.kind + activity.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm">
-                <span>{activity.kind === "video" ? "ثبت علامت تکمیل جلسه" : "ارسال ارزیابی یادگیری"}: {activity.title}</span>
+                <span>ثبت علامت تکمیل جلسه: {activity.title}</span>
                 <time dateTime={activity.occurredAt.toISOString()} className="text-xs text-dena-muted">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(activity.occurredAt)}</time>
               </li>)}
             </ol> : <p className="text-sm text-dena-muted">فعالیتی در این محدوده ثبت نشده است.</p>}
-            <p className="text-xs leading-7 text-dena-muted">حداکثر ۱۰ مورد اخیر؛ علامت تکمیل خوداظهاری است. درصد تاریخی رشد، نمره، پاسخ و یادداشت خصوصی نمایش داده نمی‌شود.</p>
+            <p className="text-xs leading-7 text-dena-muted">حداکثر ۱۰ علامت تکمیل اخیر؛ علامت تکمیل خوداظهاری است. اطلاعات تلاش‌های ارزیابی، نمره، پاسخ و یادداشت خصوصی نمایش داده نمی‌شود.</p>
           </> : <p className="text-sm">پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود.</p>}
         </section> : <p className="text-sm text-dena-muted">برای نمایش فعالیت‌ها، ثبت‌نام موردنظر را انتخاب کنید.</p>}
       </section>

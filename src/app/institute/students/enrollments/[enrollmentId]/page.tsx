@@ -56,10 +56,10 @@ export default async function InstituteEnrollmentProfilePage({ params }: {
       </section>
       <section aria-labelledby="enrollment-activities" className="space-y-3 rounded-xl border border-dena-border bg-white p-5">
         <h2 id="enrollment-activities" className="text-lg font-extrabold">فعالیت‌های ثبت‌شده</h2>
-        <p className="text-xs text-dena-muted">حداکثر ۱۰ مورد اخیر از علامت‌های فعلی جلسات آماده و ارزیابی‌های تأییدشدهٔ ارسال‌شده.</p>
+        <p className="text-xs text-dena-muted">حداکثر ۱۰ مورد اخیر از علامت‌های فعلی جلسات آماده؛ اطلاعات تلاش‌های ارزیابی محرمانه است.</p>
         {growth.activities.length ? <ol className="divide-y divide-dena-border">
           {growth.activities.map((activity) => <li key={activity.kind + activity.id} className="flex flex-wrap justify-between gap-3 py-3">
-            <span>{activity.kind === "video" ? "ثبت علامت تکمیل جلسه" : "ارسال ارزیابی یادگیری"}: {activity.title}</span>
+            <span>ثبت علامت تکمیل جلسه: {activity.title}</span>
             <time dateTime={activity.occurredAt.toISOString()} className="text-xs text-dena-muted">{date(activity.occurredAt)}</time>
           </li>)}
         </ol> : <p className="text-sm text-dena-muted">فعالیتی در این محدوده ثبت نشده است.</p>}

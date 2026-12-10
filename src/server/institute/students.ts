@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
-  courseLearningAssessments, courseTeamMembers, courses, memberships, privateMediaAssets,
-  studentEnrollments, studentLearningAssessmentAttempts, studentVideoCompletions, supervisionGrants, user,
+  courseTeamMembers, courses, memberships, privateMediaAssets,
+  studentEnrollments, studentVideoCompletions, supervisionGrants, user,
 } from "../../db/schema";
 
 type Filters = { query?: string; courseId?: string; status?: "active" | "cancelled"; cursor?: string };
@@ -48,7 +48,8 @@ export async function getInstituteStudents(
 
 /** A single enrollment dossier, read in one consistent database snapshot.
  * Cancelled enrollment retains administrative metadata only.
- * Never read private notes, question answers, scores or contact information. */
+ * Never read private notes, assessment attempts (including submission metadata),
+ * question answers, scores or contact information. */
 export async function getInstituteEnrollmentProfile(
   actorUserId: string, instituteIds: readonly string[], enrollmentId: string,
 ) {
@@ -107,20 +108,6 @@ export async function getInstituteEnrollmentProfile(
         eq(privateMediaAssets.courseId, enrollment.courseId),
         eq(privateMediaAssets.status, "ready"),
       )).orderBy(desc(studentVideoCompletions.completedAt), asc(privateMediaAssets.id)).limit(10);
-    const assessmentEvents = await tx.select({
-      id: studentLearningAssessmentAttempts.id,
-      title: courseLearningAssessments.title,
-      occurredAt: studentLearningAssessmentAttempts.submittedAt,
-    }).from(studentLearningAssessmentAttempts).innerJoin(courseLearningAssessments, and(
-      eq(courseLearningAssessments.id, studentLearningAssessmentAttempts.assessmentId),
-      eq(courseLearningAssessments.courseId, studentLearningAssessmentAttempts.courseId),
-      eq(courseLearningAssessments.reviewStatus, "approved"),
-    )).where(and(
-      eq(studentLearningAssessmentAttempts.studentUserId, enrollment.studentId),
-      eq(studentLearningAssessmentAttempts.courseId, enrollment.courseId),
-      eq(studentLearningAssessmentAttempts.status, "submitted"),
-      isNotNull(studentLearningAssessmentAttempts.submittedAt),
-    )).orderBy(desc(studentLearningAssessmentAttempts.submittedAt), asc(studentLearningAssessmentAttempts.id)).limit(10);
     const team = await tx.select({
       id: courseTeamMembers.id, name: user.name, role: courseTeamMembers.role,
     }).from(courseTeamMembers).innerJoin(user, eq(user.id, courseTeamMembers.memberUserId))
@@ -129,11 +116,9 @@ export async function getInstituteEnrollmentProfile(
         eq(courseTeamMembers.instituteId, enrollment.instituteId),
         eq(courseTeamMembers.status, "active"),
       )).orderBy(asc(user.name), asc(courseTeamMembers.id)).limit(51);
-    const activities = [
-      ...videoEvents.map((row) => ({ ...row, kind: "video" as const })),
-      ...assessmentEvents.flatMap((row) => row.occurredAt
-        ? [{ ...row, occurredAt: row.occurredAt, kind: "assessment" as const }] : []),
-    ].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime() || a.id.localeCompare(b.id)).slice(0, 10);
+    // Course learning assessment attempts are student-private, including the
+    // fact and time of submission. Keep only the existing video self-reports.
+    const activities = videoEvents.map((row) => ({ ...row, kind: "video" as const }));
     return { ...metadata, growth: {
       ready: counts.ready, marked: counts.marked, activities,
       team: team.slice(0, 50), hasMoreTeam: team.length > 50,
