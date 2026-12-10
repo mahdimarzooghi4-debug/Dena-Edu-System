@@ -297,6 +297,21 @@ export async function recordLiveKitPresenceEvent(input: {
   return result;
 }
 
+/** Existing eligibility and quota rules also apply when presence is missing. */
+export function shouldCloseLiveKitQuotaSweep(input: {
+  serviceEligible: boolean;
+  remainingSeconds: number;
+  connectedSeconds: number;
+  activeOverlap: boolean;
+  lastEventAt: Date | null;
+  now: number;
+}) {
+  if (!input.serviceEligible || input.remainingSeconds <= input.connectedSeconds) return true;
+  if (!input.activeOverlap || !input.lastEventAt) return false;
+  const elapsed = Math.max(0, Math.floor((input.now - input.lastEventAt.getTime()) / 1000));
+  return input.connectedSeconds + elapsed >= input.remainingSeconds;
+}
+
 /** Called by Dena's quota worker every second. LiveKit itself does not impose
  * a per-call duration from the JWT's expiry, so the worker closes rooms whose
  * remaining paid seconds have elapsed while both sides are connected. */
@@ -307,10 +322,16 @@ export async function enforceLiveKitServiceCallQuotas(limit = 5_000) {
   const calls = await getDb().select({
     id: instituteServiceCalls.id,
     serviceOrderId: instituteServiceCalls.serviceOrderId,
-  }).from(instituteServiceCalls).innerJoin(instituteServiceOrders, and(
+    connectedSeconds: instituteServiceCalls.connectedSeconds,
+    orderStatus: instituteServiceOrders.status,
+    paidAt: instituteServiceOrders.paidAt,
+    validityDays: instituteServiceOrders.validityDays,
+    includedMinutes: instituteServiceOrders.includedMinutes,
+    guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
+    guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
+  }).from(instituteServiceCalls).innerJoin(instituteServiceOrders,
     eq(instituteServiceOrders.id, instituteServiceCalls.serviceOrderId),
-    eq(instituteServiceOrders.status, "paid"),
-  )).where(eq(instituteServiceCalls.status, "started"))
+  ).where(eq(instituteServiceCalls.status, "started"))
     .orderBy(asc(instituteServiceCalls.id)).limit(limit);
   let closedRooms = 0;
   for (const call of calls) {
@@ -322,17 +343,22 @@ export async function enforceLiveKitServiceCallQuotas(limit = 5_000) {
       occurredAt: serviceCallMediaEvents.occurredAt,
     }).from(serviceCallMediaEvents).where(eq(serviceCallMediaEvents.serviceCallId, call.id));
     const presence = calculatePresenceSummary(events as PresenceEvent[]);
-    if (!presence.activeOverlap || !presence.lastEventAt) continue;
+    // A missing joined webhook must not bypass order eligibility or zero quota.
     const [balance] = await getDb().select({
       seconds: sql<number>`coalesce(sum(case when ${serviceTimeLedger.eventType} = 'grant' then ${serviceTimeLedger.seconds} else -${serviceTimeLedger.seconds} end), 0)::int`,
     }).from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, call.serviceOrderId));
     const remainingSeconds = Math.max(0, balance?.seconds ?? 0);
-    const elapsedSinceEvent = Math.max(0, Math.floor(
-      (Date.now() - presence.lastEventAt.getTime()) / 1000,
-    ));
-    if (presence.connectedSeconds + elapsedSinceEvent < remainingSeconds) continue;
-    await closeLiveKitRoom(call.id);
-    closedRooms++;
+    const now = Date.now();
+    const serviceEligible = call.orderStatus === "paid" && !!call.paidAt &&
+      call.includedMinutes !== null &&
+      (!call.guardianConsentRequired || !!call.guardianConsentConfirmedAt) &&
+      (call.validityDays === null || now <= call.paidAt.getTime() + call.validityDays * 24 * 60 * 60 * 1000);
+    if (!shouldCloseLiveKitQuotaSweep({
+      serviceEligible, remainingSeconds,
+      connectedSeconds: Math.max(call.connectedSeconds, presence.connectedSeconds),
+      activeOverlap: presence.activeOverlap, lastEventAt: presence.lastEventAt, now,
+    })) continue;
+    if (await closeLiveKitRoom(call.id)) closedRooms++;
   }
   return { closedRooms };
 }

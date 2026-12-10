@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TokenVerifier } from "livekit-server-sdk";
 import {
   closeLiveKitRoom, createLiveKitJoinToken, LiveKitConfigError, LIVEKIT_JOIN_TOKEN_TTL_SECONDS,
-  readLiveKitServerConfig, removeLiveKitParticipant,
+  readLiveKitServerConfig, removeLiveKitParticipant, observeLiveKitRoom,
 } from "./livekit";
 
 const roomService = vi.hoisted(() => ({
@@ -106,7 +106,7 @@ describe("LiveKit service call credentials", () => {
     roomService.listRooms.mockResolvedValue([{ name: "123e4567-e89b-42d3-a456-426614174000" }]);
     roomService.deleteRoom.mockResolvedValue(undefined);
 
-    await closeLiveKitRoom("123e4567-e89b-42d3-a456-426614174000");
+    expect(await closeLiveKitRoom("123e4567-e89b-42d3-a456-426614174000")).toBe(true);
 
     expect(roomService.listRooms).toHaveBeenCalledWith(["123e4567-e89b-42d3-a456-426614174000"]);
     expect(roomService.deleteRoom).toHaveBeenCalledWith("123e4567-e89b-42d3-a456-426614174000");
@@ -132,5 +132,25 @@ describe("LiveKit service call credentials", () => {
     roomService.listRooms.mockResolvedValue([]);
     await removeLiveKitParticipant(callId, identity);
     expect(roomService.removeParticipant).toHaveBeenCalledTimes(2);
+  });
+  it("observes only the requested room and never confuses unavailable with absent", async () => {
+    vi.stubEnv("DENA_LIVEKIT_ENABLED", "1");
+    vi.stubEnv("DENA_LIVEKIT_ROOM_CONTROL_ENABLED", "1");
+    vi.stubEnv("LIVEKIT_URL", config.url);
+    vi.stubEnv("LIVEKIT_API_KEY", config.apiKey);
+    vi.stubEnv("LIVEKIT_API_SECRET", config.apiSecret);
+    const callId = "123e4567-e89b-42d3-a456-426614174000";
+    roomService.listRooms.mockResolvedValueOnce([{ name: callId }]);
+    expect(await observeLiveKitRoom(callId)).toMatchObject({ status: "present", observedAt: expect.any(Date) });
+    roomService.listRooms.mockResolvedValueOnce([{ name: "unrelated" }]);
+    expect(await observeLiveKitRoom(callId)).toMatchObject({ status: "absent", observedAt: expect.any(Date) });
+    roomService.listRooms.mockRejectedValueOnce(new Error("network"));
+    expect(await observeLiveKitRoom(callId)).toEqual({ status: "unavailable", observedAt: null });
+    vi.stubEnv("DENA_LIVEKIT_ROOM_CONTROL_ENABLED", "0");
+    expect(await observeLiveKitRoom(callId)).toEqual({ status: "unavailable", observedAt: null });
+    expect(roomService.listRooms).toHaveBeenCalledTimes(3);
+    expect(roomService.listRooms).toHaveBeenCalledWith([callId]);
+    expect(roomService.deleteRoom).not.toHaveBeenCalled();
+    expect(roomService.removeParticipant).not.toHaveBeenCalled();
   });
 });

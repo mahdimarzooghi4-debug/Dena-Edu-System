@@ -76,7 +76,9 @@ export async function closeLiveKitRoom(callId: string) {
     config.url.replace(/^wss:/, "https:"), config.apiKey, config.apiSecret,
   );
   const rooms = await service.listRooms([callId]);
-  if (rooms.some((room) => room.name === callId)) await service.deleteRoom(callId);
+  if (!rooms.some((room) => room.name === callId)) return false;
+  await service.deleteRoom(callId);
+  return true;
 }
 
 /** Reactive removal of the exact unauthorized participant, not token revocation. */
@@ -91,5 +93,25 @@ export async function removeLiveKitParticipant(callId: string, identity: string)
   const participants = await service.listParticipants(callId);
   if (participants.some((participant) => participant.identity === identity)) {
     await service.removeParticipant(callId, identity);
+  }
+}
+
+/** A point-in-time operational observation, not historical presence or usage. */
+export async function observeLiveKitRoom(callId: string): Promise<{
+  status: "present" | "absent" | "unavailable"; observedAt: Date | null;
+}> {
+  if (!/^[0-9a-f-]{36}$/i.test(callId) ||
+      process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED === "0") {
+    return { status: "unavailable", observedAt: null };
+  }
+  try {
+    const config = readLiveKitServerConfig();
+    const service = new RoomServiceClient(
+      config.url.replace(/^wss:/, "https:"), config.apiKey, config.apiSecret,
+    );
+    const rooms = await service.listRooms([callId]);
+    return { status: rooms.some(room => room.name === callId) ? "present" : "absent", observedAt: new Date() };
+  } catch {
+    return { status: "unavailable", observedAt: null };
   }
 }

@@ -6,6 +6,7 @@ import {
   serviceCallMediaEvents, serviceTimeLedger,
 } from "../../db/schema";
 import { calculateConnectedOverlapSeconds, type PresenceEvent } from "../institute/livekit-usage";
+import { observeLiveKitRoom } from "../institute/livekit";
 
 const CALL_PAGE_SIZE = 20;
 const EVIDENCE_LIMIT = 5000;
@@ -70,11 +71,11 @@ export function compareCallUsage(input: {
  * No participant identities or raw event payloads are returned.
  */
 export async function getAdminCallReconciliation(
-  actorUserId: string, orderId: string, callId?: string, after?: string,
+  actorUserId: string, orderId: string, callId?: string, after?: string, observeRoom = false,
 ) {
   if (![actorUserId, orderId, ...(callId ? [callId] : []), ...(after ? [after] : [])]
       .every(value => z.uuid().safeParse(value).success)) return null;
-  return getDb().transaction(async (tx) => {
+  const snapshot = await getDb().transaction(async (tx) => {
     const [admin] = await tx.select({ id: memberships.id }).from(memberships).where(and(
       eq(memberships.userId, actorUserId), eq(memberships.role, "admin"), eq(memberships.status, "active"),
     )).limit(1);
@@ -119,4 +120,10 @@ export async function getAdminCallReconciliation(
       nextAfter: rows.length > CALL_PAGE_SIZE ? calls[calls.length - 1].id : null,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  if (!snapshot) return null;
+  // Do not hold a DB transaction open over remote I/O. Only observe the exact
+  // selected call from the authorized snapshot, never a caller-supplied orphan.
+  const roomObservation = observeRoom && snapshot.selectedCallId
+    ? await observeLiveKitRoom(snapshot.selectedCallId) : null;
+  return { ...snapshot, roomObservation };
 }

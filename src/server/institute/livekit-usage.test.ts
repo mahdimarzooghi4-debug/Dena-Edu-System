@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateConnectedOverlapSeconds, calculatePresenceSummary, shouldCloseLiveKitRoom, type PresenceEvent } from "./livekit-usage";
+import { calculateConnectedOverlapSeconds, calculatePresenceSummary, shouldCloseLiveKitRoom, shouldCloseLiveKitQuotaSweep, type PresenceEvent } from "./livekit-usage";
 
 const instant = (seconds: number) => new Date(seconds * 1000);
 const event = (
@@ -57,5 +57,22 @@ describe("LiveKit room shutdown decisions", () => {
     expect(shouldCloseLiveKitRoom("ended", "joined", 100, 0)).toBe(true);
     expect(shouldCloseLiveKitRoom("ended", "left", 100, 0)).toBe(false);
     expect(shouldCloseLiveKitRoom("ended", "room_finished", 0, 100)).toBe(false);
+  });
+});
+
+
+describe("quota sweep without complete presence", () => {
+  const base = { serviceEligible: true, remainingSeconds: 30, connectedSeconds: 0,
+    activeOverlap: false, lastEventAt: null, now: 50_000 };
+  it("closes invalid service or exhausted quota even without a join webhook", () => {
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, serviceEligible: false })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, remainingSeconds: 0 })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, connectedSeconds: 30 })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep(base)).toBe(false);
+  });
+  it("does not invent elapsed overlap when evidence is absent", () => {
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true })).toBe(false);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true, lastEventAt: instant(20) })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true, lastEventAt: instant(21) })).toBe(false);
   });
 });

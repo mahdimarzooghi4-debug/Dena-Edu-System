@@ -932,6 +932,16 @@ test.describe("institute service order guardian consent", () => {
     expect(reportHtml).not.toContain(users.student);
     expect(reportHtml).not.toContain(historicalLeave.eventId);
     expect((await institute.get(reportPath)).status()).toBe(404);
+    expect(reconciled?.roomObservation).toBeNull();
+    // CI disables real media control; an unavailable observation must not
+    // be displayed as absence or mutate the ledger.
+    const observation = await getAdminCallReconciliation(users.admin, orderId, secondCallId, undefined, true);
+    expect(observation?.roomObservation).toEqual({ status: "unavailable", observedAt: null });
+    expect(await getAdminCallReconciliation(users.student, orderId, secondCallId, undefined, true)).toBeNull();
+    expect((await getAdminCallReconciliation(users.admin, orderId, randomUUID(), undefined, true))?.roomObservation).toBeNull();
+    const observedPage = await admin.get(reportPath + "&observeRoom=1");
+    expect(observedPage.status()).toBe(200);
+    expect(await observedPage.text()).toContain("وضعیت اتاق قابل بررسی نیست");
     await db.update(memberships).set({ status: "suspended" }).where(and(
       eq(memberships.userId, users.admin), eq(memberships.role, "admin"),
     ));

@@ -32,7 +32,7 @@ const formatDate = (date: Date) => new Intl.DateTimeFormat("fa-IR", {
   dateStyle: "medium", timeZone: "Asia/Tehran",
 }).format(date);
 
-type SearchParams = Promise<{ status?: string; order?: string; page?: string; call?: string; callAfter?: string }>;
+type SearchParams = Promise<{ status?: string; order?: string; page?: string; call?: string; callAfter?: string; observeRoom?: string }>;
 
 export default async function AdminServiceAccountingPage({ searchParams }: { searchParams: SearchParams }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
@@ -45,14 +45,15 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
   const overview = await getAdminServiceAccountingOverview(status, Number(params.page ?? 1));
   const selectedOrder = overview.orders.find((order) => order.id === params.order);
   const reconciliation = selectedOrder
-    ? await getAdminCallReconciliation(actor.userId, selectedOrder.id, params.call, params.callAfter)
+    ? await getAdminCallReconciliation(actor.userId, selectedOrder.id, params.call, params.callAfter, params.observeRoom === "1")
     : null;
   if (selectedOrder && !reconciliation) notFound();
-  const callHref = (call?: string, after?: string) => {
+  const callHref = (call?: string, after?: string, observeRoom = false) => {
     const query = new URLSearchParams({ page: String(overview.page), order: selectedOrder!.id });
     if (status) query.set("status", status);
     if (call) query.set("call", call);
     if (after) query.set("callAfter", after);
+    if (observeRoom) query.set("observeRoom", "1");
     return "/admin/service-accounting?" + query.toString() + "#call-reconciliation";
   };
 
@@ -173,6 +174,19 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
             <Detail label="بازمحاسبه شواهد (ثانیه)" value={reconciliation.report.reconstructedSeconds === null ? "قابل محاسبه نیست" : formatNumber(reconciliation.report.reconstructedSeconds)} />
             <Detail label="مصرف دفتر (ثانیه)" value={reconciliation.report.ledgerSeconds === null ? "رکورد یکتای معتبر ندارد" : formatNumber(reconciliation.report.ledgerSeconds)} />
           </dl>
+          <div className="space-y-2 border-t border-dena-border pt-3">
+            <Link prefetch={false} href={callHref(reconciliation.selectedCallId!, params.callAfter, true)}
+              className="text-sm font-bold text-dena-brand hover:underline">بررسی وضعیت فعلی اتاق رسانه</Link>
+            {reconciliation.roomObservation && <div role="status" className="space-y-1 text-sm">
+              <p>{reconciliation.roomObservation.status === "present" ? "اتاق در زمان بررسی وجود داشت" :
+                reconciliation.roomObservation.status === "absent" ? "اتاق در زمان بررسی یافت نشد" :
+                  "وضعیت اتاق قابل بررسی نیست"}</p>
+              {reconciliation.roomObservation.observedAt && <p className="text-xs text-dena-muted" dir="ltr">
+                {reconciliation.roomObservation.observedAt.toISOString()}
+              </p>}
+              <p className="text-xs leading-6 text-dena-muted">این مشاهده مستقل از شواهد تاریخی است؛ نبود اتاق زمان پایان، قطع قطعی اتصال یا میزان مصرف را ثابت نمی‌کند.</p>
+            </div>}
+          </div>
           {reconciliation.report.issues.length ? <ul className="list-disc space-y-1 pr-5 text-sm" aria-label="مغایرت‌های شناسایی‌شده">
             {reconciliation.report.issues.map(issue => <li key={issue}>{reconciliationLabels[issue]}</li>)}
           </ul> : <p className="text-sm">در شواهد بررسی‌شده مغایرتی شناسایی نشد؛ این نتیجه تأیید نهایی مالی نیست.</p>}
