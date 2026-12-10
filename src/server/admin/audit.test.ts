@@ -6,7 +6,14 @@ describe("admin audit cursors", () => {
     const createdAt = new Date("2026-09-30T12:34:56.789Z");
     const id = "00000000-0000-4000-8000-000000000001";
     expect(decodeAuditCursor(encodeAuditCursor({ createdAt, id })))
-      .toEqual({ createdAt, id });
+      .toEqual({ createdAt, id, exactCreatedAt: createdAt.toISOString() });
+  });
+
+  it("preserves PostgreSQL microseconds through the cursor", () => {
+    const exactCreatedAt = "2026-09-30T12:34:56.789123Z";
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(decodeAuditCursor(encodeAuditCursor({ createdAt: exactCreatedAt, id })))
+      .toEqual({ createdAt: new Date(exactCreatedAt), id, exactCreatedAt });
   });
 
   it("rejects malformed, oversized, and unexpected cursor values", () => {

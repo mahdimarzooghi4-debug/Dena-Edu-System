@@ -27,8 +27,8 @@ export default async function AdminAuditPage({
   if (!actor.memberships.some((item) => item.role === "admin")) notFound();
   const { cursor, action: requestedAction } = await searchParams;
   const action = auditActions.find((value) => value === requestedAction);
-  const result = await getRecentAuditLogs(cursor, action);
-  if (result.invalidCursor) notFound();
+  const result = await getRecentAuditLogs(actor.userId, cursor, action);
+  if (!result || result.invalidCursor) notFound();
   const { events } = result;
   const roleLabels: Record<string, string> = {
     student: "دانش‌آموز", institute: "مؤسسه", provider: "ارائه‌دهنده",

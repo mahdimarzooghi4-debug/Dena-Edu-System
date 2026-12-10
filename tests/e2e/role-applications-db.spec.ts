@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { inArray, eq, and } from "drizzle-orm";
+import { inArray, eq, and, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getRecentAuditLogs } from "../../src/server/admin/audit";
 import {
   auditLogs, courses, memberships, roleApplicationEvents, roleApplications, session,
   user, verifiedEntities,
@@ -278,8 +279,10 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       actorRole: "admin" as const,
       action: "role_application.approved",
       entityType: "ROLE_APPLICATION" as const,
-      createdAt: auditUpdatedAt,
+      // All 51 rows share an exact non-millisecond timestamp in PostgreSQL.
+      createdAt: sql`${auditUpdatedAt.toISOString()}::timestamptz + interval '123 microseconds'`,
     })));
+    expect(await getRecentAuditLogs(ids.applicant)).toBeNull();
     const firstAuditPageResponse = await reviewer.get("/api/admin/audit");
     expect(firstAuditPageResponse.status()).toBe(200);
     const firstAuditPage = await firstAuditPageResponse.json();
@@ -295,6 +298,16 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       ...secondAuditPage.events.map((event: { id: string }) => event.id),
     ].filter((id) => paginationEventIds.includes(id));
     expect(new Set(pagedAuditIds).size).toBe(51);
+    expect(pagedAuditIds).toHaveLength(51);
+    const [reviewerMembership] = await db.select({ id: memberships.id }).from(memberships).where(and(
+      eq(memberships.userId, ids.reviewer), eq(memberships.role, "admin"),
+    )).limit(1);
+    await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.id, reviewerMembership.id));
+    try {
+      expect(await getRecentAuditLogs(ids.reviewer)).toBeNull();
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(eq(memberships.id, reviewerMembership.id));
+    }
     expect((await reviewer.get("/api/admin/audit?cursor=invalid")).status()).toBe(400);
 
     const [member] = await db.select().from(memberships).where(and(
