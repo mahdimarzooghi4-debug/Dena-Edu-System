@@ -174,7 +174,7 @@ export default async function StudentHomePage() {
           </section>
         ) : (
           <Card className="space-y-3 rounded-[20px] p-6">
-            <h2 className="text-xl font-extrabold text-dena-ink">دوره‌ای برای ادامه پیدا نشد</h2>
+            <h2 className="text-xl font-extrabold text-dena-ink">فعلاً دورهٔ قابل ادامه‌ای نداری</h2>
             <p className="text-sm leading-7 text-dena-muted">
               دوره‌های دارای ثبت‌نام فعال و دسترسی فعلی، پس از آماده‌شدن محتوا در این بخش نمایش داده می‌شوند.
             </p>

@@ -190,3 +190,8 @@ Head `6e910c2449695e1776b7c7886563cbff2b363515`: Android 48604667127 SUCCESS; Fo
 ## Student dashboard Figma alignment — implementation package
 
 Prior exact HEAD `6256ea362f195a3026a99c659eaa079523e63f4d` had both Foundation and Android workflows successful. Figma read access restored; high-fidelity context and screenshot retrieved for node 280:50 (1440 × 1517). Reworked student home hierarchy to match reference: greeting, AI tutor, featured currently entitled course, next available exam, three course cards, assessment/growth split, elite-club card. Dynamic values only; no Figma mock metrics/names copied. Preserved privacy shortcut and self-reported-progress caveat. Reordered desktop nav to match Figma. Added database-backed HTML assertions and 375 px browser overflow check. This is an implementation alignment, not visual acceptance: no runtime screenshot pixel comparison has been recorded. PR #103 remains Draft/Open; no merge or deployment. Exact new-head CI required.
+
+
+### Regression correction — existing empty-course contract
+
+The first CI after the student-home layout change reported one database-backed browser assertion in `student-private-media-db.spec.ts`: the pre-enrollment empty state must retain the existing phrase `فعلاً دورهٔ قابل ادامه‌ای نداری`. The layout refactor had replaced that user-facing phrase. Restored the established wording without changing access, enrollment or progress behavior. Other course-shard tests passed (23 passed, 8 not run after first failure); auth and operations DB shards passed. Foundation and Android results for the same head were still running at the time of this correction; verify them and the new exact-head CI.
