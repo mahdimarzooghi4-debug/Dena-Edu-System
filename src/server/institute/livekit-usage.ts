@@ -144,6 +144,29 @@ export async function recordLiveKitPresenceEvent(input: {
       };
     }
 
+    // Provider delivery identity is not appointment settlement identity.
+    // The existing order/call locks serialize both usage writers. A recreated
+    // room must not settle the same appointment again, even with a new ID.
+    if (input.kind === "room_finished") {
+      const [finished] = await tx.select({ id: serviceCallMediaEvents.id })
+        .from(serviceCallMediaEvents).where(and(
+          eq(serviceCallMediaEvents.serviceCallId, call.id),
+          eq(serviceCallMediaEvents.kind, "room_finished"),
+        )).limit(1);
+      if (finished) return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: false, ignored: true, shouldEndRoom: false,
+      };
+      // The first terminal event is also guarded against an existing consume
+      // from the separate verified-usage adapter.
+      const [settled] = await tx.select({ id: serviceTimeLedger.id })
+        .from(serviceTimeLedger).where(and(
+          eq(serviceTimeLedger.serviceSessionId, call.id),
+          eq(serviceTimeLedger.eventType, "consume"),
+        )).limit(1);
+      if (settled) throw new LiveKitUsageEventError("event_reused");
+    }
+
     // Provider timestamps are whole seconds. A join strictly after the
     // recorded end cannot belong to this appointment. Historical events
     // (including the end's own second) must still be eligible for accounting.

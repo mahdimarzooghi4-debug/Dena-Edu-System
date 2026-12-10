@@ -714,6 +714,16 @@ test.describe("institute service order guardian consent", () => {
       event: { ...usageInput.event, eventId: `other-event-${randomUUID()}` },
     })).rejects.toMatchObject({ kind: "event_reused" });
 
+    // Both authenticated usage writers share one settlement boundary.
+    await expect(recordLiveKitPresenceEvent({
+      eventId: `legacy-settled-finish-${randomUUID()}`, callId: serviceCallId,
+      identity: null, kind: "room_finished",
+      occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+    })).rejects.toMatchObject({ kind: "event_reused" });
+    expect(await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.serviceCallId, serviceCallId),
+    )).toHaveLength(0);
+
     const secondSchedule = new Date(Date.now() + 120_000).toISOString();
     const secondCreated = await post(institute, path, {
       scheduledAt: secondSchedule, idempotencyKey: randomUUID(),
@@ -758,10 +768,32 @@ test.describe("institute service order guardian consent", () => {
     expect(await db.select().from(serviceCallMediaEvents).where(
       eq(serviceCallMediaEvents.providerEventId, lateJoin.eventId),
     )).toHaveLength(0);
-    expect(await db.select().from(serviceTimeLedger).where(and(
+    // Distinct terminal event IDs, including concurrent deliveries, cannot
+    // charge the original appointment again.
+    const extraFinishes = await Promise.all([0, 1].map(index => recordLiveKitPresenceEvent({
+      eventId: `recreated-finish-${index}-${randomUUID()}`, callId: secondCallId,
+      identity: null, kind: "room_finished",
+      occurredAt: new Date(secondPresenceStart + (130 + index) * 1_000),
+    })));
+    for (const result of extraFinishes) expect(result).toMatchObject({
+      connectedSeconds: 21, ignored: true, shouldEndRoom: false,
+    });
+    const usageRows = await db.select().from(serviceTimeLedger).where(and(
       eq(serviceTimeLedger.serviceSessionId, secondCallId),
       eq(serviceTimeLedger.eventType, "consume"),
+    ));
+    expect(usageRows).toHaveLength(1);
+    expect(usageRows[0].seconds).toBe(21);
+    expect(await db.select().from(serviceCallMediaEvents).where(and(
+      eq(serviceCallMediaEvents.serviceCallId, secondCallId),
+      eq(serviceCallMediaEvents.kind, "room_finished"),
     ))).toHaveLength(1);
+    await expect(recordInstituteServiceCallUsage({
+      providerId: "livekit", event: {
+        callId: secondCallId, eventId: `alternate-usage-${randomUUID()}`,
+        state: "ended", billableSeconds: 21,
+      },
+    })).rejects.toMatchObject({ kind: "event_reused" });
 
     const studentHistory = await client("student");
     const studentHistoryBody = await (await studentHistory.get("/student/services/orders")).text();
