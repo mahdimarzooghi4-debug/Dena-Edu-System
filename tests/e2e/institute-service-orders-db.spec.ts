@@ -551,11 +551,14 @@ test.describe("institute service order guardian consent", () => {
     await unrelatedInstitute.dispose();
     const instituteToken = await post(institute, joinPath, {});
     expect(instituteToken.status()).toBe(200);
+    const instituteTokenBody = await instituteToken.json();
     expect(await new TokenVerifier(
       process.env.LIVEKIT_API_KEY!, process.env.LIVEKIT_API_SECRET!,
-    ).verify((await instituteToken.json()).token)).toMatchObject({
-      sub: users.institute, video: { room: serviceCallId, roomJoin: true },
+    ).verify(instituteTokenBody.token)).toMatchObject({
+      sub: users.institute, video: { room: serviceCallId, roomJoin: true, canPublishData: false },
     });
+    expect(JSON.parse(Buffer.from(instituteTokenBody.token.split(".")[1], "base64url").toString("utf8")).video.canPublishSources)
+      .toEqual(["camera", "microphone"]);
 
     const studentJoin = await client("student");
     // A booked student cannot bypass a suspended student membership by
@@ -583,8 +586,10 @@ test.describe("institute service order guardian consent", () => {
     ).verify(tokenBody.token);
     expect(claims).toMatchObject({
       sub: users.student,
-      video: { room: serviceCallId, roomJoin: true, canPublish: true, canSubscribe: true },
+      video: { room: serviceCallId, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
     });
+    expect(JSON.parse(Buffer.from(tokenBody.token.split(".")[1], "base64url").toString("utf8")).video.canPublishSources)
+      .toEqual(["camera", "microphone"]);
     expect(tokenBody.expiresAt).toBeTruthy();
     await studentJoin.dispose();
 

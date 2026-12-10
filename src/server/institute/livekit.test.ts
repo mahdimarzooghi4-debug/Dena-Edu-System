@@ -66,9 +66,15 @@ describe("LiveKit service call credentials", () => {
       exp: expect.any(Number),
       video: {
         room: callId, roomJoin: true, canPublish: true, canSubscribe: true,
-        canPublishData: true,
+        canPublishData: false,
       },
     });
+    // Assert the actual signed JWT wire grant, not SDK enum decoding behavior.
+    const payload = JSON.parse(Buffer.from(result.token.split(".")[1]!, "base64url").toString("utf8"));
+    expect(payload.video.canPublishSources).toEqual(["camera", "microphone"]);
+    expect(payload.video.canPublishData).toBe(false);
+    expect(payload.video.roomAdmin).not.toBe(true);
+    expect(payload.video.roomRecord).not.toBe(true);
     expect(typeof claims.exp).toBe("number");
     expect(result.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 3_599_000);
     expect(result.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 3_601_000);

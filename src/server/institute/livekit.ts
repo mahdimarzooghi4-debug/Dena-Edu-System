@@ -1,4 +1,4 @@
-import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 
 export type LiveKitServerConfig = {
   url: string;
@@ -56,8 +56,10 @@ export async function createLiveKitJoinToken(input: {
     room: input.callId,
     roomJoin: true,
     canPublish: true,
+    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
     canSubscribe: true,
-    canPublishData: true,
+    // Dena messaging uses its own authorized HTTP APIs, not room data channels.
+    canPublishData: false,
   });
   const issuedAt = Date.now();
   return {

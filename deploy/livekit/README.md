@@ -91,7 +91,15 @@ guides.
 
 - A join token is room-scoped, issued only after Dena's server rechecks access,
   and expires after one hour. Expiry is an authentication lifetime; it is not
-  a meeting duration or an automatic five-minute disconnect.
+  a meeting duration or an automatic five-minute disconnect. New participant
+  tokens restrict published track sources to camera and microphone and deny
+  room data publishing; application messages use the authorized Dena APIs.
+  This is a declared track-source restriction, not proof of the physical
+  origin of a track. The self-hosted server does not natively revoke already
+  issued participant tokens when participants are removed. A late-join webhook
+  closing a room is reactive, not pre-admission rejection. Verify token replay
+  on the pinned real server; release acceptance remains open. See
+  [LiveKit token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/).
 - Ending a started call records the Dena lifecycle state and asks the
   self-hosted Room Service to delete its room, which disconnects connected
   participants. If the media API is temporarily unavailable, the app returns
