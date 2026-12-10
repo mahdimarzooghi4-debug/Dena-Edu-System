@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
   instituteServiceCalls, instituteServiceOrders, memberships, serviceCallMediaEvents,
@@ -6,6 +6,7 @@ import {
 } from "../../db/schema";
 import type { FinancialJournalTransaction } from "../finance/ledger";
 import { closeLiveKitRoom, removeLiveKitParticipant } from "./livekit";
+import { isQuotaSweepCursor } from "./service-call-quota-worker";
 
 export type PresenceEvent = {
   id: string;
@@ -312,55 +313,84 @@ export function shouldCloseLiveKitQuotaSweep(input: {
   return input.connectedSeconds + elapsed >= input.remainingSeconds;
 }
 
-/** Called by Dena's quota worker every second. LiveKit itself does not impose
- * a per-call duration from the JWT's expiry, so the worker closes rooms whose
- * remaining paid seconds have elapsed while both sides are connected. */
-export async function enforceLiveKitServiceCallQuotas(limit = 5_000) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) throw new Error("invalid limit");
-  if (process.env.DENA_LIVEKIT_ENABLED !== "1" ||
-      process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED === "0") return { closedRooms: 0 };
-  const calls = await getDb().select({
-    id: instituteServiceCalls.id,
-    serviceOrderId: instituteServiceCalls.serviceOrderId,
-    connectedSeconds: instituteServiceCalls.connectedSeconds,
-    orderStatus: instituteServiceOrders.status,
-    paidAt: instituteServiceOrders.paidAt,
-    validityDays: instituteServiceOrders.validityDays,
-    includedMinutes: instituteServiceOrders.includedMinutes,
-    guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
-    guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
-  }).from(instituteServiceCalls).innerJoin(instituteServiceOrders,
-    eq(instituteServiceOrders.id, instituteServiceCalls.serviceOrderId),
-  ).where(eq(instituteServiceCalls.status, "started"))
-    .orderBy(asc(instituteServiceCalls.id)).limit(limit);
+/** Process a bounded page in order; an individual room failure cannot starve
+ * later rooms. Failed rooms are retried on the next traversal, not acknowledged
+ * as closed. Cursor is a traversal position, never authorization or settlement.
+ */
+export async function processLiveKitQuotaPage<T extends { id: string }>(
+  rows: T[], limit: number, checkAndClose: (row: T) => Promise<boolean>,
+) {
+  const page = rows.slice(0, limit);
   let closedRooms = 0;
-  for (const call of calls) {
-    const events = await getDb().select({
-      id: serviceCallMediaEvents.providerEventId,
-      participantRole: serviceCallMediaEvents.participantRole,
-      participantUserId: serviceCallMediaEvents.participantUserId,
-      kind: serviceCallMediaEvents.kind,
-      occurredAt: serviceCallMediaEvents.occurredAt,
-    }).from(serviceCallMediaEvents).where(eq(serviceCallMediaEvents.serviceCallId, call.id));
-    const presence = calculatePresenceSummary(events as PresenceEvent[]);
-    // A missing joined webhook must not bypass order eligibility or zero quota.
-    const [balance] = await getDb().select({
-      seconds: sql<number>`coalesce(sum(case when ${serviceTimeLedger.eventType} = 'grant' then ${serviceTimeLedger.seconds} else -${serviceTimeLedger.seconds} end), 0)::int`,
-    }).from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, call.serviceOrderId));
-    const remainingSeconds = Math.max(0, balance?.seconds ?? 0);
-    const now = Date.now();
-    const serviceEligible = call.orderStatus === "paid" && !!call.paidAt &&
-      call.includedMinutes !== null &&
-      (!call.guardianConsentRequired || !!call.guardianConsentConfirmedAt) &&
-      (call.validityDays === null || now <= call.paidAt.getTime() + call.validityDays * 24 * 60 * 60 * 1000);
-    if (!shouldCloseLiveKitQuotaSweep({
-      serviceEligible, remainingSeconds,
-      connectedSeconds: Math.max(call.connectedSeconds, presence.connectedSeconds),
-      activeOverlap: presence.activeOverlap, lastEventAt: presence.lastEventAt, now,
-    })) continue;
-    if (await closeLiveKitRoom(call.id)) closedRooms++;
+  let failedRooms = 0;
+  for (const row of page) {
+    try {
+      if (await checkAndClose(row)) closedRooms++;
+    } catch {
+      failedRooms++;
+    }
   }
-  return { closedRooms };
+  return {
+    closedRooms, failedRooms, scannedRooms: page.length,
+    nextAfter: rows.length > limit ? page[page.length - 1].id : null,
+  };
+}
+
+/** Called by Dena's quota worker. No inferred financial usage is written. */
+export async function enforceLiveKitServiceCallQuotas(limit = 5_000, after: string | null = null) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000 ||
+      (after !== null && !isQuotaSweepCursor(after))) throw new Error("invalid quota sweep input");
+  if (process.env.DENA_LIVEKIT_ENABLED !== "1" ||
+      process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED === "0") {
+    return { closedRooms: 0, failedRooms: 0, scannedRooms: 0, nextAfter: null };
+  }
+  const calls = await getDb().select({ id: instituteServiceCalls.id })
+    .from(instituteServiceCalls).where(and(
+      eq(instituteServiceCalls.status, "started"),
+      after ? gt(instituteServiceCalls.id, after) : undefined,
+    )).orderBy(asc(instituteServiceCalls.id)).limit(limit + 1);
+  return processLiveKitQuotaPage(calls, limit, async ({ id }) => {
+    // Each decision uses one current, consistent read snapshot rather than
+    // mixing order, presence and balance from different transaction states.
+    const shouldClose = await getDb().transaction(async (tx) => {
+      const [call] = await tx.select({
+        serviceOrderId: instituteServiceCalls.serviceOrderId,
+        connectedSeconds: instituteServiceCalls.connectedSeconds,
+        orderStatus: instituteServiceOrders.status,
+        paidAt: instituteServiceOrders.paidAt,
+        validityDays: instituteServiceOrders.validityDays,
+        includedMinutes: instituteServiceOrders.includedMinutes,
+        guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
+        guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
+      }).from(instituteServiceCalls).innerJoin(instituteServiceOrders,
+        eq(instituteServiceOrders.id, instituteServiceCalls.serviceOrderId),
+      ).where(and(eq(instituteServiceCalls.id, id),
+        eq(instituteServiceCalls.status, "started"))).limit(1);
+      if (!call) return false;
+      const events = await tx.select({
+        id: serviceCallMediaEvents.providerEventId,
+        participantRole: serviceCallMediaEvents.participantRole,
+        participantUserId: serviceCallMediaEvents.participantUserId,
+        kind: serviceCallMediaEvents.kind,
+        occurredAt: serviceCallMediaEvents.occurredAt,
+      }).from(serviceCallMediaEvents).where(eq(serviceCallMediaEvents.serviceCallId, id));
+      const presence = calculatePresenceSummary(events as PresenceEvent[]);
+      const remainingSeconds = await remainingServiceSeconds(tx, call.serviceOrderId);
+      const now = Date.now();
+      const serviceEligible = call.orderStatus === "paid" && !!call.paidAt &&
+        call.includedMinutes !== null &&
+        (!call.guardianConsentRequired || !!call.guardianConsentConfirmedAt) &&
+        (call.validityDays === null || now <= call.paidAt.getTime() + call.validityDays * 24 * 60 * 60 * 1000);
+      return shouldCloseLiveKitQuotaSweep({
+        serviceEligible, remainingSeconds,
+        connectedSeconds: Math.max(call.connectedSeconds, presence.connectedSeconds),
+        activeOverlap: presence.activeOverlap, lastEventAt: presence.lastEventAt, now,
+      });
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    // External control is not atomic with the database observation. Never
+    // hold database locks across network I/O or synthesize a terminal event.
+    return shouldClose ? await closeLiveKitRoom(id) : false;
+  });
 }
 
 async function remainingServiceSeconds(tx: FinancialJournalTransaction, orderId: string) {

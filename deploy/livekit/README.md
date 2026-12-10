@@ -126,3 +126,8 @@ A verified join in a known ineligible call (wrong lifecycle, unpaid or missing r
 ### Finalized usage and delayed evidence
 
 A recorded room_finished, including zero overlap, or an existing consume marks the settlement boundary. Eligible authenticated late presence can still be retained, but does not silently recalculate the finalized call projection or debit. The alternate verified usage writer cannot settle a call already finalized by presence. A discrepancy between historical evidence and final usage requires explicit reconciliation; no automatic correction or completeness guarantee is made. Late events without sufficient identity evidence remain rejected by existing checks.
+
+
+### Quota sweep failure isolation
+
+The existing authenticated worker now traverses bounded UUID cursor pages of started calls. It reports scanned, successfully closed and failed room counts; a partial page returns HTTP 503 with validated continuation, and a whole-page failure is retried without advancing. Failed rooms are revisited on subsequent traversals; cursor resets on restart/end. Each decision uses a consistent database snapshot, not an atomic remote operation. No synthetic room_finished or usage is generated. This prevents a single room error from aborting the rest of the page, not a guarantee of deadline coverage under overload or durable recovery. Measure real sweep duration and failure behavior before release.
