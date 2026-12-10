@@ -536,6 +536,16 @@ test.describe("institute service order guardian consent", () => {
     expect(earlyStart.status()).toBe(409);
     expect(await earlyStart.json()).toMatchObject({ error: "call_too_early" });
 
+    // A signed provider join for a known scheduled (not started) room must
+    // request shutdown without moving the lifecycle or recording usage.
+    const scheduledJoin = {
+      eventId: `scheduled-join-${randomUUID()}`, callId: serviceCallId,
+      identity: users.student, kind: "joined" as const,
+      occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+    };
+    expect(await recordLiveKitPresenceEvent(scheduledJoin)).toMatchObject({
+      ignored: true, shouldEndRoom: true, connectedSeconds: 0,
+    });
     const started = await startInstituteServiceCall(
       users.institute, serviceCallId, new Date(Date.parse(scheduledAt) + 1_000),
     );
@@ -571,6 +581,24 @@ test.describe("institute service order guardian consent", () => {
         eq(memberships.userId, users.student), eq(memberships.role, "student"),
       ));
       expect((await post(studentJoin, joinPath, {})).status()).toBe(404);
+      const suspendedJoin = {
+        eventId: `suspended-join-${randomUUID()}`, callId: serviceCallId,
+        identity: users.student, kind: "joined" as const,
+        occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+      };
+      for (let retry = 0; retry < 2; retry++) {
+        expect(await recordLiveKitPresenceEvent(suspendedJoin)).toMatchObject({
+          ignored: true, shouldEndRoom: false, removeParticipantIdentity: users.student,
+          connectedSeconds: 0,
+        });
+      }
+      const unrelatedJoin = { ...suspendedJoin, eventId: `unrelated-join-${randomUUID()}`, identity: users.otherInstitute };
+      expect(await recordLiveKitPresenceEvent(unrelatedJoin)).toMatchObject({
+        ignored: true, shouldEndRoom: false, removeParticipantIdentity: users.otherInstitute,
+      });
+      expect(await db.select().from(serviceCallMediaEvents).where(
+        eq(serviceCallMediaEvents.serviceCallId, serviceCallId),
+      )).toHaveLength(0);
       const deniedEnd = await post(studentJoin, `/api/student/service-calls/${serviceCallId}/end`, {});
       expect([403, 404]).toContain(deniedEnd.status());
       expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, serviceCallId)))[0].status).toBe("started");

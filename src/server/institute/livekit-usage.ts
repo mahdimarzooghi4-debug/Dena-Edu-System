@@ -5,7 +5,7 @@ import {
   serviceTimeLedger, verifiedEntities,
 } from "../../db/schema";
 import type { FinancialJournalTransaction } from "../finance/ledger";
-import { closeLiveKitRoom } from "./livekit";
+import { closeLiveKitRoom, removeLiveKitParticipant } from "./livekit";
 
 export type PresenceEvent = {
   id: string;
@@ -100,6 +100,9 @@ export async function recordLiveKitPresenceEvent(input: {
       studentUserId: instituteServiceOrders.studentUserId,
       instituteId: instituteServiceOrders.instituteId,
       status: instituteServiceOrders.status,
+      paidAt: instituteServiceOrders.paidAt,
+      validityDays: instituteServiceOrders.validityDays,
+      includedMinutes: instituteServiceOrders.includedMinutes,
       guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
       guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
     }).from(instituteServiceOrders).where(eq(
@@ -113,11 +116,7 @@ export async function recordLiveKitPresenceEvent(input: {
       serviceOrderId: instituteServiceCalls.serviceOrderId,
     }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, callReference.id))
       .limit(1).for("update");
-    if (!order || !call || (call.status !== "started" && call.status !== "ended") ||
-        order.status !== "paid" ||
-        (order.guardianConsentRequired && !order.guardianConsentConfirmedAt)) {
-      throw new LiveKitUsageEventError("call_unavailable");
-    }
+    if (!order || !call) throw new LiveKitUsageEventError("call_unavailable");
 
     const [duplicate] = await tx.select({
       serviceCallId: serviceCallMediaEvents.serviceCallId,
@@ -127,20 +126,76 @@ export async function recordLiveKitPresenceEvent(input: {
     }).from(serviceCallMediaEvents).where(eq(
       serviceCallMediaEvents.providerEventId, input.eventId,
     )).limit(1);
-    if (duplicate) {
-      if (duplicate.serviceCallId !== call.id || duplicate.kind !== input.kind ||
-          duplicate.participantUserId !== input.identity ||
-          duplicate.occurredAt.getTime() !== input.occurredAt.getTime()) {
-        throw new LiveKitUsageEventError("event_reused");
+    if (duplicate && (duplicate.serviceCallId !== call.id || duplicate.kind !== input.kind ||
+        duplicate.participantUserId !== input.identity ||
+        duplicate.occurredAt.getTime() !== input.occurredAt.getTime())) {
+      throw new LiveKitUsageEventError("event_reused");
+    }
+
+    // A verified join in a known, no-longer-eligible room requires reactive
+    // shutdown, not merely an HTTP error. Do not book the rejected event.
+    const unavailable = (call.status !== "started" && call.status !== "ended") ||
+      order.status !== "paid" ||
+      (order.guardianConsentRequired && !order.guardianConsentConfirmedAt);
+    const expiredForJoin = call.status === "started" && input.kind === "joined" &&
+      (!order.paidAt || order.includedMinutes === null ||
+        (order.validityDays !== null && Date.now() >
+          order.paidAt.getTime() + order.validityDays * 24 * 60 * 60 * 1000));
+    if (unavailable || expiredForJoin) {
+      if (input.kind !== "joined") throw new LiveKitUsageEventError("call_unavailable");
+      return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true, shouldEndRoom: true,
+      };
+    }
+
+    // Retain historical whole-second accounting for ended calls, while
+    // refusing strictly later joins even if their identity was once valid.
+    if (call.status === "ended" && call.endedAt && input.kind === "joined" &&
+        input.occurredAt.getTime() > call.endedAt.getTime()) {
+      return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true, shouldEndRoom: true,
+      };
+    }
+
+    // Recheck current membership for every join, including a replay of an
+    // earlier accepted join. Booked student identity never falls back to
+    // an alternate institute membership.
+    let joinedRole: "student" | "institute" | undefined;
+    if (input.kind === "joined" && input.identity) {
+      if (order.studentUserId === input.identity) {
+        const [student] = await tx.select({ id: memberships.id }).from(memberships).where(and(
+          eq(memberships.userId, input.identity), eq(memberships.role, "student"),
+          eq(memberships.status, "active"),
+        )).limit(1);
+        if (student) joinedRole = "student";
+      } else {
+        const [institute] = await tx.select({ id: memberships.id }).from(memberships)
+          .innerJoin(verifiedEntities, and(
+            eq(verifiedEntities.id, memberships.instituteId),
+            eq(verifiedEntities.role, "institute"),
+          )).where(and(
+            eq(memberships.userId, input.identity),
+            eq(memberships.instituteId, order.instituteId),
+            eq(memberships.role, "institute"), eq(memberships.status, "active"),
+          )).limit(1);
+        if (institute) joinedRole = "institute";
       }
-      const [current] = await tx.select({
-        connectedSeconds: instituteServiceCalls.connectedSeconds,
-      }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, call.id)).limit(1);
+      if (!joinedRole) return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true,
+        shouldEndRoom: call.status === "ended",
+        removeParticipantIdentity: call.status === "started" ? input.identity : null,
+      };
+    }
+
+    if (duplicate) {
       const remainingSeconds = await remainingServiceSeconds(tx, order.id);
       return {
-        callId: call.id, connectedSeconds: current?.connectedSeconds ?? 0, duplicate: true,
-        shouldEndRoom: shouldCloseLiveKitRoom(call.status, input.kind, remainingSeconds,
-          current?.connectedSeconds ?? 0),
+        callId: call.id, connectedSeconds: call.connectedSeconds, duplicate: true,
+        shouldEndRoom: shouldCloseLiveKitRoom(call.status as "started" | "ended", input.kind,
+          remainingSeconds, call.connectedSeconds),
       };
     }
 
@@ -167,17 +222,6 @@ export async function recordLiveKitPresenceEvent(input: {
       if (settled) throw new LiveKitUsageEventError("event_reused");
     }
 
-    // Provider timestamps are whole seconds. A join strictly after the
-    // recorded end cannot belong to this appointment. Historical events
-    // (including the end's own second) must still be eligible for accounting.
-    if (call.status === "ended" && call.endedAt && input.kind === "joined" &&
-        input.occurredAt.getTime() > call.endedAt.getTime()) {
-      return {
-        callId: call.id, connectedSeconds: call.connectedSeconds,
-        duplicate: false, ignored: true, shouldEndRoom: true,
-      };
-    }
-
     let participantRole: "student" | "institute" | "system" = "system";
     if (input.identity) {
       if (input.kind === "left") {
@@ -192,25 +236,9 @@ export async function recordLiveKitPresenceEvent(input: {
           throw new LiveKitUsageEventError("participant_unverified");
         }
         participantRole = priorJoin.participantRole as "student" | "institute";
-      } else if (order.studentUserId === input.identity) {
-        const [student] = await tx.select({ id: memberships.id }).from(memberships).where(and(
-          eq(memberships.userId, input.identity), eq(memberships.role, "student"),
-          eq(memberships.status, "active"),
-        )).limit(1);
-        if (!student) throw new LiveKitUsageEventError("participant_unverified");
-        participantRole = "student";
       } else {
-        const [institute] = await tx.select({ id: memberships.id }).from(memberships)
-          .innerJoin(verifiedEntities, and(
-            eq(verifiedEntities.id, memberships.instituteId),
-            eq(verifiedEntities.role, "institute"),
-          )).where(and(
-            eq(memberships.userId, input.identity),
-            eq(memberships.instituteId, order.instituteId),
-            eq(memberships.role, "institute"), eq(memberships.status, "active"),
-          )).limit(1);
-        if (!institute) throw new LiveKitUsageEventError("participant_unverified");
-        participantRole = "institute";
+        if (!joinedRole) throw new LiveKitUsageEventError("participant_unverified");
+        participantRole = joinedRole;
       }
     }
 
@@ -248,12 +276,15 @@ export async function recordLiveKitPresenceEvent(input: {
     const remainingSeconds = await remainingServiceSeconds(tx, order.id);
     return {
       callId: call.id, connectedSeconds, duplicate: false,
-      shouldEndRoom: shouldCloseLiveKitRoom(call.status, input.kind, remainingSeconds, connectedSeconds),
+      shouldEndRoom: shouldCloseLiveKitRoom(call.status as "started" | "ended", input.kind, remainingSeconds, connectedSeconds),
     };
   });
-  if (result.shouldEndRoom && process.env.DENA_LIVEKIT_ENABLED === "1" &&
+  if (process.env.DENA_LIVEKIT_ENABLED === "1" &&
       process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED !== "0") {
-    await closeLiveKitRoom(input.callId);
+    if (result.shouldEndRoom) await closeLiveKitRoom(input.callId);
+    else if ("removeParticipantIdentity" in result && result.removeParticipantIdentity) {
+      await removeLiveKitParticipant(input.callId, result.removeParticipantIdentity);
+    }
   }
   return result;
 }

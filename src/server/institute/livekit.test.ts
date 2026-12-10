@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TokenVerifier } from "livekit-server-sdk";
 import {
   closeLiveKitRoom, createLiveKitJoinToken, LiveKitConfigError, LIVEKIT_JOIN_TOKEN_TTL_SECONDS,
-  readLiveKitServerConfig,
+  readLiveKitServerConfig, removeLiveKitParticipant,
 } from "./livekit";
 
 const roomService = vi.hoisted(() => ({
   listRooms: vi.fn(),
   deleteRoom: vi.fn(),
+  listParticipants: vi.fn(),
+  removeParticipant: vi.fn(),
 }));
 vi.mock("livekit-server-sdk", async (importOriginal) => {
   const sdk = await importOriginal<typeof import("livekit-server-sdk")>();
@@ -108,5 +110,27 @@ describe("LiveKit service call credentials", () => {
 
     expect(roomService.listRooms).toHaveBeenCalledWith(["123e4567-e89b-42d3-a456-426614174000"]);
     expect(roomService.deleteRoom).toHaveBeenCalledWith("123e4567-e89b-42d3-a456-426614174000");
+  });
+  it("removes only the requested participant, propagates failure, and tolerates absence", async () => {
+    vi.stubEnv("DENA_LIVEKIT_ENABLED", "1");
+    vi.stubEnv("LIVEKIT_URL", config.url);
+    vi.stubEnv("LIVEKIT_API_KEY", config.apiKey);
+    vi.stubEnv("LIVEKIT_API_SECRET", config.apiSecret);
+    const callId = "123e4567-e89b-42d3-a456-426614174000";
+    const identity = "123e4567-e89b-42d3-a456-426614174001";
+    roomService.listRooms.mockResolvedValue([{ name: callId }]);
+    roomService.listParticipants.mockResolvedValue([{ identity }, { identity: "other" }]);
+    roomService.removeParticipant.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(undefined);
+    await expect(removeLiveKitParticipant(callId, identity)).rejects.toThrow("unavailable");
+    await removeLiveKitParticipant(callId, identity);
+    expect(roomService.removeParticipant).toHaveBeenCalledTimes(2);
+    expect(roomService.removeParticipant).toHaveBeenCalledWith(callId, identity);
+    expect(roomService.deleteRoom).not.toHaveBeenCalled();
+    roomService.listParticipants.mockResolvedValue([{ identity: "other" }]);
+    await removeLiveKitParticipant(callId, identity);
+    expect(roomService.removeParticipant).toHaveBeenCalledTimes(2);
+    roomService.listRooms.mockResolvedValue([]);
+    await removeLiveKitParticipant(callId, identity);
+    expect(roomService.removeParticipant).toHaveBeenCalledTimes(2);
   });
 });

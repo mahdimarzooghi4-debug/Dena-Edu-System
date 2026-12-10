@@ -78,3 +78,18 @@ export async function closeLiveKitRoom(callId: string) {
   const rooms = await service.listRooms([callId]);
   if (rooms.some((room) => room.name === callId)) await service.deleteRoom(callId);
 }
+
+/** Reactive removal of the exact unauthorized participant, not token revocation. */
+export async function removeLiveKitParticipant(callId: string, identity: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(callId) || !/^[0-9a-f-]{36}$/i.test(identity)) throw new LiveKitConfigError();
+  const config = readLiveKitServerConfig();
+  const service = new RoomServiceClient(
+    config.url.replace(/^wss:/, "https:"), config.apiKey, config.apiSecret,
+  );
+  const rooms = await service.listRooms([callId]);
+  if (!rooms.some((room) => room.name === callId)) return;
+  const participants = await service.listParticipants(callId);
+  if (participants.some((participant) => participant.identity === identity)) {
+    await service.removeParticipant(callId, identity);
+  }
+}
