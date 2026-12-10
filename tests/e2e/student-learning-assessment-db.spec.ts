@@ -4,6 +4,7 @@ import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
 import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
+import { getExamReport } from "../../src/server/assessments/exam-management";
 import {
   assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
@@ -848,6 +849,43 @@ test.describe("student learning assessment lifecycle", () => {
     const submit = await post(other, attemptPath, {});
     expect(submit.status()).toBe(409);
     expect(await submit.json()).toMatchObject({ error: "not_enrolled" });
+
+    // The existing independent-exam report policy is unchanged. Check
+    // consistent scoped reading and literal search for both report surfaces.
+    const report = await getExamReport(users.institute, "institute", instituteExamId);
+    expect(report?.attempts.some(row => row.id === attemptId)).toBe(true);
+    const literalReport = await getExamReport(users.institute, "institute", instituteExamId, { search: "%" });
+    expect(literalReport?.attempts).toEqual([]);
+    expect(literalReport?.summary).toEqual(report?.summary);
+    expect(await getExamReport(users.student, "institute", instituteExamId)).toBeNull();
+    expect(await getExamReport(users.institute, "institute", denaExamId)).toBeNull();
+    expect(await getExamReport(users.admin, "admin", instituteExamId)).toBeNull();
+    expect(await getExamReport(users.admin, "admin", denaExamId)).not.toBeNull();
+    expect(await getExamReport(users.institute, "institute", instituteExamId, {}, { pageSize: NaN })).toBeNull();
+    const reportClient = await client("institute");
+    const reportPath = "/institute/exams/" + instituteExamId;
+    const csvPath = "/api" + reportPath + "/report.csv";
+    try {
+      expect((await reportClient.get(reportPath)).status()).toBe(200);
+      const csv = await reportClient.get(csvPath);
+      expect(csv.status()).toBe(200);
+      expect(csv.headers()["cache-control"]).toContain("no-store");
+      const literalCsv = await reportClient.get(csvPath + "?search=%25");
+      expect(literalCsv.status()).toBe(200);
+      expect((await literalCsv.text()).trim().split(/\r?\n/)).toHaveLength(1);
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      expect(await getExamReport(users.institute, "institute", instituteExamId)).toBeNull();
+      expect([401, 404]).toContain((await reportClient.get(csvPath)).status());
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      await reportClient.dispose();
+    }
     await db.delete(studentEnrollments).where(and(
       eq(studentEnrollments.studentUserId, users.other),
       eq(studentEnrollments.courseId, courseId),
