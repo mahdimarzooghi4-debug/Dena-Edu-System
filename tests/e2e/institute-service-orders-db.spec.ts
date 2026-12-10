@@ -14,6 +14,7 @@ import { captureInstituteServiceOrderPayment } from "../../src/server/finance/se
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
+import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
 test.describe.configure({ mode: "serial" });
 
@@ -24,7 +25,7 @@ test.describe("institute service order guardian consent", () => {
     student: randomUUID(),
   };
   const tokens = {
-    institute: randomUUID(), otherInstitute: randomUUID(), student: randomUUID(),
+    admin: randomUUID(), institute: randomUUID(), otherInstitute: randomUUID(), student: randomUUID(),
   };
   const instituteId = randomUUID();
   const otherInstituteId = randomUUID();
@@ -901,6 +902,51 @@ test.describe("institute service order guardian consent", () => {
       eq(serviceTimeLedger.serviceSessionId, zeroCallId),
       eq(serviceTimeLedger.eventType, "consume"),
     ))).toHaveLength(0);
+
+    const reconciled = await getAdminCallReconciliation(users.admin, orderId, secondCallId);
+    expect(reconciled?.report).toMatchObject({
+      connectedSeconds: 21, reconstructedSeconds: 10, ledgerSeconds: 21,
+      terminalCount: 1, consumeRowCount: 1, issues: ["evidence_projection_mismatch"],
+    });
+    const zeroReport = await getAdminCallReconciliation(users.admin, orderId, zeroCallId);
+    expect(zeroReport?.report).toMatchObject({
+      connectedSeconds: 0, reconstructedSeconds: 0, ledgerSeconds: null,
+      terminalCount: 1, consumeRowCount: 0, issues: [],
+    });
+    const legacy = await getAdminCallReconciliation(users.admin, orderId, serviceCallId);
+    expect(legacy?.report).toMatchObject({
+      reconstructedSeconds: null, ledgerSeconds: 17,
+      issues: expect.arrayContaining(["missing_terminal"]),
+    });
+    expect(await getAdminCallReconciliation(users.student, orderId, secondCallId)).toBeNull();
+    expect(await getAdminCallReconciliation(users.institute, orderId, secondCallId)).toBeNull();
+    expect(await getAdminCallReconciliation(users.admin, randomUUID(), secondCallId)).toBeNull();
+    expect((await getAdminCallReconciliation(users.admin, orderId, randomUUID()))?.report).toBeNull();
+    const admin = await client("admin");
+    const reportPath = "/admin/service-accounting?status=paid&order=" + orderId + "&call=" + secondCallId;
+    const reportPage = await admin.get(reportPath);
+    expect(reportPage.status()).toBe(200);
+    const reportHtml = await reportPage.text();
+    expect(reportHtml).toContain("تطبیق مصرف تماس");
+    expect(reportHtml).toContain("اختلاف شواهد رسانه‌ای و زمان ثبت‌شده جلسه");
+    expect(reportHtml).not.toContain(users.student);
+    expect(reportHtml).not.toContain(historicalLeave.eventId);
+    expect((await institute.get(reportPath)).status()).toBe(404);
+    await db.update(memberships).set({ status: "suspended" }).where(and(
+      eq(memberships.userId, users.admin), eq(memberships.role, "admin"),
+    ));
+    try {
+      expect(await getAdminCallReconciliation(users.admin, orderId, secondCallId)).toBeNull();
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.admin), eq(memberships.role, "admin"),
+      ));
+      await admin.dispose();
+    }
+    expect(await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, secondCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ))).toEqual(usageRows);
     await institute.dispose();
   });
 

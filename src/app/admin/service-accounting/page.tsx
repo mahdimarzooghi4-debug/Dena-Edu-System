@@ -10,6 +10,8 @@ import {
   type AdminServiceOrderStatus,
 } from "../../../server/admin/service-accounting";
 
+import { getAdminCallReconciliation, type ReconciliationIssue } from "../../../server/admin/service-call-reconciliation";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "خدمات و حسابداری | دنا", robots: { index: false, follow: false } };
@@ -30,7 +32,7 @@ const formatDate = (date: Date) => new Intl.DateTimeFormat("fa-IR", {
   dateStyle: "medium", timeZone: "Asia/Tehran",
 }).format(date);
 
-type SearchParams = Promise<{ status?: string; order?: string; page?: string }>;
+type SearchParams = Promise<{ status?: string; order?: string; page?: string; call?: string; callAfter?: string }>;
 
 export default async function AdminServiceAccountingPage({ searchParams }: { searchParams: SearchParams }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
@@ -42,6 +44,17 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
   const status = adminServiceOrderStatuses.find((item) => item === params.status);
   const overview = await getAdminServiceAccountingOverview(status, Number(params.page ?? 1));
   const selectedOrder = overview.orders.find((order) => order.id === params.order);
+  const reconciliation = selectedOrder
+    ? await getAdminCallReconciliation(actor.userId, selectedOrder.id, params.call, params.callAfter)
+    : null;
+  if (selectedOrder && !reconciliation) notFound();
+  const callHref = (call?: string, after?: string) => {
+    const query = new URLSearchParams({ page: String(overview.page), order: selectedOrder!.id });
+    if (status) query.set("status", status);
+    if (call) query.set("call", call);
+    if (after) query.set("callAfter", after);
+    return "/admin/service-accounting?" + query.toString() + "#call-reconciliation";
+  };
 
   const pageHref = (page: number) => `/admin/service-accounting?${status ? `status=${status}&` : ""}page=${page}`;
   const statusFilters: Array<AdminServiceOrderStatus | undefined> = [undefined, ...adminServiceOrderStatuses];
@@ -137,6 +150,34 @@ export default async function AdminServiceAccountingPage({ searchParams }: { sea
           <Detail label="شناسهٔ سفارش" value={selectedOrder.id} />
         </dl>
       </Card>}
+      {selectedOrder && reconciliation && <Card id="call-reconciliation" className="space-y-4 scroll-mt-6">
+        <h2 className="text-lg font-extrabold text-dena-deep">تطبیق مصرف تماس</h2>
+        <p className="text-sm leading-7 text-dena-muted">گزارش فقط‌خواندنی از شواهد موجود؛ نبود مغایرت به معنی کامل بودن رویدادهای رسانه‌ای نیست. هیچ اصلاح مالی از این صفحه انجام نمی‌شود.</p>
+        <ul className="space-y-2">
+          {reconciliation.calls.map(call => <li key={call.id}>
+            <Link href={callHref(call.id, params.callAfter)} aria-current={reconciliation.selectedCallId === call.id ? "page" : undefined}
+              className="break-all text-sm font-bold text-dena-brand hover:underline">
+              جلسه {formatDate(call.scheduledAt)} · {call.id}
+            </Link>
+          </li>)}
+        </ul>
+        {!reconciliation.calls.length && <p className="text-sm">جلسه‌ای در این برش وجود ندارد.</p>}
+        <nav className="flex flex-wrap gap-4 text-sm" aria-label="صفحه‌بندی جلسات تطبیق">
+          {params.callAfter && <Link href={callHref()} className="text-dena-brand">ابتدای فهرست</Link>}
+          {reconciliation.nextAfter && <Link href={callHref(undefined, reconciliation.nextAfter)} className="text-dena-brand">جلسات بعد</Link>}
+        </nav>
+        {params.call && !reconciliation.report && <p role="status">جلسه در برش فعلی سفارش یافت نشد.</p>}
+        {reconciliation.report && <div className="space-y-3">
+          <dl className="grid gap-3 sm:grid-cols-3">
+            <Detail label="زمان ثبت‌شده جلسه (ثانیه)" value={formatNumber(reconciliation.report.connectedSeconds)} />
+            <Detail label="بازمحاسبه شواهد (ثانیه)" value={reconciliation.report.reconstructedSeconds === null ? "قابل محاسبه نیست" : formatNumber(reconciliation.report.reconstructedSeconds)} />
+            <Detail label="مصرف دفتر (ثانیه)" value={reconciliation.report.ledgerSeconds === null ? "رکورد یکتای معتبر ندارد" : formatNumber(reconciliation.report.ledgerSeconds)} />
+          </dl>
+          {reconciliation.report.issues.length ? <ul className="list-disc space-y-1 pr-5 text-sm" aria-label="مغایرت‌های شناسایی‌شده">
+            {reconciliation.report.issues.map(issue => <li key={issue}>{reconciliationLabels[issue]}</li>)}
+          </ul> : <p className="text-sm">در شواهد بررسی‌شده مغایرتی شناسایی نشد؛ این نتیجه تأیید نهایی مالی نیست.</p>}
+        </div>}
+      </Card>}
     </main>
   </AdminShell>;
 }
@@ -150,3 +191,15 @@ function Detail({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-xl bg-dena-bg p-3"><dt className="text-xs text-dena-muted">{label}</dt>
     <dd className="mt-1 break-all text-sm font-bold text-dena-deep">{value}</dd></div>;
 }
+
+const reconciliationLabels: Record<ReconciliationIssue, string> = {
+  evidence_limit: "حجم شواهد از حد خواندن گزارش بیشتر است",
+  missing_terminal: "شاهد پایان رسانه موجود نیست",
+  multiple_terminals: "بیش از یک شاهد پایان رسانه",
+  ambiguous_second: "ترتیب رویدادهای متضاد در یک ثانیه نامشخص است",
+  multiple_consumes: "بیش از یک رکورد مصرف",
+  ledger_order_mismatch: "سفارش رکورد مصرف با سفارش جلسه یکسان نیست",
+  terminal_state_mismatch: "وضعیت جلسه با شاهد نهایی یا دفتر مصرف ناسازگار است",
+  projection_ledger_mismatch: "اختلاف زمان ثبت‌شده جلسه و دفتر مصرف",
+  evidence_projection_mismatch: "اختلاف شواهد رسانه‌ای و زمان ثبت‌شده جلسه",
+};
