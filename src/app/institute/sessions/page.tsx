@@ -27,7 +27,7 @@ export default async function InstituteSessionsPage({ searchParams }: {
       (cursor && !z.uuid().safeParse(cursor).success)) notFound();
   const status = rawStatus === "ready" || rawStatus === "withdrawn" ? rawStatus : undefined;
   if (rawStatus && !status) notFound();
-  const course = courseId ? await getInstituteCourseDetail(instituteIds, courseId) : null;
+  const course = courseId ? await getInstituteCourseDetail(actor.userId, instituteIds, courseId) : null;
   if (courseId && (!course || course.supervisionStatus !== "approved")) notFound();
   const result = await getInstituteSessionAssets(actor.userId, instituteIds, { courseId, query, status, cursor });
   const href = (nextCursor?: string) => {

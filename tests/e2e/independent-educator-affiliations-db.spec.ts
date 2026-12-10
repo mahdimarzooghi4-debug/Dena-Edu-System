@@ -425,7 +425,7 @@ test.describe("independent educator institute affiliations", () => {
     expect(instituteCourses.courses.some((course) =>
       course.courseId === ownedCourseId && course.ownerType === "institute" &&
       course.providerName === null && course.independentEducatorName === null)).toBe(true);
-    expect(await getInstituteCourseDetail([institutes.a], ownedCourseId)).toMatchObject({
+    expect(await getInstituteCourseDetail(users.instituteA, [institutes.a], ownedCourseId)).toMatchObject({
       courseId: ownedCourseId, ownerType: "institute", providerName: null,
       independentEducatorName: null, supervisionStatus: "approved",
     });
