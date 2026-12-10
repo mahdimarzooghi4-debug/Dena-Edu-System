@@ -43,3 +43,8 @@ Vitest گذارهای قانونی، امضا، ثبت درس و درخواست�
 ## تطبیق پیش‌نمایش عمومی PR #44
 
 مسیر عمومی `/student-demo` از `/student/demo` (نسخه session synthetic) و `/student` عملیاتی جداست. manifest مستقل `/student-demo-preview.webmanifest` و نصب `/student-demo/install` اضافه شده‌اند. Service Worker فقط navigation همان مسیر را در قطع شبکه با صفحه ثابت عمومی جایگزین می‌کند؛ هیچ پاسخ navigation یا API یا رسانه را cache نمی‌کند. نصب واقعی روی دستگاه تأیید نشده است. manifest عملیاتی و session synthetic تغییر نکرده‌اند. سیاست عرضه APK عمومی جداگانه حل نشده است.
+
+
+## Offline cache hardening
+
+Public showcase worker now embeds the fixed offline notice and returns it as a 503/no-store response only for a failed same-origin showcase GET navigation. It does not populate Cache Storage or fetch an offline document during installation. Online navigation uses fetch cache:no-store; activation removes the previously owned demo-offline and legacy student-shell cache namespaces without deleting unrelated caches. The legacy student worker also removes its old shell cache and bypasses HTTP cache for intercepted navigations; it is not newly registered in operational routes. Browser tests seed the old caches and an unrelated cache, verify cleanup/isolation and offline 503. These controls do not establish device installation acceptance, erase previously delivered data, or guarantee absence of all browser/network caching for non-navigation assets. APK release policy unchanged.

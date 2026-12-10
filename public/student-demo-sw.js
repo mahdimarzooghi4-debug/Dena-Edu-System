@@ -1,20 +1,16 @@
-/* Only an immutable public offline notice is cached. Never store navigation
- * responses, account information, API, payment, lesson media or form data. */
-const CACHE = "dena-public-demo-offline-v1";
-const OFFLINE = "/student-demo-offline.html";
+/* Public synthetic showcase: no Cache Storage writes, no cached navigation.
+ * The offline notice is embedded in the worker, not fetched from a URL. */
+const OFFLINE_HTML = "<!doctype html>\n<html lang=\"fa\" dir=\"rtl\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <meta name=\"theme-color\" content=\"#5b4ce2\" />\n    <title>ارتباط اینترنت برقرار نیست | دنا</title>\n    <style>\n      * { box-sizing: border-box; }\n      body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; color: #211b4f; background: #f7f6fb; font: 16px/2 sans-serif; text-align: center; }\n      main { width: min(100%, 420px); padding: 32px; border: 1px solid #e5e1f0; border-radius: 24px; background: white; }\n      a { display: inline-block; margin-top: 12px; padding: 8px 22px; border-radius: 12px; color: white; background: #5b4ce2; text-decoration: none; }\n    </style>\n  </head>\n  <body><main><h1>اینترنت در دسترس نیست</h1><p>این نسخه نمایشی به اینترنت نیاز دارد؛ محتوای درس و اطلاعات حساب آفلاین در دسترس نیستند. اتصال را بررسی و دوباره تلاش کنید.</p><a href=\"/student-demo\">تلاش دوباره</a></main></body>\n</html>\n";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await cache.add(new Request(OFFLINE, { cache: "reload", credentials: "omit" }));
-    await self.skipWaiting();
-  })());
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
+    // Remove only cache namespaces previously owned by Dena's student workers.
     for (const key of await caches.keys()) {
-      if ((key.startsWith("dena-public-demo-offline-") && key !== CACHE) || key === "dena-student-shell-v1") {
+      if (key.startsWith("dena-public-demo-offline-") || key === "dena-student-shell-v1") {
         await caches.delete(key);
       }
     }
@@ -29,10 +25,16 @@ self.addEventListener("fetch", (event) => {
       !(url.pathname === "/student-demo" || url.pathname.startsWith("/student-demo/"))) return;
   event.respondWith((async () => {
     try {
-      return await fetch(request);
+      return await fetch(request, { cache: "no-store" });
     } catch {
-      const cache = await caches.open(CACHE);
-      return (await cache.match(OFFLINE)) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      return new Response(OFFLINE_HTML, {
+        status: 503,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
   })());
 });

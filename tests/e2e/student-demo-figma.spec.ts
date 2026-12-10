@@ -131,6 +131,14 @@ test("consultation video page is an isolated interactive demo without live media
 });
 
 test("public demo PWA manifest and worker remain isolated from real student routes", async ({ page, context }) => {
+  // Seed the previous owned cache namespaces and a separate unrelated cache.
+  await page.goto("/");
+  await page.evaluate(async () => {
+    for (const name of ["dena-student-shell-v1", "dena-public-demo-offline-v1", "dena-public-demo-offline-v0", "unrelated-test-cache"]) {
+      const cache = await caches.open(name);
+      await cache.put("/cache-regression-sentinel", new Response("synthetic stale response"));
+    }
+  });
   await page.goto("/student-demo/install");
   await expect(page.getByRole("heading", { name: "دنا را روی گوشی نصب کن" })).toBeVisible();
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/student-demo-preview.webmanifest");
@@ -159,15 +167,15 @@ test("public demo PWA manifest and worker remain isolated from real student rout
   expect(registrations).toEqual([new URL("/student-demo", page.url()).href]);
   await page.goto("/student-demo/services");
   await expect(page.getByRole("heading", { name: "مرکز خدمات", level: 2, exact: true })).toBeVisible();
-  const cached = await page.evaluate(async () => {
-    const cache = await caches.open("dena-public-demo-offline-v1");
-    return (await cache.keys()).map(request => new URL(request.url).pathname);
-  });
-  expect(cached).toEqual(["/student-demo-offline.html"]);
+  const cacheNames = await page.evaluate(() => caches.keys());
+  expect(cacheNames).toEqual(["unrelated-test-cache"]);
   await context.setOffline(true);
   try {
-    await page.goto("/student-demo/install", { waitUntil: "domcontentloaded" });
+    const offline = await page.goto("/student-demo/install", { waitUntil: "domcontentloaded" });
+    expect(offline?.status()).toBe(503);
+    expect(offline?.headers()["cache-control"]).toBe("no-store");
     await expect(page.getByRole("heading", { name: "اینترنت در دسترس نیست" })).toBeVisible();
+    expect(await page.evaluate(() => caches.keys())).toEqual(["unrelated-test-cache"]);
   } finally { await context.setOffline(false); }
   await page.goto("/");
   expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
