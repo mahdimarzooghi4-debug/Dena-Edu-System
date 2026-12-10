@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getInstituteCourseDetail } from "../../src/server/institute/course-detail";
 import {
   auditLogs, courses, memberships, session, supervisionEvents, supervisionGrants,
   user, verifiedEntities,
@@ -680,11 +681,15 @@ test.describe("course-scoped provider requests and independent institute decisio
       "approved", "rejected", "requested", "requested", "revoked",
     ]);
 
+    // Simulate stale session-derived institute IDs at the service boundary.
+    expect(await getInstituteCourseDetail(users.institute, [scopes.institute], a)).not.toBeNull();
+    expect(await getInstituteCourseDetail(users.otherInstitute, [scopes.institute], a)).toBeNull();
     await db.update(memberships).set({ status: "suspended" })
       .where(and(
         eq(memberships.userId, users.institute),
         eq(memberships.role, "institute"),
       ));
+    expect(await getInstituteCourseDetail(users.institute, [scopes.institute], a)).toBeNull();
     expect((await institute.get("/api/institute/supervision")).status()).toBe(401);
     const suspendedInstitute = await institute.get("/institute", {
       maxRedirects: 0,

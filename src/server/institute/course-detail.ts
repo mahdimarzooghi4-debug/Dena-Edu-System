@@ -1,17 +1,18 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
-  coursePracticeQuestions, courses, independentEducatorProfiles,
+  coursePracticeQuestions, courses, independentEducatorProfiles, memberships,
   privateMediaAssets, studentEnrollments, supervisionGrants, verifiedEntities,
 } from "../../db/schema";
 
-/** Read-only, institute-scoped course metadata. The caller derives scopes
- * from the active Better Auth session, not a user-provided role or institute ID.
+/** Read-only, institute-scoped course metadata. Session-derived scopes are
+ * only candidates; the actor must still hold the exact active membership in
+ * the database snapshot used for the read.
  * Approval, review and access to learner media remain separate permissions.
  * Never select private notes, student attempts, storage keys or evidence.
  */
 export async function getInstituteCourseDetail(
-  instituteIds: readonly string[], courseId: string,
+  actorUserId: string, instituteIds: readonly string[], courseId: string,
 ) {
   if (!instituteIds.length) return null;
   return getDb().transaction(async (db) => {
@@ -36,6 +37,11 @@ export async function getInstituteCourseDetail(
     )).where(and(
       eq(courses.id, courseId),
       inArray(supervisionGrants.instituteId, [...instituteIds]),
+      sql<boolean>`exists (select 1 from ${memberships}
+        where ${memberships.userId} = ${actorUserId}
+          and ${memberships.role} = 'institute'
+          and ${memberships.status} = 'active'
+          and ${memberships.instituteId} = ${supervisionGrants.instituteId})`,
     )).limit(1);
     if (!course) return null;
     const [[assets], [question], enrollment] = await Promise.all([

@@ -27,7 +27,7 @@ export default async function InstituteLearningAssessmentsPage({
   const instituteIds = [...new Set(actor.memberships.flatMap((entry) =>
     entry.role === "institute" ? [entry.instituteId] : []))];
   const [course, state] = await Promise.all([
-    getInstituteCourseDetail(instituteIds, courseId),
+    getInstituteCourseDetail(actor.userId, instituteIds, courseId),
     getInstituteLearningAssessments(actor.userId, courseId),
   ]);
   if (!course || !state) notFound();

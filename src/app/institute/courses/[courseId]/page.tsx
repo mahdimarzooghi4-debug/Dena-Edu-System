@@ -42,7 +42,7 @@ export default async function InstituteCoursePage({
   if (!z.uuid().safeParse(courseId).success) notFound();
   const scopes = [...new Set(actor.memberships.flatMap((membership) =>
     membership.role === "institute" ? [membership.instituteId] : []))];
-  const course = await getInstituteCourseDetail(scopes, courseId);
+  const course = await getInstituteCourseDetail(actor.userId, scopes, courseId);
   if (!course) notFound();
   const team = await getInstituteCourseTeam(actor.userId, courseId);
   if (!team) notFound();

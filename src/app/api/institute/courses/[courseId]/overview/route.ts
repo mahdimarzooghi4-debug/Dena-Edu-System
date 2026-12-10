@@ -26,7 +26,7 @@ export async function GET(
       status: 404, headers: noStore,
     });
   }
-  const course = await getInstituteCourseDetail(ids, courseId);
+  const course = await getInstituteCourseDetail(actor.userId, ids, courseId);
   if (!course) return NextResponse.json({ error: "Not found" }, {
     status: 404, headers: noStore,
   });
