@@ -626,11 +626,31 @@ test.describe("institute service order guardian consent", () => {
       .where(eq(instituteServiceCalls.id, serviceCallId));
     const studentEnds = await client("student");
     const endPath = `/api/student/service-calls/${serviceCallId}/end`;
-    const studentEnded = await post(studentEnds, endPath, {});
+    // Simulate an ambiguous gateway failure before sending the real end action.
+    // No camera, microphone, or LiveKit connection is required to end a session.
+    await page.route(`**${endPath}`, (route) => route.fulfill({ status: 503, json: { error: "Gateway unavailable" } }));
+    await liveCall.getByRole("button", { name: "پایان جلسه", exact: true }).click();
+    await liveCall.getByRole("button", { name: "تأیید پایان جلسه" }).click();
+    await expect(liveCall.getByRole("button", { name: "تلاش مجدد برای پایان جلسه" })).toBeEnabled();
+    await expect(liveCall.getByRole("button", { name: "ورود به جلسه" })).toHaveCount(0);
+    await page.unroute(`**${endPath}`);
+    await page.reload();
+    await liveCall.getByRole("button", { name: "پایان جلسه", exact: true }).click();
+    const studentEndResponse = page.waitForResponse((response) => response.url().endsWith(endPath) && response.request().method() === "POST");
+    await liveCall.getByRole("button", { name: "تأیید پایان جلسه" }).click();
+    const studentEnded = await studentEndResponse;
     expect(studentEnded.status()).toBe(200);
     expect(await studentEnded.json()).toMatchObject({
       call: { id: serviceCallId, status: "ended", duplicate: false },
     });
+    await page.reload();
+    const recovery = page.getByRole("region", { name: "بازیابی پایان جلسه" });
+    await expect(recovery).toBeVisible();
+    await expect(page.getByRole("region", { name: "تماس زنده" })).toHaveCount(0);
+    const replayResponse = page.waitForResponse((response) => response.url().endsWith(endPath) && response.request().method() === "POST");
+    await recovery.getByRole("button", { name: "تلاش مجدد برای بستن اتاق" }).click();
+    expect(await (await replayResponse).json()).toMatchObject({ call: { id: serviceCallId, status: "ended", duplicate: true } });
+    await expect(recovery.getByRole("status")).toHaveText("پایان جلسه از سرور تأیید شد.");
     expect(await (await post(studentEnds, endPath, {})).json()).toMatchObject({
       call: { id: serviceCallId, status: "ended", duplicate: true },
     });

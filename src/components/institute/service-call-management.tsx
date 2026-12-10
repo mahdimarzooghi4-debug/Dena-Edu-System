@@ -86,7 +86,7 @@ export function InstituteServiceCallManagement({
     }
   }
 
-  async function transition(callId: string, action: "start" | "end" | "cancel" | "no_show") {
+  async function transition(callId: string, action: "start" | "cancel" | "no_show") {
     if (pending.current) return;
     if (action === "no_show" && !window.confirm("عدم حضور برای این نوبت به‌صورت دستی ثبت شود؟ سهمیه و بازپرداخت خودکار تغییر نمی‌کند.")) return;
     pending.current = true;
@@ -108,7 +108,7 @@ export function InstituteServiceCallManagement({
         return;
       }
       setMessage(action === "start" ? "جلسه شروع شد."
-        : action === "end" ? "پایان جلسه ثبت شد." : action === "no_show" ? "عدم حضور ثبت شد." : "جلسه لغو شد.");
+        : action === "no_show" ? "عدم حضور ثبت شد." : "جلسه لغو شد.");
       router.refresh();
     } catch {
       setMessage("ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.");
@@ -145,14 +145,9 @@ export function InstituteServiceCallManagement({
               ثبت عدم حضور
             </button>
           </>}
-          {call.status === "started" && <button type="button" disabled={busy}
-            onClick={() => void transition(call.id, "end")}
-            className="min-h-10 rounded-lg bg-dena-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
-            ثبت پایان جلسه
-          </button>}
         </div>
-        {call.status === "started" && <div className="w-full">
-          <LiveKitCallRoom callId={call.id} role="institute" />
+        {(call.status === "started" || call.status === "ended") && <div className="w-full">
+          <LiveKitCallRoom key={`${call.id}:${call.status}`} callId={call.id} role="institute" status={call.status} />
         </div>}
       </li>)}
     </ul> : <p className="text-sm text-dena-muted">برای این سفارش هنوز جلسه‌ای ثبت نشده است.</p>}

@@ -2,12 +2,16 @@
 
 import { ConnectionState, Room, RoomEvent, VideoPresets } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CallRoomAttempt } from "./call-room-attempt";
 import { classifyCallEnd, serviceCallEndRequest, type CallRoomRole } from "./call-room-end";
 
-type Props = { callId: string; role: CallRoomRole };
+type Props = { callId: string; role: CallRoomRole; status: "started" | "ended" };
 
-export function LiveKitCallRoom({ callId, role }: Props) {
+export function LiveKitCallRoom({ callId, role, status }: Props) {
+  const router = useRouter();
+  const mounted = useRef(false);
+  const recoveryOnly = status === "ended";
   const attemptRef = useRef<CallRoomAttempt<Room> | null>(null);
   const localRef = useRef<HTMLDivElement>(null);
   const remoteRef = useRef<HTMLDivElement>(null);
@@ -20,15 +24,19 @@ export function LiveKitCallRoom({ callId, role }: Props) {
   const [microphoneEnabled, setMicrophoneEnabled] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
-  const [connectionLabel, setConnectionLabel] = useState("آمادهٔ ورود");
+  const [connectionLabel, setConnectionLabel] = useState(recoveryOnly ? "پایان جلسه ثبت شده است؛ وضعیت بستن اتاق جداگانه است." : "آمادهٔ ورود");
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [message, setMessage] = useState("");
 
-  useEffect(() => () => {
-    const attempt = attemptRef.current;
-    attemptRef.current = null;
-    attempt?.cancel();
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const attempt = attemptRef.current;
+      attemptRef.current = null;
+      attempt?.cancel();
+    };
   }, []);
 
   useEffect(() => {
@@ -59,7 +67,7 @@ export function LiveKitCallRoom({ callId, role }: Props) {
   }
 
   async function join() {
-    if (!confirmed || busy || connected || endState !== "idle" || endInFlight.current || attemptRef.current?.active) return;
+    if (recoveryOnly || !confirmed || busy || connected || endState !== "idle" || endInFlight.current || attemptRef.current?.active) return;
     const attempt = new CallRoomAttempt<Room>((room) => {
       // Stop any tracks that resolved after cancellation as well as closing the room.
       for (const publication of room.localParticipant.trackPublications.values()) {
@@ -177,8 +185,9 @@ export function LiveKitCallRoom({ callId, role }: Props) {
 
   async function endCall() {
     const attempt = attemptRef.current;
-    if (busy || endInFlight.current || !attempt || endState === "ended") return;
-    if (endState === "idle" && (!connected || !endConfirm)) return;
+    if (busy || endInFlight.current || endState === "ended") return;
+    if (!recoveryOnly && endState === "idle" && !endConfirm) return;
+    const current = () => mounted.current && attemptRef.current === attempt;
     endInFlight.current = true;
     setEndState("pending");
     setEndConfirm(false);
@@ -186,7 +195,7 @@ export function LiveKitCallRoom({ callId, role }: Props) {
     setMessage("");
     // User confirmed ending: stop local media immediately, independently of
     // whether the server acknowledges the end or closes the remote room.
-    attempt.cancel();
+    attempt?.cancel();
     localRef.current?.replaceChildren();
     remoteRef.current?.replaceChildren();
     setConnected(false);
@@ -194,7 +203,7 @@ export function LiveKitCallRoom({ callId, role }: Props) {
     setCameraEnabled(false);
     setConnectedAt(null);
     setElapsedSeconds(0);
-    setConnectionLabel("ارتباط محلی قطع شد؛ در انتظار تأیید پایان جلسه");
+    setConnectionLabel("ارتباط محلی برقرار نیست؛ در انتظار تأیید پایان جلسه");
     try {
       const request = serviceCallEndRequest(callId, role);
       const response = await fetch(request.url, {
@@ -205,7 +214,7 @@ export function LiveKitCallRoom({ callId, role }: Props) {
         body: request.body,
       });
       const body: unknown = await response.json().catch(() => null);
-      if (attemptRef.current !== attempt) return;
+      if (!current()) return;
       const result = classifyCallEnd(response.status, body, callId);
       if (result !== "confirmed") {
         setMessage(result === "media_shutdown_failed"
@@ -216,11 +225,12 @@ export function LiveKitCallRoom({ callId, role }: Props) {
       setEndState("ended");
       setConnectionLabel("جلسه پایان یافت");
       setMessage("پایان جلسه از سرور تأیید شد.");
+      if (!recoveryOnly) router.refresh();
     } catch {
-      if (attemptRef.current === attempt) setMessage("ارتباط محلی قطع است؛ نتیجه پایان جلسه در سرور نامشخص است. دوباره تلاش کنید.");
+      if (current()) setMessage("ارتباط محلی قطع است؛ نتیجه پایان جلسه در سرور نامشخص است. دوباره تلاش کنید.");
     } finally {
       endInFlight.current = false;
-      if (attemptRef.current === attempt) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
 
@@ -263,6 +273,15 @@ export function LiveKitCallRoom({ callId, role }: Props) {
     }
   }
 
+  if (recoveryOnly) return <section aria-label="بازیابی پایان جلسه" className="space-y-2 rounded-lg border border-dena-line p-3">
+    <p className="text-sm text-dena-muted" aria-live="polite">{connectionLabel}</p>
+    {endState !== "ended" && <button type="button" disabled={busy} onClick={() => void endCall()}
+      className="min-h-10 rounded-lg border border-dena-line px-3 py-2 text-sm font-bold text-dena-deep disabled:opacity-50">
+      {busy ? "در حال تأیید پایان جلسه…" : "تلاش مجدد برای بستن اتاق"}
+    </button>}
+    {message && <p role="status" className="text-sm text-dena-muted">{message}</p>}
+  </section>;
+
   return <section aria-label="تماس زندهٔ جلسه" className="space-y-3 rounded-xl border border-dena-lavender p-4">
     <h5 className="font-bold text-dena-deep">تماس زنده</h5>
     {!connected && endState === "idle" && <label className="flex items-start gap-2 text-sm leading-7 text-dena-muted">
@@ -303,13 +322,13 @@ export function LiveKitCallRoom({ callId, role }: Props) {
           className="min-h-11 rounded-lg border border-dena-line px-4 py-2 text-sm font-bold text-dena-deep disabled:opacity-50">
           {cameraEnabled ? "خاموش‌کردن دوربین" : "روشن‌کردن دوربین"}
         </button>
-        <button type="button" onClick={() => setEndConfirm(true)}
-          className="min-h-11 rounded-lg border border-dena-line px-4 py-2 text-sm font-bold text-dena-deep">
-          پایان جلسه
-        </button>
       </>}
+      {endState === "idle" && <button type="button" disabled={busy} onClick={() => setEndConfirm(true)}
+        className="min-h-11 rounded-lg border border-dena-line px-4 py-2 text-sm font-bold text-dena-deep disabled:opacity-50">
+        پایان جلسه
+      </button>}
     </div>
-    {connected && endConfirm && <div role="alertdialog" aria-labelledby={`end-call-title-${callId}`}
+    {endState === "idle" && endConfirm && <div role="alertdialog" aria-labelledby={`end-call-title-${callId}`}
       aria-describedby={`end-call-description-${callId}`} className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
       <h6 id={`end-call-title-${callId}`} className="font-bold text-dena-deep">پایان جلسه برای هر دو نفر؟</h6>
       <p id={`end-call-description-${callId}`} className="text-sm leading-6 text-dena-muted">

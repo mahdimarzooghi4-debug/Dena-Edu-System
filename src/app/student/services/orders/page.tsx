@@ -110,8 +110,8 @@ export default async function StudentServiceOrdersPage() {
                   <p className="text-xs text-dena-muted">یادداشت خصوصی مشاور در این بخش نمایش داده نمی‌شود.</p>
                 </section>}
               </div>)}
-              {order.calls.filter((call) => call.status === "started").map((call) =>
-                <LiveKitCallRoom key={call.id} callId={call.id} role="student" />)}
+              {order.calls.map((call) => (call.status === "started" || call.status === "ended") &&
+                <LiveKitCallRoom key={`${call.id}:${call.status}`} callId={call.id} role="student" status={call.status} />)}
             </section>}
 
             <Link href={`/student/services/orders/${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
