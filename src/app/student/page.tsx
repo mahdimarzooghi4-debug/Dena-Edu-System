@@ -164,6 +164,11 @@ export default async function StudentHomePage() {
                 <p className="text-xs leading-6 text-dena-muted">
                   ویدئوهای علامت‌خورده به انتخاب خودت صرفاً نشانگر انتخابی تو هستند و اثبات تماشا یا یادگیری نیستند.
                 </p>
+                {featuredCourse.practice.state === "answered" && (
+                  <p className="text-xs leading-6 text-dena-muted">
+                    پاسخ تمرین کوتاه تو ثبت شده است.
+                  </p>
+                )}
               </div>
               <div className="flex justify-start">
                 <Link href={featuredAction.href} className={buttonClassName()}>
@@ -316,6 +321,7 @@ export default async function StudentHomePage() {
               </Link>
               <h2 className="text-xl font-extrabold text-dena-ink">مسیر رشد من</h2>
             </div>
+            <p className="text-xs font-semibold text-dena-muted">این هفته (از شنبه به وقت تهران)</p>
             <p className="text-sm font-bold leading-7 text-dena-ink">
               این هفته: {progressOverview.weeklyMarkedVideos.toLocaleString("fa-IR")} ویدئو را خودت تکمیل‌شده علامت زدی / {progressOverview.weeklyAnsweredPractices.toLocaleString("fa-IR")} تمرین پاسخ دادی.
             </p>

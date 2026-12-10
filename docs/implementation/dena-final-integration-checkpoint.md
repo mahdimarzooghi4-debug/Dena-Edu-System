@@ -200,3 +200,8 @@ The first CI after the student-home layout change reported one database-backed b
 ### Regression correction — self-reported progress wording
 
 The next course-shard run passed the pre-enrollment empty-state assertion and reported one further existing contract assertion in `student-private-media-db.spec.ts`: the dashboard must retain the phrase `علامت‌خورده به انتخاب خودت` when presenting the student's own video markers. Restored that exact wording and kept the explicit caveat that the marker is not evidence of playback or learning. The course shard had 26 passing tests and stopped after this single assertion; five later tests did not run. Auth and operations shards passed. Fix only this existing display contract, then rerun the full exact-head suite.
+
+
+### Regression correction — preserve progress and practice display contracts
+
+The existing database-backed student media suite also asserts the established home copy for an answered approved practice (`پاسخ تمرین کوتاه تو ثبت شده است.`) and the Tehran Saturday week boundary label (`این هفته (از شنبه به وقت تهران)`). Restored both in the matching live-data states; no progress calculation or practice decision changed. These are preservation fixes for the dashboard refactor, not new business semantics.
