@@ -783,6 +783,31 @@ test.describe("institute service order guardian consent", () => {
       }));
     }
     expect(secondPresenceResults.at(-1)).toMatchObject({ connectedSeconds: 21, duplicate: false });
+
+    // A delayed historical leave would reconstruct only 10 seconds, but
+    // must not silently overwrite the already finalized 21-second projection.
+    const historicalLeave = {
+      eventId: `historical-leave-${randomUUID()}`, callId: secondCallId,
+      identity: users.student, kind: "left" as const,
+      occurredAt: new Date(secondPresenceStart + 15_000),
+    };
+    expect(await recordLiveKitPresenceEvent(historicalLeave)).toMatchObject({
+      connectedSeconds: 21, duplicate: false, ignored: false,
+    });
+    expect(await recordLiveKitPresenceEvent(historicalLeave)).toMatchObject({
+      connectedSeconds: 21, duplicate: true,
+    });
+    const [historicalEvidence] = await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.providerEventId, historicalLeave.eventId),
+    );
+    expect(historicalEvidence).toMatchObject({
+      serviceCallId: secondCallId, participantUserId: users.student,
+      kind: "left", occurredAt: historicalLeave.occurredAt,
+    });
+    const [finalizedCall] = await db.select().from(instituteServiceCalls).where(
+      eq(instituteServiceCalls.id, secondCallId),
+    );
+    expect(finalizedCall).toMatchObject({ connectedSeconds: 21, status: "ended" });
     const lateJoin = {
       eventId: `late-rejoin-${randomUUID()}`, callId: secondCallId,
       identity: users.student, kind: "joined" as const,
@@ -842,6 +867,40 @@ test.describe("institute service order guardian consent", () => {
     expect(institutePage).toContain("جلسه‌های خدمت");
     expect(institutePage).toContain("مصرف ثبت‌شده");
     expect(institutePage).toContain("۳۸ ثانیه");
+
+    // A finished room with no overlap has no positive consume row, but
+    // another usage writer still must not create one for the same call.
+    const zeroSchedule = new Date(Date.now() + 180_000).toISOString();
+    const zeroCreated = await post(institute, path, {
+      scheduledAt: zeroSchedule, idempotencyKey: randomUUID(),
+    });
+    expect(zeroCreated.status()).toBe(201);
+    const zeroCallId = (await zeroCreated.json()).call.id as string;
+    createdServiceCallIds.push(zeroCallId);
+    await startInstituteServiceCall(
+      users.institute, zeroCallId, new Date(Date.parse(zeroSchedule) + 1_000),
+    );
+    const zeroFinish = {
+      eventId: `zero-finish-${randomUUID()}`, callId: zeroCallId,
+      identity: null, kind: "room_finished" as const,
+      occurredAt: new Date(Math.ceil((Date.parse(zeroSchedule) + 2_000) / 1_000) * 1_000),
+    };
+    expect(await recordLiveKitPresenceEvent(zeroFinish)).toMatchObject({
+      connectedSeconds: 0, duplicate: false,
+    });
+    expect(await recordLiveKitPresenceEvent({
+      ...zeroFinish, eventId: `zero-finish-repeat-${randomUUID()}`,
+    })).toMatchObject({ connectedSeconds: 0, ignored: true });
+    await expect(recordInstituteServiceCallUsage({
+      providerId: "livekit", event: {
+        callId: zeroCallId, eventId: `zero-alternate-usage-${randomUUID()}`,
+        state: "ended", billableSeconds: 1,
+      },
+    })).rejects.toMatchObject({ kind: "event_reused" });
+    expect(await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, zeroCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ))).toHaveLength(0);
     await institute.dispose();
   });
 

@@ -121,3 +121,8 @@ or Stage network test has already been provisioned.
 ### Reactive denied-join handling
 
 A verified join in a known ineligible call (wrong lifecycle, unpaid or missing required consent, or expired started-call service validity) requests room shutdown. A join with missing current scoped membership in a still-valid started call requests removal of the exact participant instead of deleting the entire room. Neither branch books the rejected presence event; a replay rechecks current authority. Room Service failure propagates to the webhook retry boundary. This does not revoke a self-hosted JWT, prevent pre-webhook access, guarantee delivery or settle prior unrecorded presence. Real server tests remain required. See [Room Service SDK](https://docs.livekit.io/reference/server-sdk-js/classes/RoomServiceClient.html) and [token limitations](https://docs.livekit.io/frontends/reference/tokens-grants/).
+
+
+### Finalized usage and delayed evidence
+
+A recorded room_finished, including zero overlap, or an existing consume marks the settlement boundary. Eligible authenticated late presence can still be retained, but does not silently recalculate the finalized call projection or debit. The alternate verified usage writer cannot settle a call already finalized by presence. A discrepancy between historical evidence and final usage requires explicit reconciliation; no automatic correction or completeness guarantee is made. Late events without sufficient identity evidence remain rejected by existing checks.

@@ -199,26 +199,24 @@ export async function recordLiveKitPresenceEvent(input: {
       };
     }
 
-    // Provider delivery identity is not appointment settlement identity.
-    // The existing order/call locks serialize both usage writers. A recreated
-    // room must not settle the same appointment again, even with a new ID.
+    // Settlement identity belongs to the appointment, not the delivery.
+    // Read both terminal evidence and ledger under the existing order/call
+    // locks. A zero-overlap terminal event is also a settlement boundary.
+    const [finished] = await tx.select({ id: serviceCallMediaEvents.id })
+      .from(serviceCallMediaEvents).where(and(
+        eq(serviceCallMediaEvents.serviceCallId, call.id),
+        eq(serviceCallMediaEvents.kind, "room_finished"),
+      )).limit(1);
+    const [settled] = await tx.select({ id: serviceTimeLedger.id })
+      .from(serviceTimeLedger).where(and(
+        eq(serviceTimeLedger.serviceSessionId, call.id),
+        eq(serviceTimeLedger.eventType, "consume"),
+      )).limit(1);
     if (input.kind === "room_finished") {
-      const [finished] = await tx.select({ id: serviceCallMediaEvents.id })
-        .from(serviceCallMediaEvents).where(and(
-          eq(serviceCallMediaEvents.serviceCallId, call.id),
-          eq(serviceCallMediaEvents.kind, "room_finished"),
-        )).limit(1);
       if (finished) return {
         callId: call.id, connectedSeconds: call.connectedSeconds,
         duplicate: false, ignored: true, shouldEndRoom: false,
       };
-      // The first terminal event is also guarded against an existing consume
-      // from the separate verified-usage adapter.
-      const [settled] = await tx.select({ id: serviceTimeLedger.id })
-        .from(serviceTimeLedger).where(and(
-          eq(serviceTimeLedger.serviceSessionId, call.id),
-          eq(serviceTimeLedger.eventType, "consume"),
-        )).limit(1);
       if (settled) throw new LiveKitUsageEventError("event_reused");
     }
 
@@ -250,6 +248,16 @@ export async function recordLiveKitPresenceEvent(input: {
       kind: input.kind,
       occurredAt: input.occurredAt,
     });
+    // Preserve authenticated, eligible late evidence but never rewrite the
+    // finalized call projection or ledger from an incomplete/reordered stream.
+    // Reconciliation can compare the persisted evidence with the settlement;
+    // a later correction requires its own authorized financial contract.
+    if (finished || settled) return {
+      callId: call.id, connectedSeconds: call.connectedSeconds,
+      duplicate: false, ignored: false,
+      shouldEndRoom: call.status === "ended" && input.kind === "joined",
+    };
+
     const events = await tx.select({
       id: serviceCallMediaEvents.providerEventId,
       participantRole: serviceCallMediaEvents.participantRole,
