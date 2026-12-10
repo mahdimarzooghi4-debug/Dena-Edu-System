@@ -195,3 +195,8 @@ Prior exact HEAD `6256ea362f195a3026a99c659eaa079523e63f4d` had both Foundation 
 ### Regression correction — existing empty-course contract
 
 The first CI after the student-home layout change reported one database-backed browser assertion in `student-private-media-db.spec.ts`: the pre-enrollment empty state must retain the existing phrase `فعلاً دورهٔ قابل ادامه‌ای نداری`. The layout refactor had replaced that user-facing phrase. Restored the established wording without changing access, enrollment or progress behavior. Other course-shard tests passed (23 passed, 8 not run after first failure); auth and operations DB shards passed. Foundation and Android results for the same head were still running at the time of this correction; verify them and the new exact-head CI.
+
+
+### Regression correction — self-reported progress wording
+
+The next course-shard run passed the pre-enrollment empty-state assertion and reported one further existing contract assertion in `student-private-media-db.spec.ts`: the dashboard must retain the phrase `علامت‌خورده به انتخاب خودت` when presenting the student's own video markers. Restored that exact wording and kept the explicit caveat that the marker is not evidence of playback or learning. The course shard had 26 passing tests and stopped after this single assertion; five later tests did not run. Auth and operations shards passed. Fix only this existing display contract, then rerun the full exact-head suite.

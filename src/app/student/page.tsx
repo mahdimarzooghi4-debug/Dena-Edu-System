@@ -162,7 +162,7 @@ export default async function StudentHomePage() {
                   />
                 </div>
                 <p className="text-xs leading-6 text-dena-muted">
-                  این شمار بر اساس علامت‌های تکمیل انتخابی خودت است و اثبات تماشا یا یادگیری نیست.
+                  ویدئوهای علامت‌خورده به انتخاب خودت صرفاً نشانگر انتخابی تو هستند و اثبات تماشا یا یادگیری نیستند.
                 </p>
               </div>
               <div className="flex justify-start">
