@@ -3,13 +3,11 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "../../components/ui/card";
 import { buttonClassName } from "../../components/ui/button";
-import { SectionHeading } from "../../components/ui/section-heading";
 import { StudentShell } from "../../components/student/student-shell";
 import { getServerAccessContext } from "../../server/access/actor";
 import { getStudentProgressOverview } from "../../server/student/progress-overview";
 import { nextStudentCourseAction } from "../../server/student/next-action";
 import { getStudentExamCatalog } from "../../server/assessments/exam-management";
-import { StudentExamCard } from "../../components/student/student-exam-card";
 import { getStudentProfile } from "../../server/student/profile";
 
 export const runtime = "nodejs";
@@ -19,14 +17,46 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+function progressPercent(marked: number, ready: number) {
+  return ready > 0 ? Math.min(100, Math.round((marked / ready) * 100)) : 0;
+}
+
+function displayExamDate(value: Date) {
+  return new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran",
+  }).format(value);
+}
+
+function examHref(exam: {
+  id: string; attemptId: string | null; latestAttemptId: string | null;
+}) {
+  const attemptId = exam.attemptId ?? exam.latestAttemptId;
+  return attemptId
+    ? "/student/exams/" + encodeURIComponent(exam.id) + "/attempt/" + encodeURIComponent(attemptId)
+    : "/student/exams/" + encodeURIComponent(exam.id);
+}
+
+function examStatusLabel(exam: {
+  attemptStatus: "in_progress" | "submitted" | "expired" | null;
+  canStart: boolean;
+}) {
+  if (exam.attemptStatus === "in_progress") return "در حال انجام";
+  if (exam.attemptStatus === "submitted") return "نتیجه ثبت‌شده";
+  if (exam.attemptStatus === "expired") return "زمان تلاش پایان یافت";
+  return exam.canStart ? "آماده انجام" : "برنامه‌ریزی‌شده";
+}
+
+function examActionLabel(exam: {
+  attemptId: string | null; latestAttemptId: string | null; canStart: boolean;
+}) {
+  if (exam.attemptId) return "ادامه آزمون";
+  if (exam.latestAttemptId) return "مشاهده نتیجه";
+  return exam.canStart ? "شروع آزمون" : "مشاهده جزئیات";
+}
+
 export default async function StudentHomePage() {
-  if (
-    !process.env.DATABASE_URL ||
-    !process.env.BETTER_AUTH_SECRET ||
-    !process.env.BETTER_AUTH_URL
-  ) {
-    redirect("/login");
-  }
+  if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
+      !process.env.BETTER_AUTH_URL) redirect("/login");
 
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
@@ -37,9 +67,8 @@ export default async function StudentHomePage() {
     getStudentExamCatalog(actor.userId),
     getStudentProfile(actor.userId),
   ]);
-  const { courses, hasMore } = progressOverview;
+  const courses = progressOverview.courses;
   const exams = examCatalog?.exams ?? [];
-  const countLabel = hasMore ? "۲۰+" : courses.length.toLocaleString("fa-IR");
   const featuredCourse = courses[0];
   const featuredAction = featuredCourse
     ? nextStudentCourseAction(
@@ -49,312 +78,290 @@ export default async function StudentHomePage() {
       featuredCourse.practice.state,
     )
     : null;
-  const progressPercent = (marked: number, ready: number) => ready > 0
-    ? Math.min(100, Math.round((marked / ready) * 100))
-    : 0;
+  const now = new Date();
+  const nextExam =
+    exams.find((exam) => exam.eligible && exam.attemptStatus === "in_progress") ??
+    exams.find((exam) => exam.eligible && exam.canStart) ??
+    exams.find((exam) => exam.eligible && exam.status === "published" && exam.endsAt >= now);
+  const homeExams = exams.filter((exam) => exam.eligible || exam.latestAttemptId).slice(0, 3);
+  const displayedProgress = progressPercent(
+    progressOverview.displayedMarkedVideos,
+    progressOverview.displayedReadyVideos,
+  );
 
   return (
     <StudentShell active="home" title="خانه من">
-      <div className="space-y-7">
-        <section
-          aria-labelledby="student-home-title"
-          className="relative isolate overflow-hidden rounded-[24px] bg-gradient-to-l from-[#21166f] via-[#4938c8] to-[#6251ed] px-5 py-6 text-white md:px-8 md:py-8"
-        >
-          <div aria-hidden="true" className="absolute -left-12 -top-20 -z-10 size-56 rounded-full border-[34px] border-white/5" />
-          <p className="text-sm font-bold text-indigo-100">خانه من در دنا</p>
-          <h2
-            id="student-home-title"
-            className="mt-2 text-[26px] font-extrabold leading-relaxed break-words text-white md:text-[31px]"
-          >
+      <div className="space-y-8">
+        <section aria-labelledby="student-home-greeting" className="space-y-2 text-right">
+          <h2 id="student-home-greeting" className="text-[28px] font-extrabold leading-relaxed text-dena-ink md:text-[32px]">
             سلام، {profile?.name || "به دنا خوش آمدی"} 👋
           </h2>
-          <p className="mt-2 max-w-3xl text-sm leading-8 text-indigo-100">
-            آماده‌ای مسیر یادگیری‌ات را ادامه بدهی؟ فقط دوره‌های مجاز و محتوای آماده نمایش داده می‌شوند.
+          <p className="text-base leading-7 text-dena-muted">
+            آماده‌ای مسیر امروزت رو ادامه بدی؟
           </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/student/courses" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#3729a8]">
-              دوره‌های من
-            </Link>
-            <Link href="/student/ai-tutor" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              معلم هوشمند
-            </Link>
-            <Link href="/student/progress" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              پیگیری یادگیری
-            </Link>
-            <Link href="/student/assessments" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              آزمون‌ها و ارزیابی‌ها
-            </Link>
-            <Link href="/student/notifications" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              اعلان‌ها
-            </Link>
-            <Link href="/student/elite-club" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              باشگاه نخبگان
-            </Link>
-            <Link href="/student/services" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-bold text-white">
-              مرکز خدمات
-            </Link>
-          </div>
         </section>
 
-        <section aria-labelledby="student-ai-tutor" className="rounded-[22px] border border-dena-border bg-white p-6 shadow-[0_8px_12px_rgba(91,76,226,0.08)] md:p-7">
+        <section aria-labelledby="student-ai-tutor" className="space-y-4 rounded-[20px] border border-dena-border bg-white p-6">
           <div className="flex flex-wrap items-start justify-between gap-5">
-            <div className="max-w-3xl">
-              <p className="text-sm font-bold text-dena-brand">همراه یادگیری دنا</p>
-              <h2 id="student-ai-tutor" className="mt-2 text-xl font-extrabold text-dena-ink md:text-2xl">
+            <span className="shrink-0 rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">
+              در حال آماده‌سازی
+            </span>
+            <div className="min-w-0 flex-1 text-right">
+              <h2 id="student-ai-tutor" className="text-2xl font-extrabold text-dena-ink">
                 معلم هوشمند
               </h2>
-              <p className="mt-2 text-sm leading-8 text-dena-muted">
-                دنا در حال آماده‌سازی معلمی است که با دیتاست آموزشی خود دنا آغاز می‌کند و با ویدئوهای مجازِ دوره‌های تو، برای مسیر یادگیری خودت رشد می‌کند.
+              <p className="mt-1 text-sm leading-7 text-dena-muted">
+                با داده‌های آموزشی دنا آغاز می‌شود و بعد با ویدئوهای مجاز دوره‌های تو، برای مسیر خودت رشد می‌کند.
               </p>
             </div>
-            <div className="flex items-center gap-2 rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
-              <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
-              در حال آماده‌سازی
-            </div>
           </div>
-          <div className="mt-5">
+          <div className="flex flex-col items-end gap-2">
+            <p className="text-xs leading-6 text-dena-muted">
+              گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.
+            </p>
             <Link href="/student/ai-tutor" className={buttonClassName()}>
               آشنایی با معلم هوشمند
             </Link>
           </div>
         </section>
 
-        {featuredCourse && featuredAction && (
-          <section aria-labelledby="student-continue-course" className="space-y-4">
-            <Card className="space-y-5 rounded-[22px] p-6 md:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-bold text-dena-brand">ادامهٔ یادگیری</p>
-                  <h2 id="student-continue-course" className="mt-1 text-xl font-extrabold text-dena-deep md:text-2xl">
-                    {featuredCourse.title}
-                  </h2>
-                  <p className="mt-2 text-sm text-dena-muted">
-                    تازه‌ترین دورهٔ ثبت‌نام‌شدهٔ قابل ادامه
-                  </p>
-                </div>
-                <span className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+        {featuredCourse && featuredAction ? (
+          <section aria-labelledby="student-continue-course" className="rounded-[20px] border border-dena-border bg-white p-6 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
+            <div className="space-y-4">
+              <div className="space-y-2 text-right">
+                <h2 id="student-continue-course" className="text-2xl font-extrabold text-dena-ink">
+                  {featuredCourse.title}
+                </h2>
+                <p className="text-sm text-dena-muted">دوره‌ای که در حال حاضر به آن دسترسی داری</p>
+                <span className="inline-flex rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
                   {featuredCourse.practice.state === "answered"
                     ? "تمرین پاسخ داده شده"
                     : featuredCourse.practice.state === "not_attempted"
-                      ? "تمرین آمادهٔ پاسخ"
+                      ? "تمرین آماده انجام"
                       : "در حال یادگیری"}
                 </span>
               </div>
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-dena-muted">
-                  <span>علامت‌های تکمیل ویدئو به انتخاب خودت</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-dena-muted">
+                  <span>{progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos).toLocaleString("fa-IR")}٪ علامت تکمیل</span>
                   <span>
-                    {featuredCourse.markedVideos.toLocaleString("fa-IR")} از {featuredCourse.readyVideos.toLocaleString("fa-IR")}
+                    {featuredCourse.markedVideos.toLocaleString("fa-IR")} از {featuredCourse.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده
                   </span>
                 </div>
                 <div
                   role="progressbar"
-                  aria-label="نسبت ویدئوهایی که خود دانش‌آموز تکمیل‌شده علامت زده است"
+                  aria-label={"نسبت ویدئوهای علامت‌خورده در دوره " + featuredCourse.title}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos)}
-                  className="h-2.5 overflow-hidden rounded-full bg-dena-lavender"
+                  className="h-[10px] overflow-hidden rounded-full bg-dena-lavender"
                 >
                   <div
-                    className="h-full rounded-full bg-dena-mint transition-[width]"
-                    style={{ width: `${progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos)}%` }}
+                    className="h-full rounded-full bg-dena-mint"
+                    style={{ width: String(progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos)) + "%" }}
                   />
                 </div>
                 <p className="text-xs leading-6 text-dena-muted">
-                  این شمار خوداظهاری است و اثبات تماشا یا نمرهٔ رسمی نیست.
+                  این شمار بر اساس علامت‌های تکمیل انتخابی خودت است و اثبات تماشا یا یادگیری نیست.
                 </p>
               </div>
-              <Link href={featuredAction.href} className={buttonClassName()}>
-                {featuredAction.label}
-              </Link>
-            </Card>
+              <div className="flex justify-start">
+                <Link href={featuredAction.href} className={buttonClassName()}>
+                  {featuredAction.label}
+                </Link>
+              </div>
+            </div>
           </section>
+        ) : (
+          <Card className="space-y-3 rounded-[20px] p-6">
+            <h2 className="text-xl font-extrabold text-dena-ink">دوره‌ای برای ادامه پیدا نشد</h2>
+            <p className="text-sm leading-7 text-dena-muted">
+              دوره‌های دارای ثبت‌نام فعال و دسترسی فعلی، پس از آماده‌شدن محتوا در این بخش نمایش داده می‌شوند.
+            </p>
+            <Link href="/student/courses" className={buttonClassName("secondary")}>
+              مشاهده دوره‌ها
+            </Link>
+          </Card>
         )}
 
-        {exams.length > 0 && (
-          <section aria-labelledby="student-upcoming-exams" className="space-y-4">
-            <SectionHeading id="student-upcoming-exams"
-              note="فقط آزمون‌های منتشرشده و تلاش‌های خودت">
-              آزمون‌های من
-            </SectionHeading>
-            <div className="grid gap-4 md:grid-cols-2">
-              {exams.slice(0, 4).map((exam) => (
-                <StudentExamCard key={exam.id} exam={exam} />
-              ))}
+        <section aria-labelledby="student-next-step">
+          <Card className="space-y-4 rounded-[20px] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <span className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+                {nextExam ? examStatusLabel(nextExam) : "نیازمند برنامه‌ریزی"}
+              </span>
+              <div className="text-right">
+                <p className="text-xs font-semibold text-dena-muted">گام بعدی</p>
+                <h2 id="student-next-step" className="mt-1 text-xl font-extrabold text-dena-ink">
+                  آزمون و ارزیابی بعدی
+                </h2>
+              </div>
             </div>
-            {exams.length > 4 && (
-              <Link href="/student/assessments"
-                className="text-sm font-bold text-dena-brand underline-offset-4 hover:underline">
-                دیدن همهٔ آزمون‌ها
-              </Link>
+            {nextExam ? (
+              <>
+                <h3 className="text-lg font-extrabold text-dena-ink">{nextExam.title}</h3>
+                <p className="text-sm text-dena-muted">
+                  زمان شروع برنامه‌ریزی‌شده: {displayExamDate(nextExam.startsAt)}
+                </p>
+                <div className="flex justify-start">
+                  <Link href={examHref(nextExam)} className={buttonClassName()}>
+                    {examActionLabel(nextExam)}
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm leading-7 text-dena-muted">
+                  در حال حاضر آزمون منتشرشده و قابل دسترسی برای شروع در این بخش وجود ندارد.
+                </p>
+                <Link href="/student/assessments" className={buttonClassName("secondary")}>
+                  مشاهده تمرین‌ها و آزمون‌ها
+                </Link>
+              </div>
             )}
-          </section>
-        )}
-
-        <section aria-labelledby="student-overview" className="space-y-4">
-          <SectionHeading id="student-overview" note="فقط داده مجاز و واقعی">
-            نمای کلی یادگیری
-          </SectionHeading>
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card className="p-[22px]">
-              <p className="text-[13px] font-medium text-dena-muted">
-                دوره‌های قابل ادامه
-              </p>
-              <p
-                className="mt-2 text-[29px] font-extrabold text-dena-brand"
-                aria-label={hasMore ? "بیش از بیست دوره" : undefined}
-              >
-                {countLabel}
-              </p>
-              <p className="mt-1 text-xs leading-6 text-dena-muted">
-                در فهرست فعلی دانش‌آموز
-              </p>
-            </Card>
-            <Card className="p-[22px]">
-              <p className="text-[13px] font-medium text-dena-muted">
-                ویدئوهای آماده در دوره‌های نمایش‌داده‌شده
-              </p>
-              <p className="mt-2 text-[29px] font-extrabold text-dena-deep">
-                {courses
-                  .reduce((sum, course) => sum + course.readyVideos, 0)
-                  .toLocaleString("fa-IR")}
-              </p>
-              <p className="mt-1 text-xs leading-6 text-dena-muted">
-                شمار محتوای آماده، نه درصد پیشرفت
-              </p>
-            </Card>
-            <Card className="p-[22px]">
-              <p className="text-[13px] font-medium text-dena-muted">
-                علامت‌های انجام‌شده توسط خودت
-              </p>
-              <p className="mt-2 text-[29px] font-extrabold text-dena-deep">
-                {courses
-                  .reduce((sum, course) => sum + course.markedVideos, 0)
-                  .toLocaleString("fa-IR")}
-              </p>
-              <p className="mt-1 text-xs leading-6 text-dena-muted">
-                خوداظهاری؛ اثبات تماشا یا نمره نیست
-              </p>
-            </Card>
-          </div>
+          </Card>
         </section>
 
-        <section aria-labelledby="home-growth" className="rounded-[22px] border border-dena-border bg-white p-5 md:p-6">
+        <section aria-labelledby="student-courses" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="home-growth" className="text-lg font-extrabold text-dena-deep">مسیر رشد من</h2>
-            <Link href="/student/growth" className="text-sm font-bold text-dena-brand hover:underline">مشاهده مسیر رشد</Link>
+            <Link href="/student/courses" className="text-sm font-semibold text-dena-brand hover:underline">
+              مشاهده همه دوره‌ها
+            </Link>
+            <h2 id="student-courses" className="text-2xl font-extrabold text-dena-ink">
+              دوره‌های من
+            </h2>
           </div>
-          <p className="mt-4 text-sm leading-7 text-dena-deep">
-            این هفته (از شنبه به وقت تهران): {progressOverview.weeklyMarkedVideos.toLocaleString("fa-IR")} جلسه را خودت تکمیل‌شده علامت زدی / {progressOverview.weeklyAnsweredPractices.toLocaleString("fa-IR")} تمرین پاسخ دادی
-          </p>
-          <p className="mt-2 text-xs leading-6 text-dena-muted">
-            فقط دوره‌های دارای دسترسی فعلی در فهرست حداکثر ۲۰ دورهٔ اخیر و علامت‌های فعلی شمارش می‌شوند؛ این شمار اثبات تماشا یا یادگیری نیست.
-          </p>
-          <div className="mt-5 space-y-2">
-            <div role="progressbar" aria-label="درصد جلسه‌های علامت‌خورده در فهرست دوره‌های من" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(progressOverview.displayedMarkedVideos, progressOverview.displayedReadyVideos)} className="h-2 overflow-hidden rounded-full bg-dena-lavender">
-              <div className="h-full rounded-full bg-dena-brand" style={{ width: `${progressPercent(progressOverview.displayedMarkedVideos, progressOverview.displayedReadyVideos)}%` }} />
-            </div>
-            <p className="text-xs font-semibold text-dena-brand">نسبت علامت‌های تکمیل در فهرست دوره‌ها</p>
-          </div>
-        </section>
-
-        <section aria-labelledby="my-courses" className="space-y-4">
-          <SectionHeading id="my-courses">ادامه یادگیری در دوره‌ها</SectionHeading>
           {courses.length === 0 ? (
-            <Card className="space-y-4">
-              <h3 className="text-lg font-extrabold">
-                فعلاً دورهٔ قابل ادامه‌ای نداری
-              </h3>
-              <p className="text-sm leading-8 text-dena-muted">
-                دوره‌ای ثبت‌نام نکرده‌ای یا دسترسی قبلی به‌دلیل تغییر وضعیت انتشار،
-                نظارت یا محتوای آماده دیگر برقرار نیست.
+            <Card className="rounded-[20px] p-5">
+              <p className="text-sm leading-7 text-dena-muted">
+                هنوز دوره‌ای با ثبت‌نام فعال و دسترسی فعلی برای نمایش وجود ندارد.
               </p>
-              <Link href="/student/courses" className={buttonClassName("secondary")}>
-                دیدن دوره‌ها
-              </Link>
             </Card>
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {courses.map((course) => {
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {courses.slice(0, 3).map((course) => {
                 const action = nextStudentCourseAction(
-                  course.courseId,
-                  course.readyVideos,
-                  course.markedVideos,
-                  course.practice.state,
+                  course.courseId, course.readyVideos, course.markedVideos, course.practice.state,
                 );
                 return (
-                  <li
-                    key={course.courseId}
-                    className="space-y-4 rounded-2xl border border-dena-border bg-white p-6"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-dena-brand">
-                        ثبت‌نام فعال
+                  <li key={course.courseId} className="flex min-w-0 flex-col gap-3 rounded-[16px] border border-dena-border bg-white p-5 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
+                    <div className="space-y-1 text-right">
+                      <h3 className="break-words text-base font-extrabold text-dena-ink">{course.title}</h3>
+                      <p className="text-xs text-dena-muted">
+                        {course.markedVideos.toLocaleString("fa-IR")} از {course.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده علامت‌خورده
                       </p>
-                      <h3 className="mt-1 text-lg font-extrabold leading-8">
-                        {course.title}
-                      </h3>
                     </div>
-                    <p className="text-sm leading-7 text-dena-deep">
-                      علامت‌خورده به انتخاب خودت:{" "}
-                      <strong>{course.markedVideos.toLocaleString("fa-IR")}</strong>
-                      {" "}از{" "}
-                      <strong>{course.readyVideos.toLocaleString("fa-IR")}</strong>
-                      {" "}ویدئوی آماده
-                    </p>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs text-dena-muted">
-                        <span>علامت‌های تکمیل خوداظهاری</span>
-                        <span>{progressPercent(course.markedVideos, course.readyVideos).toLocaleString("fa-IR")}٪</span>
-                      </div>
-                      <div
-                        role="progressbar"
-                        aria-label={`نسبت ویدئوهای علامت‌خورده در دورهٔ ${course.title}`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={progressPercent(course.markedVideos, course.readyVideos)}
-                        className="h-2 overflow-hidden rounded-full bg-dena-lavender"
-                      >
-                        <div
-                          className="h-full rounded-full bg-dena-mint"
-                          style={{ width: `${progressPercent(course.markedVideos, course.readyVideos)}%` }}
-                        />
-                      </div>
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
+                      <span className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+                        {course.practice.state === "answered"
+                          ? "تمرین ثبت‌شده"
+                          : course.practice.state === "not_attempted"
+                            ? "تمرین آماده"
+                            : "بدون تمرین تأییدشده"}
+                      </span>
+                      <Link href={action.href} className="text-sm font-bold text-dena-brand hover:underline">
+                        ادامه
+                      </Link>
                     </div>
-                    <p className="text-xs leading-7 text-dena-muted">
-                      {course.practice.state === "not_attempted"
-                        ? "تمرین کوتاه تأییدشده در انتظار پاسخ توست."
-                        : course.practice.state === "answered"
-                          ? "پاسخ تمرین کوتاه تو ثبت شده است."
-                          : "تمرین کوتاه تأییدشده‌ای در دسترس نیست."}
-                    </p>
-                    <Link href={action.href} className={buttonClassName()}>
-                      {action.label}
-                    </Link>
                   </li>
                 );
               })}
             </ul>
           )}
-          {hasMore && (
-            <p className="text-sm text-dena-muted">
-              این صفحه حداکثر ۲۰ دوره اخیرِ قابل ادامه را نمایش می‌دهد.
+          {courses.length > 3 && (
+            <p className="text-xs leading-6 text-dena-muted">
+              سه دوره از فهرست اخیر نمایش داده شده‌اند. برای مشاهده فهرست کامل به بخش دوره‌ها برو.
+            </p>
+          )}
+          {progressOverview.hasMore && (
+            <p className="text-xs leading-6 text-dena-muted">
+              داده این نما حداکثر ۲۰ دوره دارای دسترسی فعلی را در بر می‌گیرد.
             </p>
           )}
         </section>
 
-        <section aria-labelledby="student-privacy-shortcut" className="space-y-4">
-          <SectionHeading id="student-privacy-shortcut">حریم خصوصی و داده</SectionHeading>
-          <Card className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-2xl text-sm leading-8 text-dena-muted">
-              یادداشت‌های شخصی ویدئو فقط برای خود دانش‌آموز قابل مشاهده‌اند و از گزارش‌های مؤسسه،
-              سازمان و خیر جدا نگه داشته می‌شوند.
+        <section aria-label="تمرین‌ها و مسیر رشد" className="grid gap-6 lg:grid-cols-2">
+          <Card className="min-w-0 space-y-4 rounded-[20px] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link href="/student/assessments" className="text-sm font-semibold text-dena-brand hover:underline">
+                مشاهده همه
+              </Link>
+              <h2 className="text-xl font-extrabold text-dena-ink">تمرین‌ها و آزمون‌ها</h2>
+            </div>
+            {homeExams.length > 0 ? (
+              <ul className="space-y-3">
+                {homeExams.map((exam) => (
+                  <li key={exam.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-dena-border pb-3 last:border-0 last:pb-0">
+                    <div className="min-w-0 flex-1 text-right">
+                      <h3 className="break-words text-sm font-bold text-dena-ink">{exam.title}</h3>
+                      <p className="mt-1 text-xs text-dena-muted">{examStatusLabel(exam)}</p>
+                    </div>
+                    <Link href={examHref(exam)} className="shrink-0 text-xs font-bold text-dena-brand hover:underline">
+                      {examActionLabel(exam)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm leading-7 text-dena-muted">
+                هنوز آزمون منتشرشده یا تلاش ثبت‌شده‌ای برای نمایش وجود ندارد.
+              </p>
+            )}
+          </Card>
+
+          <Card className="min-w-0 space-y-4 rounded-[20px] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link href="/student/growth" className="text-sm font-semibold text-dena-brand hover:underline">
+                مشاهده مسیر رشد
+              </Link>
+              <h2 className="text-xl font-extrabold text-dena-ink">مسیر رشد من</h2>
+            </div>
+            <p className="text-sm font-bold leading-7 text-dena-ink">
+              این هفته: {progressOverview.weeklyMarkedVideos.toLocaleString("fa-IR")} ویدئو را خودت تکمیل‌شده علامت زدی / {progressOverview.weeklyAnsweredPractices.toLocaleString("fa-IR")} تمرین پاسخ دادی.
             </p>
-            <Link href="/student/privacy" className={buttonClassName("secondary")}>
-              مدیریت یادداشت‌های شخصی
-            </Link>
+            <div className="space-y-2">
+              <div
+                role="progressbar"
+                aria-label="نسبت ویدئوهای علامت‌خورده در فهرست دوره‌های دارای دسترسی"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={displayedProgress}
+                className="h-[10px] overflow-hidden rounded-full bg-dena-lavender"
+              >
+                <div className="h-full rounded-full bg-dena-mint" style={{ width: String(displayedProgress) + "%" }} />
+              </div>
+              <p className="text-xs font-semibold text-dena-muted">
+                {displayedProgress.toLocaleString("fa-IR")}٪ از ویدئوهای آماده در فهرست فعلی با انتخاب خودت علامت تکمیل خورده‌اند.
+              </p>
+            </div>
+            <p className="text-xs leading-6 text-dena-muted">
+              این شاخص خوداظهاری است و اثبات تماشا، یادگیری یا نمره رسمی نیست.
+            </p>
           </Card>
         </section>
+
+        <section aria-labelledby="student-elite-club">
+          <Card className="space-y-4 rounded-[20px] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link href="/student/elite-club" className="text-sm font-semibold text-dena-brand hover:underline">
+                مشاهده باشگاه
+              </Link>
+              <h2 id="student-elite-club" className="text-2xl font-extrabold text-dena-ink">
+                باشگاه نخبگان
+              </h2>
+            </div>
+            <p className="text-sm leading-7 text-dena-muted">
+              با ادامه مسیر یادگیری، وضعیت و فرصت‌های در دسترس خودت را در باشگاه نخبگان دنبال کن.
+            </p>
+          </Card>
+        </section>
+
+        <p className="text-xs leading-6 text-dena-muted">
+          <Link href="/student/privacy" className="font-semibold text-dena-brand hover:underline">
+            مدیریت یادداشت‌های شخصی و حریم خصوصی
+          </Link>
+          {" "}· یادداشت‌های خصوصی فقط برای خودت قابل مشاهده‌اند.
+        </p>
       </div>
     </StudentShell>
   );

@@ -577,16 +577,42 @@ test.describe("student learning assessment lifecycle", () => {
     await student.dispose();
   });
 
-  test("student home surfaces published institute and Dena exams", async () => {
+  test("student home follows the Figma dashboard hierarchy and surfaces published exams", async () => {
     const student = await client("student");
     const home = await student.get("/student");
     expect(home.status()).toBe(200);
     const html = await home.text();
-    expect(html).toContain("آزمون‌های من");
+    expect(html).toContain("سلام،");
+    expect(html).toContain("معلم هوشمند");
+    expect(html).toContain("دوره‌های من");
+    expect(html).toContain("تمرین‌ها و آزمون‌ها");
     expect(html).toContain("آزمون هماهنگ دنا");
     expect(html).toContain("آزمون مؤسسه");
+    expect(html).toContain("مسیر رشد من");
+    expect(html).toContain("باشگاه نخبگان");
     expect(html).toContain("/student/assessments");
     await student.dispose();
+  });
+
+  test("student home remains usable at a narrow mobile viewport", async ({ page }) => {
+    const cookie = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const pair = cookie.split(";")[0];
+    const separator = pair.indexOf("=");
+    await page.context().addCookies([{
+      name: pair.slice(0, separator), value: pair.slice(separator + 1),
+      domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    await page.goto("http://localhost:3000/student");
+    await expect(page.getByRole("heading", { name: "معلم هوشمند" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "دوره‌های من" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "تمرین‌ها و آزمون‌ها" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "مسیر رشد من" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "باشگاه نخبگان" })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
   });
 
   test("student can start, answer, and submit an exam through the browser", async ({ page }) => {

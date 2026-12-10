@@ -185,3 +185,8 @@ Head `db5df311b39bc12e24ecb8eee6c088567d6f5101`: Foundation 48602244461 and Andr
 ## Audit caller compile regression — fix only
 
 Head `6e910c2449695e1776b7c7886563cbff2b363515`: Android 48604667127 SUCCESS; Foundation 48604667278 failed typecheck/build in four jobs. The admin overview was missed when changing the audit reader signature; propagate authenticated actor through the two overview entry points and explicitly deny a null audit result rather than returning an unscoped overview or empty audit list. Preserve existing overview metrics and audit reader authorization; no unrelated feature or policy change. Exact new-head CI required.
+
+
+## Student dashboard Figma alignment — implementation package
+
+Prior exact HEAD `6256ea362f195a3026a99c659eaa079523e63f4d` had both Foundation and Android workflows successful. Figma read access restored; high-fidelity context and screenshot retrieved for node 280:50 (1440 × 1517). Reworked student home hierarchy to match reference: greeting, AI tutor, featured currently entitled course, next available exam, three course cards, assessment/growth split, elite-club card. Dynamic values only; no Figma mock metrics/names copied. Preserved privacy shortcut and self-reported-progress caveat. Reordered desktop nav to match Figma. Added database-backed HTML assertions and 375 px browser overflow check. This is an implementation alignment, not visual acceptance: no runtime screenshot pixel comparison has been recorded. PR #103 remains Draft/Open; no merge or deployment. Exact new-head CI required.

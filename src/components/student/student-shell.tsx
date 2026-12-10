@@ -52,10 +52,10 @@ const desktopItems: ReadonlyArray<{
   { key: "aiTutor", href: "/student/ai-tutor", label: "معلم هوشمند", icon: "sparkles" },
   { key: "courses", href: "/student/courses", label: "دوره‌های من", icon: "book" },
   { key: "assessments", href: "/student/assessments", label: "تمرین‌ها و آزمون‌ها", icon: "assessment" },
-  { key: "services", href: "/student/services", label: "مرکز خدمات", icon: "help" },
   { key: "growth", href: "/student/growth", label: "مسیر رشد", icon: "growth" },
   { key: "elite", href: "/student/elite-club", label: "باشگاه نخبگان", icon: "star" },
   { key: "account", href: "/student/profile", label: "پروفایل کاربری", icon: "user" },
+  { key: "services", href: "/student/services", label: "مرکز خدمات", icon: "help" },
 ];
 
 const mobileItems: ReadonlyArray<{
