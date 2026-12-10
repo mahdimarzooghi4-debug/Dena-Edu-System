@@ -180,3 +180,8 @@ Head `db5df311b39bc12e24ecb8eee6c088567d6f5101`: Foundation 48602244461 and Andr
 3. Visual acceptance: canonical Figma route/state inventory, actual desktop/mobile render comparison (290 top-level containers are not 290 unique screens; 68 initial route candidates are not accepted screens); Figma access/call limit and real Android devices required.
 4. Integrated external qualification: real SMS, private video origin and LiveKit pinned server, pre-admission/revocation, lost-event recovery, quota/deadline and multi-replica behavior, two-device media tests; real payment/settlement provider only where approved and configured. No fictitious credentials or production evidence. Remaining real integrations may require code after qualification.
 5. Release: explicit owner approval, final main-targeted review and controlled merge, Stage/QA, release approval, Production verification and monitoring. PR #103 remains Draft/Open on existing base; no merge or deployment. No numerical product completion or duration claimed without verified acceptance inventory.
+
+
+## Audit caller compile regression — fix only
+
+Head `6e910c2449695e1776b7c7886563cbff2b363515`: Android 48604667127 SUCCESS; Foundation 48604667278 failed typecheck/build in four jobs. The admin overview was missed when changing the audit reader signature; propagate authenticated actor through the two overview entry points and explicitly deny a null audit result rather than returning an unscoped overview or empty audit list. Preserve existing overview metrics and audit reader authorization; no unrelated feature or policy change. Exact new-head CI required.

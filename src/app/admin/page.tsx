@@ -25,9 +25,10 @@ export default async function AdminHomePage() {
 
   const [{ pendingCount, pending, hasMore }, overview, mediaOperations] = await Promise.all([
     getAdminReviewOverview(),
-    getAdminOverview(),
+    getAdminOverview(actor.userId),
     getAdminMediaOperationsOverview(),
   ]);
+  if (!overview) notFound();
   const roleLabels: Record<string, string> = {
     student: "دانش‌آموز", institute: "مؤسسه", provider: "ارائه‌دهنده",
     admin: "مدیر", organization: "سازمان", benefactor: "خیر و حامی",

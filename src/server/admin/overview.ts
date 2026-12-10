@@ -19,7 +19,9 @@ const roles = [
  * Admin-only summary data. This intentionally returns aggregate values only.
  * It does not expose student progress, private notes, answers or evidence.
  */
-export async function getAdminOverview() {
+export async function getAdminOverview(actorUserId: string) {
+  const audit = await getRecentAuditLogs(actorUserId);
+  if (!audit) return null;
   const db = getDb();
 
   const [courseRows, roleRows] = await Promise.all([
@@ -42,7 +44,7 @@ export async function getAdminOverview() {
     db.select({ status: courseLearningAssessments.reviewStatus, total: count() })
       .from(courseLearningAssessments).groupBy(courseLearningAssessments.reviewStatus),
   ]);
-  const { events: recentAuditEvents } = await getRecentAuditLogs();
+  const recentAuditEvents = audit.events;
 
   const fillCounts = <T extends string>(
     statuses: readonly T[], rows: readonly { status: T; total: number }[],

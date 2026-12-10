@@ -28,5 +28,7 @@ export async function GET() {
     });
   }
 
-  return NextResponse.json(await getAdminOverview(), { headers: noStore });
+  const overview = await getAdminOverview(actor.userId);
+  if (!overview) return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
+  return NextResponse.json(overview, { headers: noStore });
 }
