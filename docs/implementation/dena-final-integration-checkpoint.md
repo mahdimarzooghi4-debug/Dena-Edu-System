@@ -105,3 +105,10 @@ Course detail defect: the service trusted session-derived candidate institute ID
 ### Exact-head CI correction
 
 Head `f907df4f119d63543f8b24a11151a2e517eb05f5`: Android 48568994719 SUCCESS; Foundation 48568994702 failed in TypeScript checking and all three database-backed builds. The logs identified three remaining two-argument calls to getInstituteCourseDetail: institute sessions, institute students, and independent educator affiliation regression. Updated only those call sites to provide the authenticated actor (the existing fixture's instituteA actor in the test). No optional bypass, scope weakening, test removal or feature work. New exact-head CI required.
+
+
+## Course-team mutation review
+
+Head `2188d9da464c9bd3743bc2c445f76ca62dfc07c5`: Foundation 48570582578 and Android 48570582699 SUCCESS. Compared #44 course-team and dashboard alternatives and reviewed enrollment privacy. Team mutation scope was queried outside the write transaction, and simultaneous new assignments could race before the unique insert. Keep existing product contract (responsible institute, course-local roles, no global role grant); use one transaction with a course NO KEY UPDATE lock then exact active membership SHARE lock for assignment, deactivation and supporter request policy. Reads use one repeatable-read snapshot and exact institute assignment scope. Refuse mismatched historical assignment owner rather than reactivate it across tenants. Regression covers concurrent identical HTTP requests (201 + 200, one row), suspended actor at service boundary and unchanged assignment after denied mutations. No new endpoint or business rule.
+
+Dashboard still trusts caller-provided scopes and reads aggregates in separate statements; review its actor-bound snapshot and approved-only enrollment-count boundary next. Course-assessment attempt activity in institute enrollment dossiers and individual independent-exam score visibility remain privacy review items; do not infer permission. PWA/download and real LiveKit stale-token acceptance remain outstanding. New exact-head CI required; no merge or deployment.

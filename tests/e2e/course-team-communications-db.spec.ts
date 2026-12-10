@@ -4,6 +4,10 @@ import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
 import {
+  assignInstituteCourseTeamMember, deactivateInstituteCourseTeamMember,
+  getInstituteCourseTeam, setInstituteCourseTeamSessionRequestPolicy,
+} from "../../src/server/institute/course-team";
+import {
   courseConversationMessages,
   courseConversations,
   courseTeamMembers,
@@ -212,15 +216,42 @@ test.describe("course team communication and problem-solving stay course-scoped"
       },
     )).status()).toBe(403);
 
-    const supporter = await institute.post(
+    const assignSupporter = () => institute.post(
       `/api/institute/courses/${courseId}/team`,
       {
         data: { memberUserId: users.supporter, role: "academic_supporter" },
         headers: origin,
       },
     );
-    expect(supporter.status()).toBe(201);
+    const [supporter, replay] = await Promise.all([assignSupporter(), assignSupporter()]);
+    expect([supporter.status(), replay.status()].sort()).toEqual([200, 201]);
     supporterTeamMemberId = (await supporter.json()).teamMemberId;
+    expect((await replay.json()).teamMemberId).toBe(supporterTeamMemberId);
+    expect(await db.select().from(courseTeamMembers).where(and(
+      eq(courseTeamMembers.courseId, courseId),
+      eq(courseTeamMembers.memberUserId, users.supporter),
+      eq(courseTeamMembers.role, "academic_supporter"),
+    ))).toHaveLength(1);
+
+    // Check the service boundary independently of HTTP session filtering.
+    await db.update(memberships).set({ status: "suspended" }).where(and(
+      eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+    ));
+    try {
+      expect(await getInstituteCourseTeam(users.institute, courseId)).toBeNull();
+      expect(await assignInstituteCourseTeamMember(users.institute, courseId, {
+        memberUserId: users.supporter, role: "academic_supporter",
+      })).toBeNull();
+      expect(await deactivateInstituteCourseTeamMember(users.institute, courseId, supporterTeamMemberId)).toBeNull();
+      expect(await setInstituteCourseTeamSessionRequestPolicy(users.institute, courseId, supporterTeamMemberId, true)).toBeNull();
+      const [unchanged] = await db.select().from(courseTeamMembers)
+        .where(eq(courseTeamMembers.id, supporterTeamMemberId));
+      expect(unchanged).toMatchObject({ status: "active", studentSessionRequestsEnabled: false });
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+      ));
+    }
 
     const otherSupporter = await institute.post(
       `/api/institute/courses/${courseId}/team`,
