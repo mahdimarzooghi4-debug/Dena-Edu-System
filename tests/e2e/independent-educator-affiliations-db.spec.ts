@@ -421,7 +421,10 @@ test.describe("independent educator institute affiliations", () => {
       independentEducatorProfileId: null, instituteId: institutes.a,
       status: "approved",
     });
-    const instituteCourses = await getInstituteDashboardCourses([institutes.a]);
+    const instituteCourses = await getInstituteDashboardCourses(users.instituteA, [institutes.a]);
+    expect(instituteCourses.courses.find((course) => course.courseId === ownedCourseId)).toMatchObject({
+      supervisionStatus: "approved", activeEnrollmentCount: 1,
+    });
     expect(instituteCourses.courses.some((course) =>
       course.courseId === ownedCourseId && course.ownerType === "institute" &&
       course.providerName === null && course.independentEducatorName === null)).toBe(true);

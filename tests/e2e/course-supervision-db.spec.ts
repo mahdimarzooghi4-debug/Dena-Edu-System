@@ -4,6 +4,7 @@ import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
 import { getInstituteCourseDetail } from "../../src/server/institute/course-detail";
+import { getInstituteDashboardCourses } from "../../src/server/institute/dashboard";
 import {
   auditLogs, courses, memberships, session, supervisionEvents, supervisionGrants,
   user, verifiedEntities,
@@ -651,10 +652,16 @@ test.describe("course-scoped provider requests and independent institute decisio
     )).text();
     expect(revokedPage).toContain("نظارت همین دوره لغو یا رد شده است");
     expect(revokedPage).not.toContain(`/provider/courses/${a}/media`);
+    const revokedDashboard = await getInstituteDashboardCourses(users.institute, [scopes.institute]);
+    expect(revokedDashboard.courses.find((course) => course.courseId === a)).toMatchObject({
+      supervisionStatus: "revoked", activeEnrollmentCount: null,
+    });
+    expect((await getInstituteDashboardCourses(users.otherInstitute, [scopes.institute])).courses).toEqual([]);
     const instituteHome = await institute.get("/institute");
     expect(instituteHome.status()).toBe(200);
     const instituteHtml = await instituteHome.text();
     expect(instituteHtml).toContain("نظارت رد یا لغو شده");
+    expect(instituteHtml).toContain("خارج از دامنه دسترسی");
     const revokedInstitutePage = await (await institute.get(
       `/institute/courses/${a}`,
     )).text();
@@ -690,6 +697,7 @@ test.describe("course-scoped provider requests and independent institute decisio
         eq(memberships.role, "institute"),
       ));
     expect(await getInstituteCourseDetail(users.institute, [scopes.institute], a)).toBeNull();
+    expect((await getInstituteDashboardCourses(users.institute, [scopes.institute])).courses).toEqual([]);
     expect((await institute.get("/api/institute/supervision")).status()).toBe(401);
     const suspendedInstitute = await institute.get("/institute", {
       maxRedirects: 0,

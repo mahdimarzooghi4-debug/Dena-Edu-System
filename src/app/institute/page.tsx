@@ -38,7 +38,7 @@ export default async function InstituteHomePage() {
     item.role === "institute" ? [item.instituteId] : []))];
   if (!instituteIds.length) notFound();
 
-  const { courses, hasMore } = await getInstituteDashboardCourses(instituteIds);
+  const { courses, hasMore } = await getInstituteDashboardCourses(actor.userId, instituteIds);
   // Only within the same visible, currently institute-scoped 20-course slice.
   const pendingPractices = courses.filter((course) =>
     course.supervisionStatus === "approved" &&
@@ -53,8 +53,9 @@ export default async function InstituteHomePage() {
   const publishedCourses = courses.filter((course) =>
     course.supervisionStatus === "approved" &&
     course.publicationStatus === "published").length;
-  const activeEnrollments = courses.reduce((total, course) =>
-    total + course.activeEnrollmentCount, 0);
+  const approvedEnrollmentCounts = courses.flatMap((course) =>
+    course.activeEnrollmentCount === null ? [] : [course.activeEnrollmentCount]);
+  const activeEnrollments = approvedEnrollmentCounts.reduce((total, count) => total + count, 0);
   const itemsNeedingAttention = pendingSupervision + pendingPractices +
     pendingLearningAssessments;
   const stats = [
@@ -66,7 +67,7 @@ export default async function InstituteHomePage() {
       tone: "bg-[#eeeaff] text-[#5b4ce2]",
     },
     {
-      label: "ثبت‌نام‌های فعال همین دوره‌ها",
+      label: "ثبت‌نام‌های فعال دوره‌های با نظارت تأییدشده",
       value: activeEnrollments,
       detail: "ممکن است یک دانش‌آموز چند ثبت‌نام داشته باشد",
       symbol: "◉",
@@ -238,7 +239,7 @@ export default async function InstituteHomePage() {
                   ویدئوهای آماده: {course.readyVideos.toLocaleString("fa-IR")}
                 </p>
                 <p className="text-sm text-dena-muted">
-                  ثبت‌نام فعال: {course.activeEnrollmentCount.toLocaleString("fa-IR")}
+                  ثبت‌نام فعال: {course.activeEnrollmentCount === null ? "خارج از دامنه دسترسی" : course.activeEnrollmentCount.toLocaleString("fa-IR")}
                 </p>
                 <p className="text-sm text-dena-muted">
                   سؤال تمرینی: {practiceLabels[course.practiceReviewStatus]}

@@ -45,7 +45,7 @@ export default async function InstituteLearningPage({ searchParams }: {
   if (query.length > 200 || (enrollmentId && !z.uuid().safeParse(enrollmentId).success) ||
       (cursor && !z.uuid().safeParse(cursor).success)) notFound();
   const [{ courses, hasMore }, directory, profile] = await Promise.all([
-    getInstituteDashboardCourses(instituteIds),
+    getInstituteDashboardCourses(actor.userId, instituteIds),
     getInstituteStudents(actor.userId, instituteIds, { query, cursor, status: "active" }),
     enrollmentId ? getInstituteEnrollmentProfile(actor.userId, instituteIds, enrollmentId) : null,
   ]);

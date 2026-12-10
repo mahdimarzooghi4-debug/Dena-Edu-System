@@ -53,7 +53,7 @@ export default async function InstituteCoursesPage({
   const status = rawStatus === "draft" || rawStatus === "published" || rawStatus === "archived"
     ? rawStatus : undefined;
   if (rawStatus && !status) notFound();
-  const result = await getInstituteDashboardCourses(instituteIds, cursor, { query, status });
+  const result = await getInstituteDashboardCourses(actor.userId, instituteIds, cursor, { query, status });
   if (result.invalidCursor) notFound();
   const pageHref = (nextCursor?: string) => {
     const params = new URLSearchParams();
@@ -152,7 +152,7 @@ export default async function InstituteCoursesPage({
                     ویدئوهای آماده: {course.readyVideos.toLocaleString("fa-IR")}
                   </p>
                   <p className="text-sm text-dena-muted">
-                    ثبت‌نام فعال: {course.activeEnrollmentCount.toLocaleString("fa-IR")}
+                    ثبت‌نام فعال: {course.activeEnrollmentCount === null ? "خارج از دامنه دسترسی" : course.activeEnrollmentCount.toLocaleString("fa-IR")}
                   </p>
                   <p className="text-sm text-dena-muted">
                     سؤال تمرینی: {practiceLabels[course.practiceReviewStatus]}
