@@ -95,8 +95,9 @@ guides.
   tokens restrict published track sources to camera and microphone and deny
   room data publishing; application messages use the authorized Dena APIs.
   This is a declared track-source restriction, not proof of the physical
-  origin of a track. The self-hosted server does not natively revoke already
-  issued participant tokens when participants are removed. A late-join webhook
+  origin of a track. The currently unqualified self-hosted deployment must not be assumed to
+  revoke issued tokens on removal. Upstream v1.14.0 has an opt-in revocation
+  mechanism; see the [admission contract](../../docs/implementation/dena-livekit-admission-contract.md). A late-join webhook
   closing a room is reactive, not pre-admission rejection. Verify token replay
   on the pinned real server; release acceptance remains open. See
   [LiveKit token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/).
