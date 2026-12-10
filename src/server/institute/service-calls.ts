@@ -134,6 +134,19 @@ async function getInstituteIds(tx: FinancialJournalTransaction, userId: string) 
   return rows.flatMap((row) => row.instituteId ? [row.instituteId] : []);
 }
 
+/** Recheck the exact tenant after acquiring the order lock. Hold a shared
+ * membership lock through the mutation so concurrent suspension cannot slip
+ * between authorization and commit. Order → membership → call matches messaging. */
+async function requireActiveCallInstitute(tx: FinancialJournalTransaction, userId: string, instituteId: string) {
+  const [active] = await tx.select({ id: memberships.id }).from(memberships)
+    .innerJoin(verifiedEntities, and(eq(verifiedEntities.id, memberships.instituteId),
+      eq(verifiedEntities.role, "institute")))
+    .where(and(eq(memberships.userId, userId), eq(memberships.role, "institute"),
+      eq(memberships.status, "active"), eq(memberships.instituteId, instituteId)))
+    .limit(1).for("share", { of: memberships });
+  if (!active) throw new InstituteServiceCallError("call_unavailable");
+}
+
 /** Publishes only an intentional student-visible summary and next steps.
  * Private counselor notes and recordings have no field in this model. */
 export async function publishInstituteServiceCallFollowUp(
@@ -152,6 +165,7 @@ export async function publishInstituteServiceCallFollowUp(
     if (!reference) throw new InstituteServiceCallError("call_unavailable");
     const [order] = await tx.select({
       id: instituteServiceOrders.id,
+      instituteId: instituteServiceOrders.instituteId,
       status: instituteServiceOrders.status,
       guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
       guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
@@ -159,6 +173,8 @@ export async function publishInstituteServiceCallFollowUp(
       eq(instituteServiceOrders.id, reference.serviceOrderId),
       inArray(instituteServiceOrders.instituteId, instituteIds),
     )).limit(1).for("update");
+    if (!order) throw new InstituteServiceCallError("call_unavailable");
+    await requireActiveCallInstitute(tx, userId, order.instituteId);
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       status: instituteServiceCalls.status,
@@ -167,7 +183,7 @@ export async function publishInstituteServiceCallFollowUp(
       eq(instituteServiceCalls.id, reference.id),
       eq(instituteServiceCalls.serviceOrderId, reference.serviceOrderId),
     )).limit(1).for("update");
-    if (!order || !call) throw new InstituteServiceCallError("call_unavailable");
+    if (!call) throw new InstituteServiceCallError("call_unavailable");
     if (order.status !== "paid" ||
         (order.guardianConsentRequired && !order.guardianConsentConfirmedAt) ||
         call.status !== "ended" || !call.endedAt) {
@@ -210,6 +226,7 @@ export async function publishInstituteServiceCallFollowUp(
 async function requireUsablePaidOrder(tx: FinancialJournalTransaction, orderId: string, instituteIds: string[]) {
   const [order] = await tx.select({
     id: instituteServiceOrders.id,
+    instituteId: instituteServiceOrders.instituteId,
     includedMinutes: instituteServiceOrders.includedMinutes,
     status: instituteServiceOrders.status,
     guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
@@ -241,6 +258,7 @@ export async function scheduleInstituteServiceCall(
     const instituteIds = await getInstituteIds(tx, userId);
     if (!instituteIds.length) throw new InstituteServiceCallError("institute_unavailable");
     const order = await requireUsablePaidOrder(tx, orderId, instituteIds);
+    await requireActiveCallInstitute(tx, userId, order.instituteId);
     const [existing] = await tx.select({
       id: instituteServiceCalls.id,
       scheduledAt: instituteServiceCalls.scheduledAt,
@@ -305,6 +323,11 @@ export async function endStudentServiceCall(userId: string, callId: string, now 
       eq(instituteServiceOrders.id, reference.serviceOrderId),
       eq(instituteServiceOrders.studentUserId, userId),
     )).limit(1).for("update");
+    if (!order) throw new StudentServiceCallError("call_unavailable");
+    const [activeStudent] = await tx.select({ id: memberships.id }).from(memberships)
+      .where(and(eq(memberships.userId, userId), eq(memberships.role, "student"),
+        eq(memberships.status, "active"))).limit(1).for("share");
+    if (!activeStudent) throw new StudentServiceCallError("student_unavailable");
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       status: instituteServiceCalls.status,
@@ -364,13 +387,7 @@ async function transitionInstituteServiceCall(
         inArray(instituteServiceOrders.instituteId, instituteIds),
       )).limit(1).for("update");
     if (!ownedOrder) throw new InstituteServiceCallError("call_unavailable");
-    if (action === "no_show") {
-      const [active] = await tx.select({ id: memberships.id }).from(memberships)
-        .where(and(eq(memberships.userId, userId), eq(memberships.role, "institute"),
-          eq(memberships.status, "active"), eq(memberships.instituteId, ownedOrder.instituteId)))
-        .limit(1).for("share");
-      if (!active) throw new InstituteServiceCallError("call_unavailable");
-    }
+    await requireActiveCallInstitute(tx, userId, ownedOrder.instituteId);
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       serviceOrderId: instituteServiceCalls.serviceOrderId,

@@ -571,6 +571,9 @@ test.describe("institute service order guardian consent", () => {
         eq(memberships.userId, users.student), eq(memberships.role, "student"),
       ));
       expect((await post(studentJoin, joinPath, {})).status()).toBe(404);
+      const deniedEnd = await post(studentJoin, `/api/student/service-calls/${serviceCallId}/end`, {});
+      expect([403, 404]).toContain(deniedEnd.status());
+      expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, serviceCallId)))[0].status).toBe("started");
     } finally {
       await db.update(memberships).set({ status: "active" }).where(and(
         eq(memberships.userId, users.student), eq(memberships.role, "student"),
@@ -792,6 +795,33 @@ test.describe("institute service order guardian consent", () => {
     const id = (await created.json()).call.id as string;
     createdServiceCallIds.push(id);
     const path = `/api/institute/service-calls/${id}`;
+    // An active membership in a different institute must never substitute
+    // for the suspended exact tenant, including lifecycle retries.
+    const [alternate] = await db.insert(memberships).values({
+      userId: users.institute, role: "institute", instituteId: otherInstituteId,
+    }).returning({ id: memberships.id });
+    try {
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      for (const action of ["start", "end", "cancel", "no_show"]) {
+        expect((await post(institute, path, { action })).status()).toBe(404);
+      }
+      expect((await post(institute, `/api/institute/service-orders/${orderId}/calls`, {
+        scheduledAt: at, idempotencyKey: randomUUID(),
+      })).status()).toBe(404);
+      expect((await post(institute, `${path}/follow-up`, {
+        summary: "این یادداشت نباید منتشر شود.", nextSteps: [],
+      })).status()).toBe(404);
+      expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id)))[0].status).toBe("scheduled");
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      await db.delete(memberships).where(eq(memberships.id, alternate!.id));
+    }
     const before = await db.select().from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId));
     const [orderBefore] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
     expect((await post(institute, path, { action: "no_show" })).status()).toBe(409);
