@@ -205,3 +205,8 @@ The next course-shard run passed the pre-enrollment empty-state assertion and re
 ### Regression correction — preserve progress and practice display contracts
 
 The existing database-backed student media suite also asserts the established home copy for an answered approved practice (`پاسخ تمرین کوتاه تو ثبت شده است.`) and the Tehran Saturday week boundary label (`این هفته (از شنبه به وقت تهران)`). Restored both in the matching live-data states; no progress calculation or practice decision changed. These are preservation fixes for the dashboard refactor, not new business semantics.
+
+
+### Regression correction — retain the learning overview and personal progress route
+
+The next course-shard run passed the earlier empty-state and self-reported wording checks, then found the existing student UI contract for a visible `نمای کلی یادگیری` heading and a `پیگیری یادگیری` link to `/student/progress`. Kept both within the Figma growth card (with the separate `مشاهده مسیر رشد` link retained). No progress data, eligibility, or navigation destination was changed. Continue exact-head CI.

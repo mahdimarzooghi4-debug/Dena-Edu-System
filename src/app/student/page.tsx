@@ -315,12 +315,18 @@ export default async function StudentHomePage() {
           </Card>
 
           <Card className="min-w-0 space-y-4 rounded-[20px] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Link href="/student/growth" className="text-sm font-semibold text-dena-brand hover:underline">
-                مشاهده مسیر رشد
-              </Link>
-              <h2 className="text-xl font-extrabold text-dena-ink">مسیر رشد من</h2>
+            <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
+              <div dir="rtl" className="flex flex-wrap gap-4">
+                <Link href="/student/progress" className="text-sm font-semibold text-dena-brand hover:underline">
+                  پیگیری یادگیری
+                </Link>
+                <Link href="/student/growth" className="text-sm font-semibold text-dena-brand hover:underline">
+                  مشاهده مسیر رشد
+                </Link>
+              </div>
+              <h2 dir="rtl" className="text-xl font-extrabold text-dena-ink">مسیر رشد من</h2>
             </div>
+            <h3 className="text-sm font-bold text-dena-muted">نمای کلی یادگیری</h3>
             <p className="text-xs font-semibold text-dena-muted">این هفته (از شنبه به وقت تهران)</p>
             <p className="text-sm font-bold leading-7 text-dena-ink">
               این هفته: {progressOverview.weeklyMarkedVideos.toLocaleString("fa-IR")} ویدئو را خودت تکمیل‌شده علامت زدی / {progressOverview.weeklyAnsweredPractices.toLocaleString("fa-IR")} تمرین پاسخ دادی.
