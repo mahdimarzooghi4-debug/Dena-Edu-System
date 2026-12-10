@@ -190,4 +190,13 @@ jobs:
           done
           exit 1
       - name: Verify OTP, persisted session and scoped access over HTTP
+        id: db-tests
         run: npm run test:e2e:db:${{ matrix.shard }}
+      - name: Upload student home Figma comparison screenshots
+        if: always() && matrix.shard == 'course' && steps.db-tests.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-home-figma-comparison-${{ github.sha }}
+          path: test-results/**/student-home-*.png
+          if-no-files-found: error
+          retention-days: 7

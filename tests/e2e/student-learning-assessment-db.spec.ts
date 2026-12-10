@@ -604,15 +604,25 @@ test.describe("student learning assessment lifecycle", () => {
       name: pair.slice(0, separator), value: pair.slice(separator + 1),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    await page.setViewportSize({ width: 1440, height: 1517 });
     await page.goto("http://localhost:3000/student");
     await expect(page.getByRole("heading", { name: "معلم هوشمند" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "دوره‌های من" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "تمرین‌ها و آزمون‌ها" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "مسیر رشد من" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "باشگاه نخبگان" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-home-desktop.png"),
+      fullPage: false, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
       .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile.png"),
+      fullPage: true, animations: "disabled",
+    });
   });
 
   test("student can start, answer, and submit an exam through the browser", async ({ page }) => {

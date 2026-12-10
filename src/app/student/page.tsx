@@ -82,7 +82,8 @@ export default async function StudentHomePage() {
   const nextExam =
     exams.find((exam) => exam.eligible && exam.attemptStatus === "in_progress") ??
     exams.find((exam) => exam.eligible && exam.canStart) ??
-    exams.find((exam) => exam.eligible && exam.status === "published" && exam.endsAt >= now);
+    exams.find((exam) => exam.eligible && exam.status === "published" &&
+      exam.endsAt >= now && !exam.latestAttemptId && exam.attemptStatus === null);
   const homeExams = exams.filter((exam) => exam.eligible || exam.latestAttemptId).slice(0, 3);
   const displayedProgress = progressPercent(
     progressOverview.displayedMarkedVideos,
@@ -102,11 +103,11 @@ export default async function StudentHomePage() {
         </section>
 
         <section aria-labelledby="student-ai-tutor" className="space-y-4 rounded-[20px] border border-dena-border bg-white p-6">
-          <div className="flex flex-wrap items-start justify-between gap-5">
-            <span className="shrink-0 rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">
+          <div dir="ltr" className="flex flex-wrap items-start justify-between gap-5">
+            <span dir="rtl" className="shrink-0 rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">
               در حال آماده‌سازی
             </span>
-            <div className="min-w-0 flex-1 text-right">
+            <div dir="rtl" className="min-w-0 flex-1 text-right">
               <h2 id="student-ai-tutor" className="text-2xl font-extrabold text-dena-ink">
                 معلم هوشمند
               </h2>
@@ -142,9 +143,9 @@ export default async function StudentHomePage() {
                 </span>
               </div>
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-dena-muted">
-                  <span>{progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos).toLocaleString("fa-IR")}٪ علامت تکمیل</span>
-                  <span>
+                <div dir="ltr" className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-dena-muted">
+                  <span dir="rtl">{progressPercent(featuredCourse.markedVideos, featuredCourse.readyVideos).toLocaleString("fa-IR")}٪ علامت تکمیل</span>
+                  <span dir="rtl">
                     {featuredCourse.markedVideos.toLocaleString("fa-IR")} از {featuredCourse.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده
                   </span>
                 </div>
@@ -190,49 +191,53 @@ export default async function StudentHomePage() {
         )}
 
         <section aria-labelledby="student-next-step">
-          <Card className="space-y-4 rounded-[20px] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <span className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+          <Card dir="rtl" className="space-y-4 rounded-[20px] p-6">
+            <div dir="ltr" className="flex flex-wrap items-center justify-between gap-4">
+              <div dir="rtl" className="text-left">
+                <p className="text-xs font-semibold text-dena-muted">دوره مرتبط</p>
+                <p className="mt-1 text-sm font-bold text-dena-ink">
+                  {nextExam?.courseTitle ?? "بدون دوره مرتبط"}
+                </p>
+              </div>
+              <span dir="rtl" className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
                 {nextExam ? examStatusLabel(nextExam) : "نیازمند برنامه‌ریزی"}
               </span>
-              <div className="text-right">
-                <p className="text-xs font-semibold text-dena-muted">گام بعدی</p>
-                <h2 id="student-next-step" className="mt-1 text-xl font-extrabold text-dena-ink">
-                  آزمون و ارزیابی بعدی
-                </h2>
-              </div>
             </div>
-            {nextExam ? (
-              <>
-                <h3 className="text-lg font-extrabold text-dena-ink">{nextExam.title}</h3>
+            <div className="space-y-2 text-right">
+              <p className="text-xs font-semibold text-dena-muted">گام بعدی</p>
+              <h2 id="student-next-step" className="text-xl font-extrabold text-dena-ink">
+                {nextExam?.title ?? "آزمون و ارزیابی بعدی"}
+              </h2>
+              {nextExam ? (
                 <p className="text-sm text-dena-muted">
                   زمان شروع برنامه‌ریزی‌شده: {displayExamDate(nextExam.startsAt)}
                 </p>
-                <div className="flex justify-start">
-                  <Link href={examHref(nextExam)} className={buttonClassName()}>
-                    {examActionLabel(nextExam)}
-                  </Link>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              ) : (
                 <p className="text-sm leading-7 text-dena-muted">
                   در حال حاضر آزمون منتشرشده و قابل دسترسی برای شروع در این بخش وجود ندارد.
                 </p>
+              )}
+            </div>
+            <div className="flex justify-start">
+              {nextExam ? (
+                <Link href={examHref(nextExam)} className={buttonClassName()}>
+                  {examActionLabel(nextExam)}
+                </Link>
+              ) : (
                 <Link href="/student/assessments" className={buttonClassName("secondary")}>
                   مشاهده تمرین‌ها و آزمون‌ها
                 </Link>
-              </div>
-            )}
+              )}
+            </div>
           </Card>
         </section>
 
         <section aria-labelledby="student-courses" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link href="/student/courses" className="text-sm font-semibold text-dena-brand hover:underline">
+          <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
+            <Link dir="rtl" href="/student/courses" className="text-sm font-semibold text-dena-brand hover:underline">
               مشاهده همه دوره‌ها
             </Link>
-            <h2 id="student-courses" className="text-2xl font-extrabold text-dena-ink">
+            <h2 dir="rtl" id="student-courses" className="text-2xl font-extrabold text-dena-ink">
               دوره‌های من
             </h2>
           </div>
@@ -243,28 +248,28 @@ export default async function StudentHomePage() {
               </p>
             </Card>
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <ul dir="ltr" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {courses.slice(0, 3).map((course) => {
                 const action = nextStudentCourseAction(
                   course.courseId, course.readyVideos, course.markedVideos, course.practice.state,
                 );
                 return (
-                  <li key={course.courseId} className="flex min-w-0 flex-col gap-3 rounded-[16px] border border-dena-border bg-white p-5 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
+                  <li dir="rtl" key={course.courseId} className="flex min-w-0 flex-col gap-3 rounded-[16px] border border-dena-border bg-white p-5 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
                     <div className="space-y-1 text-right">
                       <h3 className="break-words text-base font-extrabold text-dena-ink">{course.title}</h3>
                       <p className="text-xs text-dena-muted">
                         {course.markedVideos.toLocaleString("fa-IR")} از {course.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده علامت‌خورده
                       </p>
                     </div>
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-                      <span className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+                    <div dir="ltr" className="mt-auto flex flex-wrap items-center justify-between gap-3">
+                      <span dir="rtl" className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
                         {course.practice.state === "answered"
                           ? "تمرین ثبت‌شده"
                           : course.practice.state === "not_attempted"
                             ? "تمرین آماده"
                             : "بدون تمرین تأییدشده"}
                       </span>
-                      <Link href={action.href} className="text-sm font-bold text-dena-brand hover:underline">
+                      <Link dir="rtl" href={action.href} className="text-sm font-bold text-dena-brand hover:underline">
                         ادامه
                       </Link>
                     </div>
@@ -285,13 +290,13 @@ export default async function StudentHomePage() {
           )}
         </section>
 
-        <section aria-label="تمرین‌ها و مسیر رشد" className="grid gap-6 lg:grid-cols-2">
-          <Card className="min-w-0 space-y-4 rounded-[20px] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Link href="/student/assessments" className="text-sm font-semibold text-dena-brand hover:underline">
+        <section dir="ltr" aria-label="تمرین‌ها و مسیر رشد" className="grid gap-6 lg:grid-cols-2">
+          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-6">
+            <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
+              <Link dir="rtl" href="/student/assessments" className="text-sm font-semibold text-dena-brand hover:underline">
                 مشاهده همه
               </Link>
-              <h2 className="text-xl font-extrabold text-dena-ink">تمرین‌ها و آزمون‌ها</h2>
+              <h2 dir="rtl" className="text-xl font-extrabold text-dena-ink">تمرین‌ها و آزمون‌ها</h2>
             </div>
             {homeExams.length > 0 ? (
               <ul className="space-y-3">
@@ -314,7 +319,7 @@ export default async function StudentHomePage() {
             )}
           </Card>
 
-          <Card className="min-w-0 space-y-4 rounded-[20px] p-6">
+          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-6">
             <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
               <div dir="rtl" className="flex flex-wrap gap-4">
                 <Link href="/student/progress" className="text-sm font-semibold text-dena-brand hover:underline">
@@ -354,11 +359,11 @@ export default async function StudentHomePage() {
 
         <section aria-labelledby="student-elite-club">
           <Card className="space-y-4 rounded-[20px] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Link href="/student/elite-club" className="text-sm font-semibold text-dena-brand hover:underline">
+            <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
+              <Link dir="rtl" href="/student/elite-club" className="text-sm font-semibold text-dena-brand hover:underline">
                 مشاهده باشگاه
               </Link>
-              <h2 id="student-elite-club" className="text-2xl font-extrabold text-dena-ink">
+              <h2 dir="rtl" id="student-elite-club" className="text-2xl font-extrabold text-dena-ink">
                 باشگاه نخبگان
               </h2>
             </div>

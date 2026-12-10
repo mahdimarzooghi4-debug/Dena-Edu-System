@@ -210,3 +210,8 @@ The existing database-backed student media suite also asserts the established ho
 ### Regression correction — retain the learning overview and personal progress route
 
 The next course-shard run passed the earlier empty-state and self-reported wording checks, then found the existing student UI contract for a visible `نمای کلی یادگیری` heading and a `پیگیری یادگیری` link to `/student/progress`. Kept both within the Figma growth card (with the separate `مشاهده مسیر رشد` link retained). No progress data, eligibility, or navigation destination was changed. Continue exact-head CI.
+
+
+## Student home Figma refinement and screenshot evidence
+
+Exact prior head `c8509fbb7669027ca6eff69abf58907fef8c45fe` passed Foundation checks (including all three PostgreSQL/Auth shards) and Android Student APK, with both Android 9 and Android 15 emulator launches successful. The current follow-up explicitly matches Figma's LTR grid order with RTL card contents, aligns badge/link placement, presents related course and exam state in the next-step card, and prevents a completed previous attempt from being presented as the next exam. Added automated screenshots at 1440 × 1517 and 375 px; course-shard workflow uploads the artifacts for visual comparison. Exact-head CI is required; visual acceptance remains pending actual screenshot inspection. No public APK pre-release, merge, or deployment.
