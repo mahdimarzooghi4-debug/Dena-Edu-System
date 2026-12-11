@@ -616,6 +616,38 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-home-desktop.png"),
       fullPage: false, animations: "disabled",
     });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const main = page.locator("main");
+    const featured = main.locator('section[aria-labelledby="student-continue-course"]');
+    const next = main.locator('section[aria-labelledby="student-next-step"]');
+    const courseRow = main.locator('section[aria-labelledby="student-courses"] li').first();
+    await expect(featured).toBeVisible();
+    await expect(courseRow).toBeVisible();
+    await expect(courseRow).toHaveCSS("flex-direction", "row");
+    for (const section of [featured, next]) {
+      const action = section.getByRole("link").first();
+      await expect(action).toBeVisible();
+      const fillsActionRow = await action.evaluate((el) =>
+        Math.abs(el.getBoundingClientRect().width - el.parentElement!.getBoundingClientRect().width) <= 1);
+      expect(fillsActionRow).toBe(true);
+    }
+    const tutor = main.locator('section[aria-labelledby="student-ai-tutor"]');
+    const greeting = main.locator('section[aria-labelledby="student-home-greeting"]');
+    const greetingBox = await greeting.boundingBox();
+    const tutorBox = await tutor.boundingBox();
+    expect(greetingBox).not.toBeNull();
+    expect(tutorBox).not.toBeNull();
+    expect(Math.abs(tutorBox!.y - greetingBox!.y - greetingBox!.height - 16)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
       .toBeLessThanOrEqual(2);

@@ -92,9 +92,9 @@ export default async function StudentHomePage() {
 
   return (
     <StudentShell active="home" title="خانه من">
-      <div className="space-y-8">
+      <div className="space-y-4 md:space-y-8">
         <section aria-labelledby="student-home-greeting" className="space-y-2 text-right">
-          <h2 id="student-home-greeting" className="text-[28px] font-extrabold leading-relaxed text-dena-ink md:text-[32px]">
+          <h2 id="student-home-greeting" className="break-words text-[28px] font-extrabold leading-relaxed text-dena-ink md:text-[32px]">
             سلام، {profile?.name || "به دنا خوش آمدی"} 👋
           </h2>
           <p className="text-base leading-7 text-dena-muted">
@@ -103,7 +103,7 @@ export default async function StudentHomePage() {
         </section>
 
         <section aria-labelledby="student-ai-tutor" className="space-y-4 rounded-[20px] border border-dena-border bg-white p-6">
-          <div dir="ltr" className="flex flex-wrap items-start justify-between gap-5">
+          <div dir="ltr" className="flex flex-wrap items-center justify-between gap-2 md:items-start md:gap-5">
             <span dir="rtl" className="shrink-0 rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">
               در حال آماده‌سازی
             </span>
@@ -116,7 +116,7 @@ export default async function StudentHomePage() {
               </p>
             </div>
           </div>
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-col items-start gap-2 text-right">
             <p className="text-xs leading-6 text-dena-muted">
               گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.
             </p>
@@ -127,10 +127,10 @@ export default async function StudentHomePage() {
         </section>
 
         {featuredCourse && featuredAction ? (
-          <section aria-labelledby="student-continue-course" className="rounded-[20px] border border-dena-border bg-white p-6 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
+          <section aria-labelledby="student-continue-course" className="rounded-[16px] border border-dena-border bg-white p-5 md:rounded-[20px] md:p-6 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
             <div className="space-y-4">
               <div className="space-y-2 text-right">
-                <h2 id="student-continue-course" className="text-2xl font-extrabold text-dena-ink">
+                <h2 id="student-continue-course" className="break-words text-[22px] font-extrabold md:text-2xl text-dena-ink">
                   {featuredCourse.title}
                 </h2>
                 <p className="text-sm text-dena-muted">دوره‌ای که در حال حاضر به آن دسترسی داری</p>
@@ -172,7 +172,7 @@ export default async function StudentHomePage() {
                 )}
               </div>
               <div className="flex justify-start">
-                <Link href={featuredAction.href} className={buttonClassName()}>
+                <Link href={featuredAction.href} className={buttonClassName("primary", "w-full md:w-auto")}>
                   {featuredAction.label}
                 </Link>
               </div>
@@ -191,15 +191,15 @@ export default async function StudentHomePage() {
         )}
 
         <section aria-labelledby="student-next-step">
-          <Card dir="rtl" className="space-y-4 rounded-[20px] p-6">
+          <Card dir="rtl" className="space-y-4 rounded-[16px] p-5 md:rounded-[20px] md:p-6">
             <div dir="ltr" className="flex flex-wrap items-center justify-between gap-4">
-              <div dir="rtl" className="text-left">
+              <div dir="rtl" className="order-2 min-w-0 flex-1 break-words text-right md:order-1 md:text-left">
                 <p className="text-xs font-semibold text-dena-muted">دوره مرتبط</p>
                 <p className="mt-1 text-sm font-bold text-dena-ink">
                   {nextExam?.courseTitle ?? "بدون دوره مرتبط"}
                 </p>
               </div>
-              <span dir="rtl" className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+              <span dir="rtl" className="order-1 shrink-0 rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand md:order-2">
                 {nextExam ? examStatusLabel(nextExam) : "نیازمند برنامه‌ریزی"}
               </span>
             </div>
@@ -220,11 +220,11 @@ export default async function StudentHomePage() {
             </div>
             <div className="flex justify-start">
               {nextExam ? (
-                <Link href={examHref(nextExam)} className={buttonClassName()}>
+                <Link href={examHref(nextExam)} className={buttonClassName("primary", "w-full md:w-auto")}>
                   {examActionLabel(nextExam)}
                 </Link>
               ) : (
-                <Link href="/student/assessments" className={buttonClassName("secondary")}>
+                <Link href="/student/assessments" className={buttonClassName("secondary", "w-full md:w-auto")}>
                   مشاهده تمرین‌ها و آزمون‌ها
                 </Link>
               )}
@@ -248,28 +248,31 @@ export default async function StudentHomePage() {
               </p>
             </Card>
           ) : (
-            <ul dir="ltr" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <ul dir="ltr" className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
               {courses.slice(0, 3).map((course) => {
                 const action = nextStudentCourseAction(
                   course.courseId, course.readyVideos, course.markedVideos, course.practice.state,
                 );
                 return (
-                  <li dir="rtl" key={course.courseId} className="flex min-w-0 flex-col gap-3 rounded-[16px] border border-dena-border bg-white p-5 shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
-                    <div className="space-y-1 text-right">
+                  <li dir="rtl" key={course.courseId} className="flex min-w-0 items-center gap-3 rounded-[16px] border border-dena-border bg-white px-4 py-3 md:flex-col md:items-stretch md:p-5 md:shadow-[0_8px_12px_rgba(91,76,226,0.08)]">
+                    <div className="min-w-0 flex-1 space-y-1 text-right md:flex-none">
                       <h3 className="break-words text-base font-extrabold text-dena-ink">{course.title}</h3>
                       <p className="text-xs text-dena-muted">
                         {course.markedVideos.toLocaleString("fa-IR")} از {course.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده علامت‌خورده
                       </p>
+                      <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-dena-lavender md:hidden">
+                        <div className="h-full rounded-full bg-dena-mint" style={{ width: String(progressPercent(course.markedVideos, course.readyVideos)) + "%" }} />
+                      </div>
                     </div>
-                    <div dir="ltr" className="mt-auto flex flex-wrap items-center justify-between gap-3">
-                      <span dir="rtl" className="rounded-full bg-dena-lavender px-3 py-2 text-xs font-bold text-dena-brand">
+                    <div dir="ltr" className="flex shrink-0 flex-col items-end gap-2 md:mt-auto md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-3">
+                      <span dir="rtl" className="max-w-[108px] rounded-full bg-dena-lavender px-2 py-1 text-center text-[11px] font-bold text-dena-brand md:max-w-none md:px-3 md:py-2 md:text-xs">
                         {course.practice.state === "answered"
                           ? "تمرین ثبت‌شده"
                           : course.practice.state === "not_attempted"
                             ? "تمرین آماده"
                             : "بدون تمرین تأییدشده"}
                       </span>
-                      <Link dir="rtl" href={action.href} className="text-sm font-bold text-dena-brand hover:underline">
+                      <Link dir="rtl" href={action.href} className="inline-flex min-h-11 items-center rounded-full bg-dena-lavender px-3 text-sm font-bold text-dena-brand hover:underline md:min-h-0 md:bg-transparent md:px-0">
                         ادامه
                       </Link>
                     </div>
@@ -290,8 +293,8 @@ export default async function StudentHomePage() {
           )}
         </section>
 
-        <section dir="ltr" aria-label="تمرین‌ها و مسیر رشد" className="grid gap-6 lg:grid-cols-2">
-          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-6">
+        <section dir="ltr" aria-label="تمرین‌ها و مسیر رشد" className="grid gap-4 md:gap-6 lg:grid-cols-2">
+          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-5 md:p-6">
             <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
               <Link dir="rtl" href="/student/assessments" className="text-sm font-semibold text-dena-brand hover:underline">
                 مشاهده همه
@@ -319,8 +322,8 @@ export default async function StudentHomePage() {
             )}
           </Card>
 
-          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-6">
-            <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
+          <Card dir="rtl" className="min-w-0 space-y-4 rounded-[20px] p-5 md:p-6">
+            <div dir="ltr" className="flex flex-col-reverse items-end gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
               <div dir="rtl" className="flex flex-wrap gap-4">
                 <Link href="/student/progress" className="text-sm font-semibold text-dena-brand hover:underline">
                   پیگیری یادگیری
@@ -358,7 +361,7 @@ export default async function StudentHomePage() {
         </section>
 
         <section aria-labelledby="student-elite-club">
-          <Card className="space-y-4 rounded-[20px] p-6">
+          <Card className="space-y-4 rounded-[20px] p-5 md:p-6">
             <div dir="ltr" className="flex flex-wrap items-center justify-between gap-3">
               <Link dir="rtl" href="/student/elite-club" className="text-sm font-semibold text-dena-brand hover:underline">
                 مشاهده باشگاه
