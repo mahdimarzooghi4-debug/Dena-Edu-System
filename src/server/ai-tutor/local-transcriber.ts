@@ -7,7 +7,7 @@ import type { InstituteVideoTranscriber } from "./transcription-draft";
 
 const execute = promisify(execFile);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-type LocalAsrConfig = Readonly<{
+export type LocalAsrConfig = Readonly<{
   pythonPath: string;
   runnerPath: string;
   mediaRoot: string;
@@ -24,7 +24,7 @@ type LocalAsrConfig = Readonly<{
  * or production activation. Use with prepareInstituteVideoTranscriptDraft,
  * which checks the current permission before and after the long call.
  */
-export function createLocalInstituteVideoTranscriber(config: LocalAsrConfig): InstituteVideoTranscriber {
+export function createLocalInstituteVideoTranscriber(config: LocalAsrConfig): InstituteVideoTranscriber & { preflight(): Promise<void> } {
   const settings = { ...config };
   for (const path of [settings.pythonPath, settings.runnerPath, settings.mediaRoot, settings.modelDir]) {
     if (!isAbsolute(path) || path === parse(path).root || path.includes("\0")) {
@@ -40,46 +40,55 @@ export function createLocalInstituteVideoTranscriber(config: LocalAsrConfig): In
     throw new Error("ASR_CONFIGURATION_INVALID");
   }
 
+  async function invoke(extra: string[]) {
+    const work = await mkdtemp(join(tmpdir(), "dena-asr-"));
+    try {
+      const { stdout } = await execute(settings.pythonPath, [
+        "-I", settings.runnerPath,
+        "--model-dir", settings.modelDir,
+        "--manifest-sha256", settings.manifestSha256,
+        "--media-root", settings.mediaRoot,
+        "--device", settings.device,
+        "--compute-type", settings.computeType,
+        "--max-media-bytes", String(settings.maxMediaBytes),
+        "--max-duration-seconds", String(settings.maxDurationSeconds),
+        ...extra,
+      ], {
+        cwd: work, timeout: settings.timeoutMs, killSignal: "SIGKILL",
+        maxBuffer: 256 * 1024, encoding: "utf8", windowsHide: true,
+        env: { NODE_ENV: process.env.NODE_ENV ?? "production",
+          HOME: work, TMPDIR: work, PATH: "/usr/bin:/bin",
+          HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1" },
+      });
+      return JSON.parse(stdout) as unknown;
+    } catch {
+      // Never propagate execFile stdout/stderr (may contain private data).
+      throw new Error("ASR_PROCESSOR_FAILED");
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+
   return {
+    async preflight() {
+      const result = await invoke(["--preflight"]);
+      if (!result || typeof result !== "object" || Object.keys(result).length !== 1 ||
+          !("ready" in result) || result.ready !== true) {
+        throw new Error("ASR_PREFLIGHT_FAILED");
+      }
+    },
     async transcribe(source) {
       if (!uuid.test(source.courseId) || !uuid.test(source.assetId) ||
           source.objectKey !== source.courseId + "/" + source.assetId + ".mp4") {
         throw new Error("ASR_SOURCE_INVALID");
       }
-      const work = await mkdtemp(join(tmpdir(), "dena-asr-"));
-      try {
-        const { stdout } = await execute(settings.pythonPath, [
-          "-I", settings.runnerPath,
-          "--model-dir", settings.modelDir,
-          "--manifest-sha256", settings.manifestSha256,
-          "--media-root", settings.mediaRoot,
-          "--course-id", source.courseId,
-          "--asset-id", source.assetId,
-          "--device", settings.device,
-          "--compute-type", settings.computeType,
-          "--max-media-bytes", String(settings.maxMediaBytes),
-          "--max-duration-seconds", String(settings.maxDurationSeconds),
-        ], {
-          cwd: work, timeout: settings.timeoutMs, killSignal: "SIGKILL",
-          maxBuffer: 256 * 1024, encoding: "utf8", windowsHide: true,
-          // Do not pass DB, storage, session, or other application secrets.
-          env: { NODE_ENV: process.env.NODE_ENV ?? "production",
-            HOME: work, TMPDIR: work, PATH: "/usr/bin:/bin",
-            HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1" },
-        });
-        const result: unknown = JSON.parse(stdout);
-        if (!result || typeof result !== "object" || Object.keys(result).length !== 1 ||
-            !("transcript" in result) || typeof result.transcript !== "string" ||
-            !result.transcript.trim() || result.transcript.length > 20000) {
-          throw new Error("ASR_OUTPUT_INVALID");
-        }
-        return result.transcript;
-      } catch {
-        // execFile errors can contain private stdout/stderr. Never propagate them.
-        throw new Error("ASR_PROCESSOR_FAILED");
-      } finally {
-        await rm(work, { recursive: true, force: true });
+      const result = await invoke(["--course-id", source.courseId, "--asset-id", source.assetId]);
+      if (!result || typeof result !== "object" || Object.keys(result).length !== 1 ||
+          !("transcript" in result) || typeof result.transcript !== "string" ||
+          !result.transcript.trim() || result.transcript.length > 20000) {
+        throw new Error("ASR_OUTPUT_INVALID");
       }
+      return result.transcript;
     },
   };
 }
