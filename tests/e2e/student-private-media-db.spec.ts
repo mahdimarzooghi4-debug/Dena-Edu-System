@@ -1240,7 +1240,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const mobileCourse = page.locator('[aria-labelledby="student-my-courses"] li')
       .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
     await expect(mobileCourse).toContainText("۰ از ۱");
-    const mobileCard = mobileCourse.locator("div[dir='ltr']").first();
+    const mobileCard = mobileCourse.locator("section[dir='ltr']").first();
     await expect(mobileCard).toHaveCSS("display", "grid");
     await expect(mobileCard).toHaveCSS("grid-template-columns", /^48px/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
