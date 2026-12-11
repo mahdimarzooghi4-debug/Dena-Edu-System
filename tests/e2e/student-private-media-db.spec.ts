@@ -1219,7 +1219,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     // Verify authorized, self-reported progress filters on the actual student route.
     await page.goto("http://localhost:3000/student/courses?status=learning");
     await expect(page.getByRole("heading", {
-      name: "دوره‌های ثبت‌نام‌شده",
+      name: "دوره‌های من",
     })).toBeVisible();
     const ownCourse = page.locator('[aria-labelledby="student-my-courses"] li')
       .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
@@ -1232,6 +1232,27 @@ test.describe("free enrollment and private video access must stay course-scoped"
       name: "دوره‌ای با این وضعیت پیدا نشد",
     })).toBeVisible();
     const previousViewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("http://localhost:3000/student/courses?status=learning");
+    await expect(page.getByRole("heading", {
+      name: "دوره‌های من", exact: true,
+    })).toBeVisible();
+    const mobileCourse = page.locator('[aria-labelledby="student-my-courses"] li')
+      .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
+    await expect(mobileCourse).toContainText("۰ از ۱");
+    const mobileCard = mobileCourse.locator("div[dir='ltr']").first();
+    await expect(mobileCard).toHaveCSS("display", "grid");
+    await expect(mobileCard).toHaveCSS("grid-template-columns", /^48px/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-courses-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-courses-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
       await page.goto("http://localhost:3000" + route);
