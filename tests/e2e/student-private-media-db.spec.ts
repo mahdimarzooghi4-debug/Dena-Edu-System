@@ -1268,6 +1268,19 @@ test.describe("free enrollment and private video access must stay course-scoped"
       path: test.info().outputPath("student-course-detail-mobile-390-full.png"),
       fullPage: true, animations: "disabled",
     });
+    await page.goto(`http://localhost:3000/student/courses/${ids.live}/watch?video=${videoIds.ready}`);
+    await expect(page.getByRole("tab", { name: "جلسات دوره" })).toBeVisible();
+    await expect(page.locator("video")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-recorded-learning-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.getByRole("tab", { name: "یادداشت من" }).click();
+    await expect(page.locator("#student-video-notes-panel")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-recorded-learning-notes-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
       await page.goto("http://localhost:3000" + route);
