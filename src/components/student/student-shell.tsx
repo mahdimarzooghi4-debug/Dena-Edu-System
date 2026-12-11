@@ -55,7 +55,7 @@ const desktopItems: ReadonlyArray<{
   { key: "growth", href: "/student/growth", label: "مسیر رشد", icon: "growth" },
   { key: "elite", href: "/student/elite-club", label: "باشگاه نخبگان", icon: "star" },
   { key: "account", href: "/student/profile", label: "پروفایل کاربری", icon: "user" },
-  { key: "services", href: "/student/services", label: "مرکز خدمات", icon: "help" },
+  { key: "services", href: "/student/services", label: "مرکز خدمات", icon: "bell" },
 ];
 
 const mobileItems: ReadonlyArray<{
@@ -88,11 +88,11 @@ function Icon({ name, className = "size-5" }: { name: IconName; className?: stri
     case "sparkles":
       return <svg {...common}><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z" /><path d="m19 16 .7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z" /><path d="m5 2 .6 2.4L8 5l-2.4.6L5 8l-.6-2.4L2 5l2.4-.6z" /></svg>;
     case "book":
-      return <svg {...common}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" /><path d="M4 5.5v16" /></svg>;
+      return <svg {...common}><rect x="5" y="3" width="14" height="18" rx="1.5" /><path d="M5 17h14" /></svg>;
     case "assessment":
-      return <svg {...common}><path d="M7 3h10v4H7z" /><path d="M5 5h14v16H5z" /><path d="m8 13 2 2 4-4" /></svg>;
+      return <svg {...common}><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5M9 12h7M9 16h7" /></svg>;
     case "growth":
-      return <svg {...common}><path d="M4 17l5-5 4 3 7-8" /><path d="M16 7h4v4" /></svg>;
+      return <svg {...common}><path d="M2 12h5l3-9 4 18 3-9h5" /></svg>;
     case "star":
       return <svg {...common}><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>;
     case "user":
@@ -162,9 +162,9 @@ function MobileNavigation({ active, demo, variant = "student", serviceActive = "
   return (
     <nav
       aria-label="منوی پایین دانش‌آموز"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-dena-border bg-white px-2 pb-[max(.55rem,env(safe-area-inset-bottom))] pt-2 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-dena-border bg-white px-3 pb-[max(.55rem,env(safe-area-inset-bottom))] pt-2 lg:hidden"
     >
-      <ul className="mx-auto grid max-w-[430px] grid-cols-5 gap-1">
+      <ul className="mx-auto grid max-w-[430px] grid-cols-5">
         {mobileItems.map((item) => {
           const selected = active === item.key;
           return (
@@ -173,13 +173,13 @@ function MobileNavigation({ active, demo, variant = "student", serviceActive = "
                 href={hrefFor(item.href, demo)}
                 aria-current={selected ? "page" : undefined}
                 className={
-                  "flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] transition-colors " +
+                  "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 text-[11px] transition-colors " +
                   (selected
                     ? "bg-dena-lavender font-bold text-dena-brand"
                     : "text-dena-muted")
                 }
               >
-                <Icon name={item.icon} className="size-[19px]" />
+                <Icon name={item.icon} className="size-6" />
                 <span>{item.label}</span>
               </Link>
             </li>
@@ -195,8 +195,8 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
   const notificationsActive = active === "notifications";
   return (
     <div dir="rtl" className="min-h-screen bg-dena-bg lg:flex">
-      <aside className="hidden h-screen w-[260px] shrink-0 border-l border-dena-border bg-white lg:sticky lg:top-0 lg:flex lg:flex-col lg:px-4 lg:py-5">
-        <Link href={hrefFor("/student", demo)} aria-label="دنا، خانه دانش‌آموز" className="inline-flex shrink-0 px-3">
+      <aside className="hidden h-screen w-[260px] shrink-0 border-l border-dena-border bg-dena-bg lg:sticky lg:top-0 lg:flex lg:flex-col lg:px-4 lg:py-5">
+        <Link href={hrefFor("/student", demo)} aria-label="دنا، خانه دانش‌آموز" className="inline-flex shrink-0 self-center px-3">
           <Image src="/dena-app-logo.png" alt="دنا" width={84} height={48} priority />
         </Link>
 
@@ -222,23 +222,23 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className={`sticky top-0 z-30 flex min-h-[60px] items-center justify-between border-b border-dena-border bg-white/95 px-4 backdrop-blur md:px-7 lg:min-h-[80px] lg:px-10 ${mobileNav === "service" ? "max-md:min-h-[47px]" : ""}`}>
+        <header className={`sticky top-0 z-30 flex min-h-[60px] items-center justify-between border-b border-dena-border bg-white/95 backdrop-blur md:px-7 lg:min-h-[80px] lg:px-10 ${mobileNav === "service" ? "px-4 max-md:min-h-[47px]" : "px-2"}`}>
           {mobileNav === "service" ? <div dir="rtl" className="flex w-full items-center justify-between md:hidden">
             <h1 className="text-xs font-extrabold text-dena-ink">{title}</h1>
             <Link href={hrefFor("/student/notifications", demo)} className="grid size-8 place-items-center rounded-lg text-dena-muted"
               aria-label="اعلان‌ها"><Icon name="bell" className="size-4" /></Link>
           </div> : <>
           <Link href={hrefFor("/student", demo)} className="order-1 lg:hidden" aria-label="دنا، خانه دانش‌آموز">
-            <Image src="/dena-app-logo.png" alt="دنا" width={55} height={33} style={{ width: 55, height: 33 }} priority />
+            <Image src="/dena-app-logo.png" alt="دنا" width={88} height={48} className="h-12 w-[88px] object-contain" priority />
           </Link>
-          <div dir="ltr" className="order-2 flex items-center gap-2 lg:hidden">
-            <Link href={hrefFor("/student/notifications", demo)} className={"grid size-10 place-items-center rounded-xl hover:bg-dena-bg " + (notificationsActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")} aria-label="اعلان‌های پشتیبانی" aria-current={notificationsActive ? "page" : undefined}>
+          <div dir="ltr" className="order-2 flex items-center lg:hidden">
+            <Link href={hrefFor("/student/notifications", demo)} className={"grid size-11 place-items-center rounded-xl hover:bg-dena-bg " + (notificationsActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")} aria-label="اعلان‌های پشتیبانی" aria-current={notificationsActive ? "page" : undefined}>
               <Icon name="bell" />
             </Link>
             <Link
               href={hrefFor("/student/elite-club", demo)}
               className={
-                "grid size-10 place-items-center rounded-xl " +
+                "grid size-11 place-items-center rounded-xl " +
                 (eliteActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")
               }
               aria-label="باشگاه نخبگان"
@@ -248,7 +248,7 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
             </Link>
           </div>
           <h1 className="hidden text-lg font-extrabold text-dena-ink md:text-xl lg:order-1 lg:block">{title}</h1>
-          <Link href={hrefFor("/student/notifications", demo)} className={"hidden size-10 place-items-center rounded-xl hover:bg-dena-bg lg:order-2 lg:grid " + (notificationsActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")} aria-label="اعلان‌های پشتیبانی" aria-current={notificationsActive ? "page" : undefined}>
+          <Link href={hrefFor("/student/notifications", demo)} className={"hidden size-10 place-items-center rounded-full border border-dena-border bg-dena-bg hover:bg-dena-lavender lg:order-2 lg:grid " + (notificationsActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")} aria-label="اعلان‌های پشتیبانی" aria-current={notificationsActive ? "page" : undefined}>
             <Icon name="bell" />
           </Link>
           </>}

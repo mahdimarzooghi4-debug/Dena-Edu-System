@@ -612,11 +612,35 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByRole("heading", { name: "مسیر رشد من" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "باشگاه نخبگان" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();
+    const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "منوی دانش‌آموز" }) });
+    const desktopLogo = sidebar.getByRole("img", { name: "دنا", exact: true });
+    const sidebarBox = await sidebar.boundingBox();
+    const desktopLogoBox = await desktopLogo.boundingBox();
+    expect(sidebarBox).not.toBeNull();
+    expect(desktopLogoBox).not.toBeNull();
+    expect(Math.abs(desktopLogoBox!.x + desktopLogoBox!.width / 2 - sidebarBox!.x - sidebarBox!.width / 2)).toBeLessThanOrEqual(1);
     await page.screenshot({
       path: test.info().outputPath("student-home-desktop.png"),
       fullPage: false, animations: "disabled",
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    const header = page.locator("header");
+    const mobileLogo = header.getByRole("img", { name: "دنا", exact: true });
+    await expect(mobileLogo).toHaveCSS("width", "88px");
+    const mobileNav = page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" });
+    await expect(mobileNav).toBeVisible();
+    const navLinks = mobileNav.getByRole("link");
+    await expect(navLinks).toHaveCount(5);
+    await expect(navLinks.first()).toHaveAttribute("aria-current", "page");
+    const navBoxes = await navLinks.evaluateAll((links) => links.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x, width: box.width, height: box.height };
+    }));
+    for (const [index, box] of navBoxes.entries()) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.x + box.width / 2 - (390 - 12 - (index + 0.5) * 366 / 5))).toBeLessThanOrEqual(1);
+    }
+    await expect(navLinks.first().locator("svg")).toHaveCSS("width", "24px");
     const main = page.locator("main");
     const featured = main.locator('section[aria-labelledby="student-continue-course"]');
     const next = main.locator('section[aria-labelledby="student-next-step"]');
