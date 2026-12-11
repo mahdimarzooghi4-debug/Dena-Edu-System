@@ -818,14 +818,51 @@ test.describe("Dena AI video permission authorization and revocation", () => {
         const sessionCookie = await serializeSignedCookie(
           "better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!,
         );
+        const cookiePair = sessionCookie.split(";")[0];
+        const cookieSeparator = cookiePair.indexOf("=");
+        await page.context().clearCookies();
         await page.context().addCookies([{
-          name: "better-auth.session_token",
-          value: sessionCookie.split(";")[0].slice("better-auth.session_token=".length),
+          name: cookiePair.slice(0, cookieSeparator),
+          value: cookiePair.slice(cookieSeparator + 1),
           url: "http://localhost:3000",
+          httpOnly: true,
+          sameSite: "Lax",
         }]);
-        await page.goto(`http://localhost:3000/institute/courses/${courseId}`);
-        const open = page.getByRole("button", { name: "مشاهدهٔ پیش‌نویس" });
-        await expect(open).toBeVisible();
+        const courseUrl = `http://localhost:3000/institute/courses/${courseId}`;
+        // Distinguish an unauthenticated page from a failed client-side read.
+        // Observe the actual browser fetches, not mocks or a separate API context.
+        const permissionRead = page.waitForResponse(response =>
+          new URL(response.url()).pathname === permissionPath &&
+          response.request().method() === "GET", { timeout: 15000 });
+        const transcriptRead = page.waitForResponse(response =>
+          new URL(response.url()).pathname === transcriptPath &&
+          response.request().method() === "GET", { timeout: 15000 });
+        const [navigation, browserPermissions, browserTranscripts] = await Promise.all([
+          page.goto(courseUrl), permissionRead, transcriptRead,
+        ]);
+        expect(navigation?.status(), "course page HTTP status").toBe(200);
+        await expect(page).toHaveURL(courseUrl);
+        await expect(page.getByRole("heading", {
+          name: "مجوز استفاده از ویدئو برای معلم هوشمند",
+        })).toBeVisible();
+        expect(browserPermissions.status(), "browser permission read").toBe(200);
+        expect((await browserPermissions.json()).assets).toContainEqual(
+          expect.objectContaining({ assetId, permissionDecision: "granted", mediaStatus: "ready" }),
+        );
+        expect(browserTranscripts.status(), "browser transcript status read").toBe(200);
+        const browserSummary = await browserTranscripts.json();
+        expect(browserSummary.assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: job.id, chunkCount: 0,
+        }));
+        expect(JSON.stringify(browserSummary)).not.toContain(transcript);
+        const assetCard = page.locator("section").filter({
+          has: page.locator(":scope > div > div > h3").filter({ hasText: /^صف پردازش$/u }),
+        });
+        // The card itself is a section; avoid matching its ancestor section.
+        const open = assetCard.getByRole("button", { name: "مشاهدهٔ پیش‌نویس", exact: true });
+        await expect(page.getByRole("heading", { name: "صف پردازش", exact: true })).toBeVisible();
+        await expect(page.getByRole("alert")).toHaveCount(0);
+        await expect(open).toBeVisible({ timeout: 10000 });
         await expect(page.getByText(transcript, { exact: true })).toHaveCount(0);
         await open.click();
         await expect(page.getByText(transcript, { exact: true })).toBeVisible();
