@@ -30,7 +30,7 @@ export default async function StudentExamDetailsPage({
 
   return <StudentShell active="assessments" title="جزئیات آزمون">
     <div className="mx-auto max-w-4xl space-y-6">
-      <Link href={backHref} className="text-sm font-bold text-dena-brand hover:underline">بازگشت به تمرین‌ها و آزمون‌ها</Link>
+      <Link href={backHref} className="hidden text-sm font-bold text-dena-brand hover:underline md:inline">بازگشت به تمرین‌ها و آزمون‌ها</Link>
       <section className="min-w-0 space-y-5 break-words rounded-[22px] border border-dena-border bg-white p-4 md:p-8">
         <header className="space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -65,6 +65,10 @@ export default async function StudentExamDetailsPage({
               {" تا "}
               {new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(exam.endsAt)}
             </p></div>
+          <div className="flex items-start justify-between gap-3 border-b border-dena-border pb-2 sm:block sm:rounded-2xl sm:border-0 sm:bg-dena-bg sm:p-4">
+            <p className="text-sm text-dena-muted sm:text-xs">دفعات مجاز</p>
+            <p className="mt-1 font-bold text-dena-deep">{exam.attemptLimit.toLocaleString("fa-IR")} بار</p>
+          </div>
         </div>
         <div className="space-y-2">
           <h2 className="font-bold text-dena-deep">راهنمای آزمون</h2>
