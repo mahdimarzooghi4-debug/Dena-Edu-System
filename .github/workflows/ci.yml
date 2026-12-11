@@ -23,6 +23,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - run: npm run check:migrations
       - run: npm run test:ai:dataset
+      - name: Test local ASR contracts without model weights
+        run: python3 -m unittest discover -s workers/asr -p 'test_*.py'
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
