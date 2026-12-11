@@ -887,7 +887,10 @@ test.describe("Dena AI video permission authorization and revocation", () => {
         // Scope to the exact video's card rather than an ancestor container.
         const open = assetCard.getByRole("button", { name: "مشاهدهٔ پیش‌نویس", exact: true });
         await expect(page.getByRole("heading", { name: "صف پردازش", exact: true })).toBeVisible();
-        await expect(page.getByRole("alert")).toHaveCount(0);
+        // Next.js also mounts a global route-announcer with role="alert".
+        // Assert only the actual AI panel error, not unrelated page announcements.
+        const aiPanel = page.locator('section[aria-labelledby="ai-video-permission-title"]');
+        await expect(aiPanel.getByRole("alert")).toHaveCount(0);
         await expect(open).toBeVisible({ timeout: 10000 });
         await expect(page.getByText(transcript, { exact: true })).toHaveCount(0);
         await open.click();
