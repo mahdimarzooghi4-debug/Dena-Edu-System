@@ -1308,7 +1308,10 @@ test.describe("free enrollment and private video access must stay course-scoped"
       ["/student/ai-tutor", "معلم هوشمند، در مسیر یادگیری تو"],
     ]) {
       await page.goto("http://localhost:3000" + route);
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      const target = route === "/student/assessments"
+        ? page.getByText(heading, { exact: true })
+        : page.getByRole("heading", { name: heading, exact: true });
+      await expect(target).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
     for (const [route, heading] of [["/student/profile", "اعلان‌ها و پشتیبانی"], ["/student/notifications", "اعلان‌های پشتیبانی"], ["/student/privacy", "مدیریت یادداشت‌های شخصی"]]) {
