@@ -564,6 +564,48 @@ export const denaAiContentPermissionEvents = pgTable(
   ],
 );
 
+/** Durable private processing queue, bound to one exact permission event.
+ * Draft text is not a published transcript and never participates in retrieval.
+ */
+export const denaAiTranscriptionJobs = pgTable("dena_ai_transcription_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  permissionEventId: uuid("permission_event_id").notNull(),
+  status: text("status").notNull().default("queued"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  claimToken: uuid("claim_token"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  draftText: text("draft_text"),
+  draftSha256: text("draft_sha256"),
+  chunkCount: integer("chunk_count"),
+  failureCode: text("failure_code"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_ai_transcription_permission_uidx").on(table.permissionEventId),
+  index("dena_ai_transcription_queue_idx").on(table.status, table.createdAt, table.id),
+  foreignKey({
+    columns: [table.permissionEventId],
+    foreignColumns: [denaAiContentPermissionEvents.id],
+    name: "dena_ai_transcription_job_permission_fk",
+  }).onDelete("cascade"),
+  check("dena_ai_transcription_attempt_ck", sql`attempt_count BETWEEN 0 AND 10000`),
+  check("dena_ai_transcription_state_ck", sql`
+      (status = 'queued' AND attempt_count = 0 AND claim_token IS NULL AND lease_expires_at IS NULL
+        AND draft_text IS NULL AND draft_sha256 IS NULL AND chunk_count IS NULL AND failure_code IS NULL)
+      OR (status = 'running' AND attempt_count >= 1 AND claim_token IS NOT NULL AND lease_expires_at IS NOT NULL
+        AND draft_text IS NULL AND draft_sha256 IS NULL AND chunk_count IS NULL AND failure_code IS NULL)
+      OR (status = 'draft_ready' AND attempt_count >= 1 AND claim_token IS NULL AND lease_expires_at IS NULL
+        AND draft_text IS NOT NULL AND char_length(draft_text) BETWEEN 1 AND 20000
+        AND draft_sha256 IS NOT NULL AND draft_sha256 ~ '^[0-9a-f]{64}$'
+        AND chunk_count IS NOT NULL AND chunk_count BETWEEN 1 AND 100 AND failure_code IS NULL)
+      OR (status = 'failed' AND attempt_count >= 1 AND claim_token IS NULL AND lease_expires_at IS NULL
+        AND draft_text IS NULL AND draft_sha256 IS NULL AND chunk_count IS NULL
+        AND failure_code IS NOT NULL AND failure_code IN ('processor_failed', 'invalid_output', 'attempt_limit'))
+      OR (status = 'cancelled' AND claim_token IS NULL AND lease_expires_at IS NULL
+        AND draft_text IS NULL AND draft_sha256 IS NULL AND chunk_count IS NULL AND failure_code IS NULL)
+    `),
+]);
+
 /** Manually supplied transcript chunks derived from an AI-permitted institute video.
  * Revocation deletes these rows; retrieval rechecks the latest permission.
  */

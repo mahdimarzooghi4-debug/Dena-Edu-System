@@ -484,6 +484,13 @@
       "when": 1793973069121,
       "tag": "0070_dena_service_call_no_show",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1793973069122,
+      "tag": "0071_dena_ai_transcription_jobs",
+      "breakpoints": true
     }
   ]
 }

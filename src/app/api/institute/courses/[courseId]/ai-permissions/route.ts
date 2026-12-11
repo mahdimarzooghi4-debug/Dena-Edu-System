@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
-  courses, denaAiContentPermissionEvents, denaAiVideoTranscriptChunks,
+  courses, denaAiContentPermissionEvents, denaAiTranscriptionJobs, denaAiVideoTranscriptChunks,
   memberships, privateMediaAssets,
 } from "@/db/schema";
 import { getServerAccessContext } from "@/server/access/actor";
@@ -186,6 +186,21 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       createdAt: sql`GREATEST(clock_timestamp(), COALESCE((SELECT max(created_at) + interval '1 microsecond' FROM dena_ai_content_permission_events WHERE asset_id = ${input.assetId} AND course_id = ${courseId}), '-infinity'::timestamptz))`,
     }).onConflictDoNothing().returning({ id: denaAiContentPermissionEvents.id });
     if (inserted) {
+      // The asset lock also serializes worker completion. Cancel all previous
+      // permission-bound jobs, including unreviewed private draft text.
+      await tx.update(denaAiTranscriptionJobs).set({
+        status: "cancelled", claimToken: null, leaseExpiresAt: null,
+        draftText: null, draftSha256: null, chunkCount: null, failureCode: null,
+        updatedAt: sql`clock_timestamp()`,
+      }).where(and(
+        sql`${denaAiTranscriptionJobs.status} <> 'cancelled'`,
+        sql`EXISTS (SELECT 1 FROM dena_ai_content_permission_events AS event
+          WHERE event.id = ${denaAiTranscriptionJobs.permissionEventId}
+            AND event.asset_id = ${input.assetId} AND event.course_id = ${courseId})`,
+      ));
+      if (input.decision === "granted") {
+        await tx.insert(denaAiTranscriptionJobs).values({ permissionEventId: inserted.id });
+      }
       if (input.decision === "revoked") {
         await tx.delete(denaAiVideoTranscriptChunks).where(and(
           eq(denaAiVideoTranscriptChunks.assetId, input.assetId),

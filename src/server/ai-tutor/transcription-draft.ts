@@ -5,7 +5,7 @@ import {
 } from "@/db/schema";
 import { prepareVideoTranscript } from "./transcript-content";
 
-type Scope = { actorUserId: string; courseId: string; assetId: string };
+type Scope = { actorUserId: string; courseId: string; assetId: string; expectedPermissionEventId?: string };
 
 /** A trusted, in-process ASR adapter receives only a scope-checked private
  * storage key. No network provider, executable, or client-supplied URL is
@@ -36,8 +36,8 @@ const supervisedEducatorScope = sql`EXISTS (
     )
 )`;
 
-async function readAuthorizedSource(scope: Scope) {
-  const [source] = await getDb().select({
+export async function readAuthorizedInstituteVideoSource(scope: Scope, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
+  const [source] = await db.select({
     courseId: privateMediaAssets.courseId,
     assetId: privateMediaAssets.id,
     objectKey: privateMediaAssets.objectKey,
@@ -62,6 +62,7 @@ async function readAuthorizedSource(scope: Scope) {
       or(eq(courses.ownerType, "institute"),
         and(eq(courses.ownerType, "independent_educator"), supervisedEducatorScope)),
       eq(denaAiContentPermissionEvents.decision, "granted"),
+      scope.expectedPermissionEventId ? eq(denaAiContentPermissionEvents.id, scope.expectedPermissionEventId) : undefined,
       sql`NOT EXISTS (
         SELECT 1 FROM dena_ai_content_permission_events AS newer
         WHERE newer.asset_id = ${privateMediaAssets.id}
@@ -82,7 +83,7 @@ async function readAuthorizedSource(scope: Scope) {
 export async function prepareInstituteVideoTranscriptDraft(
   scope: Scope, transcriber: InstituteVideoTranscriber,
 ) {
-  const source = await readAuthorizedSource(scope);
+  const source = await readAuthorizedInstituteVideoSource(scope);
   if (!source) return { status: "unavailable" as const };
   let text: string;
   try {
@@ -92,7 +93,7 @@ export async function prepareInstituteVideoTranscriptDraft(
   } catch {
     return { status: "processor_failed" as const };
   }
-  const current = await readAuthorizedSource(scope);
+  const current = await readAuthorizedInstituteVideoSource(scope);
   if (!current || current.permissionEventId !== source.permissionEventId ||
       current.objectKey !== source.objectKey) return { status: "unavailable" as const };
   const prepared = typeof text === "string" ? prepareVideoTranscript(text) : null;
