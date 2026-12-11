@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, or, sql } from "drizzle-orm";
-import { getDb } from "@/db";
-import { denaAiContentPermissionEvents, denaAiTranscriptionJobs } from "@/db/schema";
+import { getDb } from "../../db";
+import { denaAiContentPermissionEvents, denaAiTranscriptionJobs } from "../../db/schema";
 import { prepareInstituteVideoTranscriptDraft, readAuthorizedInstituteVideoSource, type InstituteVideoTranscriber } from "./transcription-draft";
 
 type WorkerLimits = Readonly<{ leaseMs: number; maxAttempts: number }>;

@@ -76,6 +76,18 @@ class LocalAsrTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             local_asr.resolve_media(str(self.media), self.course, self.asset, 1024)
 
+    def test_preflight_loads_engine_without_media(self):
+        args = SimpleNamespace(model_dir=str(self.model), manifest_sha256=self.digest,
+                               media_root=str(self.media), device="cpu", compute_type="int8")
+        with patch.object(local_asr, "load_engine") as load, \
+             patch.object(local_asr, "resolve_media") as media, \
+             patch.object(local_asr, "decode_bounded_audio") as decode, \
+             patch.dict("sys.modules", {"av": SimpleNamespace(), "numpy": SimpleNamespace()}):
+            local_asr.preflight(args)
+        load.assert_called_once_with(args)
+        media.assert_not_called()
+        decode.assert_not_called()
+
     def test_engine_receives_local_checkpoint_and_persian_audio(self):
         args = SimpleNamespace(model_dir=str(self.model), manifest_sha256=self.digest,
                                media_root=str(self.media), course_id=self.course,

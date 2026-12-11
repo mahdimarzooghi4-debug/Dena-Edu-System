@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "incremental": false,
+    "plugins": [],
+    "rootDir": "src",
+    "outDir": "build/asr-worker",
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "src/workers/asr-worker.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "build"
+  ]
+}

@@ -1,8 +1,8 @@
 import { and, eq, or, sql } from "drizzle-orm";
-import { getDb } from "@/db";
+import { getDb } from "../../db";
 import {
   courses, denaAiContentPermissionEvents, memberships, privateMediaAssets,
-} from "@/db/schema";
+} from "../../db/schema";
 import { prepareVideoTranscript } from "./transcript-content";
 
 type Scope = { actorUserId: string; courseId: string; assetId: string; expectedPermissionEventId?: string };

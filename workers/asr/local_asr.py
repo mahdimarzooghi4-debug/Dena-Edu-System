@@ -115,21 +115,40 @@ def decode_bounded_audio(path, max_seconds):
     return np.concatenate(pieces)
 
 
-def transcribe(args):
+def configure_offline():
     # These are defense-in-depth controls; production workers additionally
     # require network isolation and read-only mounts.
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     logging.disable(logging.CRITICAL)
+
+
+def load_engine(args):
+    configure_offline()
     model = verify_model(args.model_dir, args.manifest_sha256)
-    media = resolve_media(args.media_root, args.course_id, args.asset_id, args.max_media_bytes)
+    canonical_directory(args.media_root)
     if importlib.metadata.version("faster-whisper") != ENGINE_VERSION:
         raise ValueError("engine_version_invalid")
-    audio = decode_bounded_audio(media, args.max_duration_seconds)
     from faster_whisper import WhisperModel
-    engine = WhisperModel(str(model), device=args.device,
-                          compute_type=args.compute_type, local_files_only=True)
+    return WhisperModel(str(model), device=args.device,
+                        compute_type=args.compute_type, local_files_only=True)
+
+
+def preflight(args):
+    # Load the actual verified model before any queue claim. Also check
+    # decoding dependencies without reading any institute video.
+    import av
+    import numpy
+    engine = load_engine(args)
+    del engine
+
+
+def transcribe(args):
+    configure_offline()
+    media = resolve_media(args.media_root, args.course_id, args.asset_id, args.max_media_bytes)
+    engine = load_engine(args)
+    audio = decode_bounded_audio(media, args.max_duration_seconds)
     segments, _ = engine.transcribe(audio, language="fa", task="transcribe", vad_filter=True)
     parts = []
     units = 0
@@ -160,16 +179,25 @@ def main():
     parser.add_argument("--model-dir", required=True)
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--media-root", required=True)
-    parser.add_argument("--course-id", required=True)
-    parser.add_argument("--asset-id", required=True)
+    parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--course-id")
+    parser.add_argument("--asset-id")
     parser.add_argument("--device", choices=["cpu", "cuda"], required=True)
     parser.add_argument("--compute-type", required=True)
     parser.add_argument("--max-media-bytes", type=positive_int, required=True)
     parser.add_argument("--max-duration-seconds", type=positive_int, required=True)
     args = parser.parse_args()
+    if args.preflight and (args.course_id is not None or args.asset_id is not None):
+        parser.error("preflight cannot select media")
+    if not args.preflight and (not args.course_id or not args.asset_id):
+        parser.error("transcription requires course and asset")
     try:
         # stdout is a private process pipe, never a public log or artifact.
-        print(json.dumps({"transcript": transcribe(args)}, ensure_ascii=True))
+        if args.preflight:
+            preflight(args)
+            print(json.dumps({"ready": True}))
+        else:
+            print(json.dumps({"transcript": transcribe(args)}, ensure_ascii=True))
     except Exception:
         print("Dena ASR processing failed", file=sys.stderr)
         return 1
