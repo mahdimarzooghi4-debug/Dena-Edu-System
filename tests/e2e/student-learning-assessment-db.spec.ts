@@ -769,9 +769,14 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(card).toBeVisible();
     await card.getByRole("link", { name: "مشاهده جزئیات و شروع آزمون" }).click();
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}$`));
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: "راهنمای آزمون" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-detail-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
     const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
       .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
     expect(await attemptsForExam()).toHaveLength(0);
