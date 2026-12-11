@@ -63,7 +63,8 @@ export function createLocalInstituteVideoTranscriber(config: LocalAsrConfig): In
           cwd: work, timeout: settings.timeoutMs, killSignal: "SIGKILL",
           maxBuffer: 256 * 1024, encoding: "utf8", windowsHide: true,
           // Do not pass DB, storage, session, or other application secrets.
-          env: { HOME: work, TMPDIR: work, PATH: "/usr/bin:/bin",
+          env: { NODE_ENV: process.env.NODE_ENV ?? "production",
+            HOME: work, TMPDIR: work, PATH: "/usr/bin:/bin",
             HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1" },
         });
         const result: unknown = JSON.parse(stdout);
