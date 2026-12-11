@@ -1197,8 +1197,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await expect(page.getByRole("heading", {
       name: "دوره رایگان با محتوای خصوصی",
     })).toBeVisible();
-    await expect(page.getByText("verified provider")).toBeVisible();
-    await expect(page.getByText("verified institute")).toBeVisible();
+    await expect(page.getByText("verified provider").last()).toBeVisible();
+    await expect(page.getByText("verified institute").last()).toBeVisible();
     await expect(page.getByText("بخش اول دوره")).toHaveCount(0);
     const enrolling = page.waitForResponse((response) =>
       response.url().endsWith(enrollPath(ids.live)) &&
