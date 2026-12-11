@@ -94,7 +94,29 @@ export function VideoProgress({
                     </span>
                   </div>
                 </Card>
-                <Card className="space-y-3 rounded-[18px] p-5">
+                <Card className="space-y-3 rounded-[16px] p-3 md:hidden">
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" disabled={selectedIndex <= 0}
+                onClick={() => setSelectedId(items[selectedIndex - 1]?.assetId ?? "")} className="min-w-0 flex-1">
+                جلسه قبلی
+              </Button>
+              <Button type="button" variant="outline"
+                disabled={selectedIndex < 0 || selectedIndex >= items.length - 1}
+                onClick={() => setSelectedId(items[selectedIndex + 1]?.assetId ?? "")} className="min-w-0 flex-1">
+                جلسه بعدی
+              </Button>
+            </div>
+            <p className="text-[10px] leading-5 text-dena-muted">
+              علامت تکمیل اختیاری است و زمان تماشا یا نمره را ثبت نمی‌کند.
+            </p>
+            <Button type="button" variant={selected.completed ? "outline" : "primary"}
+              disabled={Boolean(busyId)} onClick={() => void toggle(selected)}
+              className="w-full disabled:opacity-50">
+              {busyId === selected.assetId ? "در حال ذخیره…" :
+                selected.completed ? "برداشتن علامت انجام‌شده" : "علامت‌گذاری به‌عنوان انجام‌شده"}
+            </Button>
+          </Card>
+          <Card className="hidden space-y-3 rounded-[18px] p-5 md:block">
                   <h3 className="text-sm font-extrabold text-dena-deep">وضعیت این جلسه</h3>
                   <p className="text-xs leading-6 text-dena-muted">
                     تکمیل جلسه را خودت علامت می‌زنی؛ این ثبت، اثبات تماشا یا نمرهٔ رسمی نیست.
