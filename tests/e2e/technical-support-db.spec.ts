@@ -315,6 +315,11 @@ test.describe("shared technical support tickets", () => {
       await page.getByRole("button", { name: "ثبت درخواست" }).click();
       await expect(page.getByRole("heading", { name: subject })).toBeVisible();
       const id = page.url().split("/").at(-1)!;
+      await expect(page.getByRole("link", { name: "بازگشت به پشتیبانی", exact: true })).toHaveAttribute("href", "/institute/support");
+      await page.getByText("بخش‌های پنل مؤسسه", { exact: false }).click();
+      await expect(page.getByRole("navigation", { name: "منوی موبایل مؤسسه" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "رسیدگی به تیکت" })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
       const reply = await operator.post("/api/support/tickets/" + id, { data: { body: "پاسخ پشتیبانی مؤسسه" }, headers: { Origin: origin } });
       expect(reply.status()).toBe(201);
       const own = await institute.get("/institute/support?" + new URLSearchParams({ query: subject }));
@@ -372,6 +377,7 @@ test.describe("shared technical support tickets", () => {
     await expect(page).toHaveURL(/\/support\/[0-9a-f-]+$/);
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
     await expect(page.getByText(initialMessage)).toBeVisible();
+    await expect(page.getByRole("link", { name: "بازگشت به پشتیبانی", exact: true })).toHaveAttribute("href", "/support");
     await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -380,6 +386,7 @@ test.describe("shared technical support tickets", () => {
     await page.goto("http://localhost:3000/admin/support");
     await page.getByRole("link", { name: subject }).click();
     await expect(page.getByRole("heading", { name: "رسیدگی به تیکت" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "بازگشت به صندوق ادمین", exact: true })).toHaveAttribute("href", "/admin/support");
     await page.getByLabel("وضعیت").selectOption("waiting_requester");
     await page.getByLabel("اولویت").selectOption("high");
     await page.getByRole("button", { name: "ذخیرهٔ وضعیت و اولویت" }).click();

@@ -24,7 +24,7 @@ export default async function StudentNotificationsPage() {
 
   return (
     <StudentShell active="notifications" title="اعلان‌ها">
-      <div className="space-y-5">
+      <div className="mx-auto max-w-2xl space-y-5">
         <section className="rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
           <p className="text-sm font-bold text-dena-brand">پیگیری حساب دانش‌آموز</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">

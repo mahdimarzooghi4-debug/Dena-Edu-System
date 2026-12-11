@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { StudentShell } from "../../../components/student/student-shell";
+import { InstituteShell } from "../../../components/institute/institute-shell";
 import { Card } from "../../../components/ui/card";
 import { TicketReplyForm } from "../../../components/support/ticket-reply-form";
 import { TicketOperationsForm } from "../../../components/support/ticket-operations-form";
@@ -42,9 +43,10 @@ export default async function SupportTicketPage({ params }: Props) {
   );
 
   const studentView = !canReply && actor.memberships.some((membership) => membership.role === "student");
+  const instituteView = !canReply && !studentView && actor.memberships.some((membership) => membership.role === "institute");
   const content = (
       <div className="mx-auto max-w-4xl space-y-6">
-        <Link href={canReply ? "/admin/support" : "/support"}
+        <Link href={canReply ? "/admin/support" : instituteView ? "/institute/support" : "/support"}
           className="text-sm font-semibold text-dena-brand underline-offset-4 hover:underline">
           {canReply ? "بازگشت به صندوق ادمین" : "بازگشت به پشتیبانی"}
         </Link>
@@ -86,6 +88,7 @@ export default async function SupportTicketPage({ params }: Props) {
         {canReply && <p className="text-xs text-dena-muted">این حساب مجوز اپراتوری پشتیبانی دارد.</p>}
       </div>
   );
-  return studentView ? <StudentShell active="support" title="درخواست پشتیبانی">{content}</StudentShell> :
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">{content}</main>;
+  if (studentView) return <StudentShell active="support" title="درخواست پشتیبانی">{content}</StudentShell>;
+  const mainContent = <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">{content}</main>;
+  return instituteView ? <InstituteShell>{mainContent}</InstituteShell> : mainContent;
 }
