@@ -632,6 +632,15 @@ test.describe("student learning assessment lifecycle", () => {
       expect(fillsActionRow).toBe(true);
     }
     const tutor = main.locator('section[aria-labelledby="student-ai-tutor"]');
+    const tutorAction = tutor.getByRole("link");
+    const tutorBody = tutor.locator("p").first();
+    await expect(tutorBody).toHaveCSS("line-height", "22px");
+    const tutorActionBox = await tutorAction.boundingBox();
+    const tutorActionRowBox = await tutorAction.locator("..").boundingBox();
+    expect(tutorActionBox).not.toBeNull();
+    expect(tutorActionRowBox).not.toBeNull();
+    expect(tutorActionBox!.width).toBeGreaterThanOrEqual(192);
+    expect(Math.abs(tutorActionBox!.x + tutorActionBox!.width - tutorActionRowBox!.x - tutorActionRowBox!.width)).toBeLessThanOrEqual(1);
     const greeting = main.locator('section[aria-labelledby="student-home-greeting"]');
     const greetingBox = await greeting.boundingBox();
     const tutorBox = await tutor.boundingBox();

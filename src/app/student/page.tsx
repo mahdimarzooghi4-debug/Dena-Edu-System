@@ -102,25 +102,25 @@ export default async function StudentHomePage() {
           </p>
         </section>
 
-        <section aria-labelledby="student-ai-tutor" className="space-y-4 rounded-[20px] border border-dena-border bg-white p-6">
+        <section aria-labelledby="student-ai-tutor" className="space-y-3 rounded-[20px] border border-dena-border bg-white p-6 md:space-y-4">
           <div dir="ltr" className="flex flex-wrap items-center justify-between gap-2 md:items-start md:gap-5">
             <span dir="rtl" className="shrink-0 rounded-full bg-dena-bg px-3 py-2 text-[13px] font-bold text-dena-brand">
               در حال آماده‌سازی
             </span>
             <div dir="rtl" className="min-w-0 flex-1 text-right">
-              <h2 id="student-ai-tutor" className="text-2xl font-extrabold text-dena-ink">
+              <h2 id="student-ai-tutor" className="text-[22px] font-extrabold leading-8 text-dena-ink md:text-2xl">
                 معلم هوشمند
               </h2>
-              <p className="mt-1 text-sm leading-7 text-dena-muted">
+              <p className="mt-1 text-sm leading-[22px] text-dena-muted md:leading-7">
                 با داده‌های آموزشی دنا آغاز می‌شود و بعد با ویدئوهای مجاز دوره‌های تو، برای مسیر خودت رشد می‌کند.
               </p>
             </div>
           </div>
           <div className="flex flex-col items-start gap-2 text-right">
-            <p className="text-xs leading-6 text-dena-muted">
+            <p className="text-xs leading-5 text-dena-muted md:leading-6">
               گفت‌وگو پس از آماده‌سازی و ارزیابی سرویس فعال می‌شود.
             </p>
-            <Link href="/student/ai-tutor" className={buttonClassName()}>
+            <Link href="/student/ai-tutor" className={buttonClassName("primary", "min-w-[192px] max-w-full")}>
               آشنایی با معلم هوشمند
             </Link>
           </div>
@@ -172,7 +172,7 @@ export default async function StudentHomePage() {
                 )}
               </div>
               <div className="flex justify-start">
-                <Link href={featuredAction.href} className={buttonClassName("primary", "w-full md:w-auto")}>
+                <Link href={featuredAction.href} className={buttonClassName("primary", "w-full md:w-auto md:min-w-[220px]")}>
                   {featuredAction.label}
                 </Link>
               </div>
@@ -220,7 +220,7 @@ export default async function StudentHomePage() {
             </div>
             <div className="flex justify-start">
               {nextExam ? (
-                <Link href={examHref(nextExam)} className={buttonClassName("primary", "w-full md:w-auto")}>
+                <Link href={examHref(nextExam)} className={buttonClassName("primary", "w-full md:w-auto md:min-w-[180px]")}>
                   {examActionLabel(nextExam)}
                 </Link>
               ) : (
