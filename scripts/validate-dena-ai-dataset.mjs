@@ -152,6 +152,20 @@ function validateRecord(record, mode, errors, lineNumber, recordIds, contentSpli
   }
 }
 
+/** Candidate-only shape check, deliberately without rights or approval claims. */
+export function validateInitialCandidateRecords(records) {
+  const errors = [];
+  if (!Array.isArray(records) || records.length < 1 || records.length > MAX_RECORDS) {
+    return { ok: false, errors: ["candidate:record_count_invalid"] };
+  }
+  const recordIds = new Set();
+  const contentSplits = new Map();
+  for (const [index, record] of records.entries()) {
+    validateRecord(record, "dena_initial_training", errors, index + 1, recordIds, contentSplits);
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 async function readAndValidateRecords(filePath, manifest, errors) {
   const info = await lstat(filePath).catch(() => null);
   if (!info?.isFile() || info.isSymbolicLink()) {

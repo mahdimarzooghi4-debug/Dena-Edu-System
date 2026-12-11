@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   denaAiVideoTranscriptChunks, privateMediaAssets, courses,
@@ -113,10 +113,29 @@ export async function retrieveStudentVideoTranscript(
   const helpfulConceptIds = new Set(await listStudentTutorVideoHelpfulConceptIds(
     studentUserId, courseId,
   ));
-  const rows = await getDb().select({
+  // Rank all currently eligible chunks in PostgreSQL before selecting one.
+  // An unordered LIMIT 100 previously excluded later relevant videos.
+  const questionArray = sql`ARRAY[${sql.join(questionTerms.map((term) => sql`${term}`), sql`, `)}]::text[]`;
+  const score = sql<number>`(
+    SELECT count(*)::int FROM unnest(${questionArray}) AS question_term(term)
+    WHERE question_term.term = ANY(regexp_split_to_array(
+      translate(lower(normalize(${denaAiVideoTranscriptChunks.chunkText}, NFKC)), 'يىك', 'ییک'),
+      '[^[:alnum:]]+'
+    ))
+  )`;
+  const guidanceAsset = inArray(denaAiVideoTranscriptChunks.assetId, [...guidanceAssets]);
+  const guidanceConcept = inArray(denaAiVideoTranscriptChunks.learningConceptId, [...guidanceConceptIds]);
+  const helpfulAsset = inArray(denaAiVideoTranscriptChunks.assetId, [...helpfulAssets]);
+  const helpfulConcept = inArray(denaAiVideoTranscriptChunks.learningConceptId, [...helpfulConceptIds]);
+  const preference = sql<number>`
+    CASE WHEN ${guidanceAsset} THEN 8 ELSE 0 END +
+    CASE WHEN ${guidanceConcept} THEN 4 ELSE 0 END +
+    CASE WHEN ${helpfulAsset} THEN 2 ELSE 0 END +
+    CASE WHEN ${helpfulConcept} THEN 1 ELSE 0 END
+  `;
+  const [best] = await getDb().select({
     conceptId: denaAiVideoTranscriptChunks.learningConceptId,
     assetId: denaAiVideoTranscriptChunks.assetId,
-    chunkIndex: denaAiVideoTranscriptChunks.chunkIndex,
     chunkText: denaAiVideoTranscriptChunks.chunkText,
     title: privateMediaAssets.title,
   }).from(denaAiVideoTranscriptChunks)
@@ -128,70 +147,15 @@ export async function retrieveStudentVideoTranscript(
     .where(and(
       eq(denaAiVideoTranscriptChunks.courseId, courseId),
       eq(privateMediaAssets.status, "ready"),
-      or(
-        eq(courses.ownerType, "institute"),
-        and(
-          eq(courses.ownerType, "independent_educator"),
-          sql`EXISTS (
-            SELECT 1
-            FROM dena_educator_institute_affiliations AS affiliation
-            JOIN dena_supervision_grants AS supervision
-              ON supervision.course_id = dena_courses.id
-             AND supervision.owner_type = 'independent_educator'
-             AND supervision.independent_educator_profile_id =
-                 dena_courses.independent_educator_profile_id
-             AND supervision.institute_id = dena_courses.responsible_institute_id
-            WHERE affiliation.educator_profile_id =
-                    dena_courses.independent_educator_profile_id
-              AND affiliation.institute_id = dena_courses.responsible_institute_id
-              AND affiliation.status = 'approved'
-              AND supervision.status = 'approved'
-              AND supervision.approved_at IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM dena_memberships AS approver
-                WHERE approver.user_id = supervision.approved_by_institute_user_id
-                  AND approver.role = 'institute'
-                  AND approver.institute_id = dena_courses.responsible_institute_id
-                  AND approver.status = 'active'
-              )
-          )`,
-        ),
-      ),
-      sql`EXISTS (
-        SELECT 1 FROM dena_ai_content_permission_events AS granted
-        WHERE granted.asset_id = ${privateMediaAssets.id}
-          AND granted.course_id = ${privateMediaAssets.courseId}
-          AND granted.decision = 'granted'
-          AND NOT EXISTS (
-            SELECT 1 FROM dena_ai_content_permission_events AS newer
-            WHERE newer.asset_id = granted.asset_id
-              AND newer.course_id = granted.course_id
-              AND (newer.created_at, newer.id) > (granted.created_at, granted.id)
-          )
-      )`,
+      activeOwnerSql(),
+      activePermissionSql(),
+      sql`${score} >= 2`,
     ))
-    .limit(100);
+    .orderBy(desc(score), desc(preference),
+      asc(denaAiVideoTranscriptChunks.assetId), asc(denaAiVideoTranscriptChunks.chunkIndex))
+    .limit(1);
 
-  const ranked = rows.map((row) => {
-    const chunkTerms = new Set(terms(row.chunkText));
-    return {
-      ...row,
-      score: questionTerms.reduce((score, term) =>
-        score + (chunkTerms.has(term) ? 1 : 0), 0),
-      needsGuidance: guidanceAssets.has(row.assetId),
-      conceptNeedsGuidance: Boolean(row.conceptId && guidanceConceptIds.has(row.conceptId)),
-      helpful: helpfulAssets.has(row.assetId),
-      conceptHelpful: Boolean(row.conceptId && helpfulConceptIds.has(row.conceptId)),
-    };
-  }).filter((row) => row.score >= Math.min(2, questionTerms.length))
-    .sort((a, b) => b.score - a.score ||
-      (Number(b.needsGuidance) * 8 + Number(b.conceptNeedsGuidance) * 4 +
-        Number(b.helpful) * 2 + Number(b.conceptHelpful)) -
-        (Number(a.needsGuidance) * 8 + Number(a.conceptNeedsGuidance) * 4 +
-        Number(a.helpful) * 2 + Number(a.conceptHelpful)) ||
-      a.assetId.localeCompare(b.assetId) || a.chunkIndex - b.chunkIndex);
-  const best = ranked[0];
-  if (!best) return null;
+  if (!best || !await isStudentVideoTutorSourceAvailable(studentUserId, courseId, best.assetId)) return null;
 
   return {
     answer: `در متن پیاده‌سازی‌شدهٔ ویدئوی «${best.title}» این بخش مرتبط پیدا شد:\n\n«${best.chunkText}»`,

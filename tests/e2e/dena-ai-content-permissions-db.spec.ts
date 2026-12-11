@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
@@ -31,6 +31,7 @@ test.describe("Dena AI video permission authorization and revocation", () => {
   const assetIds = {
     ready: randomUUID(), withdrawn: randomUUID(), providerOwned: randomUUID(),
     educatorReady: randomUUID(), educatorFollowup: randomUUID(),
+    bulkFirst: randomUUID(), bulkLast: randomUUID(),
   };
   const permissionPath = `/api/institute/courses/${courseId}/ai-permissions`;
   const studentSourcesPath = `/api/student/ai-tutor/sources?courseId=${courseId}`;
@@ -612,6 +613,56 @@ test.describe("Dena AI video permission authorization and revocation", () => {
     await expect(page.getByText("مباحثی که برایشان راهنمایی بیشتری خواستی:"))
       .toHaveCount(0);
     await expect(page.getByText("۱ پرسش")).toHaveCount(0);
+  });
+
+  test("tutor ranks the full permitted course rather than an arbitrary 100 chunks", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const [first, last] = [assetIds.bulkFirst, assetIds.bulkLast].sort();
+    try {
+      await db.insert(privateMediaAssets).values([
+        { id: first, courseId, title: "رونوشت طولانی", objectKey: `${courseId}/${first}.mp4` },
+        { id: last, courseId, title: "درس مرتبط", objectKey: `${courseId}/${last}.mp4` },
+      ]);
+      for (const assetId of [first, last]) {
+        expect((await post(institute, permissionPath, {
+          decision: "granted", assetId, requestId: randomUUID(),
+          rightsReviewRef: "bulk-retrieval-test-rights",
+        })).status()).toBe(201);
+      }
+      const filler = "تمرین خواندن و نوشتن جمله‌های فارسی";
+      const full = Array(100).fill(filler).join(" ");
+      await db.insert(denaAiVideoTranscriptChunks).values(
+        Array.from({ length: 100 }, (_, chunkIndex) => ({
+          assetId: first, courseId, createdByUserId: users.institute, chunkIndex,
+          chunkText: filler, sourceSha256: createHash("sha256").update(full).digest("hex"),
+          learningConceptId: "science.light.v1",
+        })),
+      );
+      const target = "در آزمایش طیف‌سنج، پدیدهٔ پراش و تداخل را بررسی می‌کنیم. این متن برای آزمون بازیابی رونوشت است.";
+      expect((await post(institute, transcriptPath, {
+        assetId: last, conceptId: "science.light.v1", transcript: target,
+      })).status()).toBe(201);
+      const answer = await post(student, "/api/student/ai-tutor", {
+        courseId, message: "پراش تداخل طیف",
+      });
+      expect(answer.status()).toBe(200);
+      expect(await answer.json()).toMatchObject({
+        source: { id: last, kind: "video" },
+        answer: expect.stringContaining("پراش و تداخل"),
+      });
+      expect((await post(institute, permissionPath, {
+        decision: "revoked", assetId: last, requestId: randomUUID(),
+        reason: "پایان آزمون مجوز",
+      })).status()).toBe(201);
+      const revoked = await post(student, "/api/student/ai-tutor", {
+        courseId, message: "پراش تداخل طیف",
+      });
+      expect(revoked.status()).toBe(422);
+    } finally {
+      await institute.dispose();
+      await student.dispose();
+    }
   });
 
   test("withdrawn videos cannot be granted and provider-owned videos stay blocked", async () => {

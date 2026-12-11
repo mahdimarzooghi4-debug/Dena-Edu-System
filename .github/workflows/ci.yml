@@ -22,6 +22,7 @@ jobs:
       - name: Install from committed lockfile
         run: npm ci --no-audit --no-fund
       - run: npm run check:migrations
+      - run: npm run test:ai:dataset
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
