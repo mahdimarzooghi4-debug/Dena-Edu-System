@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { prepareInstituteVideoTranscriptDraft } from "../../src/server/ai-tutor/transcription-draft";
 import {
   courses, coursePracticeQuestions, denaAiContentPermissionEvents, denaAiVideoTranscriptChunks,
   educatorInstituteAffiliations, independentEducatorProfiles,
@@ -31,7 +32,7 @@ test.describe("Dena AI video permission authorization and revocation", () => {
   const assetIds = {
     ready: randomUUID(), withdrawn: randomUUID(), providerOwned: randomUUID(),
     educatorReady: randomUUID(), educatorFollowup: randomUUID(),
-    bulkFirst: randomUUID(), bulkLast: randomUUID(),
+    bulkFirst: randomUUID(), bulkLast: randomUUID(), processing: randomUUID(),
   };
   const permissionPath = `/api/institute/courses/${courseId}/ai-permissions`;
   const studentSourcesPath = `/api/student/ai-tutor/sources?courseId=${courseId}`;
@@ -663,6 +664,67 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       await institute.dispose();
       await student.dispose();
     }
+  });
+
+  test("internal transcription drafts require current exact grant and never publish", async () => {
+    const institute = await client("institute");
+    const scope = { actorUserId: users.institute, courseId, assetId: assetIds.processing };
+    const transcript = "در یک درس آزمایشی، فرایند تبدیل گفتار به متن بررسی می‌شود تا رونوشت فقط پس از بازبینی در دسترس دانش‌آموز قرار گیرد.";
+    const grant = { decision: "granted", assetId: scope.assetId,
+      requestId: randomUUID(), rightsReviewRef: "internal-processing-test" };
+    let calls = 0;
+    const adapter = { transcribe: async () => { calls++; return transcript; } };
+    try {
+      await db.insert(privateMediaAssets).values({
+        id: scope.assetId, courseId, title: "پردازش آزمایشی",
+        objectKey: `${courseId}/${scope.assetId}.mp4`,
+      });
+      expect(await prepareInstituteVideoTranscriptDraft(scope, adapter)).toEqual({ status: "unavailable" });
+      expect(calls).toBe(0);
+      expect((await post(institute, permissionPath, grant)).status()).toBe(201);
+      expect(await prepareInstituteVideoTranscriptDraft(
+        { ...scope, actorUserId: users.otherInstitute }, adapter,
+      )).toEqual({ status: "unavailable" });
+      expect(calls).toBe(0);
+      const draft = await prepareInstituteVideoTranscriptDraft(scope, adapter);
+      expect(draft).toMatchObject({ status: "draft", assetId: scope.assetId,
+        transcript, permissionEventId: expect.any(String),
+        sourceSha256: createHash("sha256").update(transcript).digest("hex"), chunkCount: 1 });
+      expect(await prepareInstituteVideoTranscriptDraft(scope, {
+        transcribe: async () => "short",
+      })).toEqual({ status: "invalid_output" });
+      expect(await prepareInstituteVideoTranscriptDraft(scope, {
+        transcribe: async () => { throw new Error("private processor failure"); },
+      })).toEqual({ status: "processor_failed" });
+      const stale = await prepareInstituteVideoTranscriptDraft(scope, {
+        transcribe: async () => {
+          expect((await post(institute, permissionPath, {
+            decision: "revoked", assetId: scope.assetId, requestId: randomUUID(),
+            reason: "لغو هنگام پردازش",
+          })).status()).toBe(201);
+          expect((await post(institute, permissionPath, {
+            ...grant, requestId: randomUUID(),
+          })).status()).toBe(201);
+          return transcript;
+        },
+      });
+      expect(stale).toEqual({ status: "unavailable" });
+      expect(await db.select({ id: denaAiVideoTranscriptChunks.id })
+        .from(denaAiVideoTranscriptChunks)
+        .where(eq(denaAiVideoTranscriptChunks.assetId, scope.assetId))).toEqual([]);
+      // Simulate a clock ahead of the current writer. New permission events
+      // must still sort after this event when serialized on the asset lock.
+      await db.insert(denaAiContentPermissionEvents).values({
+        courseId, assetId: scope.assetId, instituteId: instituteIds.own,
+        actorUserId: users.institute, requestId: randomUUID(), decision: "granted",
+        rightsReviewRef: "clock-skew-fixture", createdAt: new Date(Date.now() + 60_000),
+      });
+      expect((await post(institute, permissionPath, {
+        decision: "revoked", assetId: scope.assetId, requestId: randomUUID(),
+        reason: "کنترل ترتیب مجوز",
+      })).status()).toBe(201);
+      expect(await prepareInstituteVideoTranscriptDraft(scope, adapter)).toEqual({ status: "unavailable" });
+    } finally { await institute.dispose(); }
   });
 
   test("withdrawn videos cannot be granted and provider-owned videos stay blocked", async () => {

@@ -16,3 +16,8 @@ Recover the exact previously selected model and its revision from the owner-appr
 ## Model selection follow-up
 
 Owner delegated selection; the initial baseline is now recorded in [dena-ai-model-baseline.md](dena-ai-model-baseline.md). Prior unresolved model references above are historical. The selected model is not yet trained, evaluated or activated.
+
+
+## Internal transcription draft boundary
+
+Adds a trusted in-process transcriber interface and permission-checked draft preparation. Checks exact asset, course, current institute membership, allowed owner/supervision and latest grant before adapter invocation; re-reads the exact grant and source after processing and discards stale outputs even after revoke/regrant. No text persisted, no student data used, no published transcript created, no HTTP endpoint or concrete ASR model invoked. Reuses normalized text hashing/chunk bounds from the existing manual flow. Permission event timestamps are assigned monotonically per asset while holding the existing asset lock, avoiding transaction-start timestamp inversion. Existing PostgreSQL regression covers denied processing, cross-tenant denial, valid draft, invalid/failed adapter, revoke/regrant while processing, no transcript writes, and skewed clock ordering. Durable job lifecycle, real ASR adapter, media byte integrity, cancellation, reviewed atomic publication and automatic scheduling remain outstanding. New exact-head CI required.
