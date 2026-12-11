@@ -1,10 +1,11 @@
+import { readAuthorizedInstituteVideoSource } from "@/server/ai-tutor/transcription-draft";
 import { prepareVideoTranscript } from "@/server/ai-tutor/transcript-content";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
-  courses, denaAiContentPermissionEvents, denaAiVideoTranscriptChunks,
+  courses, denaAiContentPermissionEvents, denaAiTranscriptionJobs, denaAiVideoTranscriptChunks,
   memberships, privateMediaAssets, studentAiTutorVideoFeedback,
 } from "@/db/schema";
 import { getServerAccessContext } from "@/server/access/actor";
@@ -18,6 +19,13 @@ const uuid = z.uuid();
 const transcriptSchema = z.object({
   assetId: uuid,
   transcript: z.string().trim().min(80).max(20000),
+  conceptId: learningConceptIdSchema,
+}).strict();
+const reviewedDraftSchema = z.object({
+  action: z.literal("publishReviewedDraft"),
+  assetId: uuid,
+  jobId: uuid,
+  reviewedSha256: z.string().regex(/^[0-9a-f]{64}$/u),
   conceptId: learningConceptIdSchema,
 }).strict();
 const supervisedEducatorScope = sql.raw("EXISTS (\n  SELECT 1\n  FROM dena_educator_institute_affiliations AS affiliation\n  JOIN dena_supervision_grants AS supervision\n    ON supervision.course_id = dena_courses.id\n   AND supervision.owner_type = 'independent_educator'\n   AND supervision.independent_educator_profile_id = dena_courses.independent_educator_profile_id\n   AND supervision.institute_id = dena_courses.responsible_institute_id\n  WHERE affiliation.educator_profile_id = dena_courses.independent_educator_profile_id\n    AND affiliation.institute_id = dena_courses.responsible_institute_id\n    AND affiliation.status = 'approved'\n    AND supervision.status = 'approved'\n    AND supervision.approved_at IS NOT NULL\n    AND EXISTS (\n      SELECT 1 FROM dena_memberships AS approver\n      WHERE approver.user_id = supervision.approved_by_institute_user_id\n        AND approver.role = 'institute'\n        AND approver.institute_id = dena_courses.responsible_institute_id\n        AND approver.status = 'active'\n    )\n)");
@@ -44,7 +52,7 @@ async function instituteCourse(userId: string, courseId: string) {
   return row ?? null;
 }
 
-export async function GET(_request: NextRequest, { params }: RouteContext) {
+export async function GET(request: NextRequest, { params }: RouteContext) {
   const actor = await getServerAccessContext();
   if (!actor) return NextResponse.json({ error: "Unauthorized" }, {
     status: 401, headers: noStore,
@@ -57,6 +65,35 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
       !await instituteCourse(actor.userId, courseId)) {
     return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
   }
+  const jobId = request.nextUrl.searchParams.get("jobId");
+  if (jobId !== null) {
+    const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
+    if (!uuid.safeParse(jobId).success) return notFound();
+    const [draft] = await getDb().select({
+      jobId: denaAiTranscriptionJobs.id,
+      assetId: denaAiContentPermissionEvents.assetId,
+      permissionEventId: denaAiTranscriptionJobs.permissionEventId,
+      transcript: denaAiTranscriptionJobs.draftText,
+      reviewedSha256: denaAiTranscriptionJobs.draftSha256,
+    }).from(denaAiTranscriptionJobs)
+      .innerJoin(denaAiContentPermissionEvents,
+        eq(denaAiContentPermissionEvents.id, denaAiTranscriptionJobs.permissionEventId))
+      .where(and(
+        eq(denaAiTranscriptionJobs.id, jobId),
+        eq(denaAiTranscriptionJobs.status, "draft_ready"),
+        eq(denaAiContentPermissionEvents.courseId, courseId),
+      )).limit(1);
+    if (!draft?.transcript || !draft.reviewedSha256 ||
+      !await readAuthorizedInstituteVideoSource({
+        actorUserId: actor.userId, courseId, assetId: draft.assetId,
+        expectedPermissionEventId: draft.permissionEventId,
+      })) return notFound();
+    return NextResponse.json({
+      jobId: draft.jobId, assetId: draft.assetId,
+      transcript: draft.transcript, reviewedSha256: draft.reviewedSha256,
+    }, { headers: noStore });
+  }
+
   const feedbackCount = sql<number>`(
     SELECT count(*)::int
     FROM ${studentAiTutorVideoFeedback}
@@ -123,21 +160,25 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   if (!uuid.safeParse(courseId).success) {
     return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
   }
-  const parsed = transcriptSchema.safeParse(await request.json().catch(() => null));
+  const parsed = z.union([transcriptSchema, reviewedDraftSchema]).safeParse(
+    await request.json().catch(() => null),
+  );
   if (!parsed.success) return NextResponse.json({ error: "Invalid transcript" }, {
     status: 400, headers: noStore,
   });
 
-  const prepared = prepareVideoTranscript(parsed.data.transcript);
-  if (!prepared) return NextResponse.json({ error: "Invalid transcript" }, {
-    status: 400, headers: noStore,
-  });
-  const { chunks, sourceSha256 } = prepared;
+  const input = parsed.data;
+  const manual = "transcript" in input ? prepareVideoTranscript(input.transcript) : null;
+  if ("transcript" in input && !manual) {
+    return NextResponse.json({ error: "Invalid transcript" }, { status: 400, headers: noStore });
+  }
   const result = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT id FROM dena_private_media_assets
       WHERE id = ${parsed.data.assetId} AND course_id = ${courseId}
       FOR UPDATE`);
-    const [asset] = await tx.select({ id: privateMediaAssets.id })
+    const [asset] = await tx.select({
+      id: privateMediaAssets.id, instituteId: courses.responsibleInstituteId,
+    })
       .from(privateMediaAssets)
       .innerJoin(courses, eq(courses.id, privateMediaAssets.courseId))
       .innerJoin(memberships, and(
@@ -160,6 +201,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     const [permission] = await tx.select({
       decision: denaAiContentPermissionEvents.decision,
+      id: denaAiContentPermissionEvents.id,
+      instituteId: denaAiContentPermissionEvents.instituteId,
     }).from(denaAiContentPermissionEvents)
       .where(and(
         eq(denaAiContentPermissionEvents.assetId, asset.id),
@@ -168,7 +211,31 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       .orderBy(desc(denaAiContentPermissionEvents.createdAt),
         desc(denaAiContentPermissionEvents.id))
       .limit(1);
-    if (permission?.decision !== "granted") return { kind: "unavailable" as const };
+    if (permission?.decision !== "granted" || permission.instituteId !== asset.instituteId) {
+      return { kind: "unavailable" as const };
+    }
+
+    let prepared = manual;
+    if ("action" in input) {
+      const [draft] = await tx.select({
+        text: denaAiTranscriptionJobs.draftText,
+        digest: denaAiTranscriptionJobs.draftSha256,
+        chunks: denaAiTranscriptionJobs.chunkCount,
+      }).from(denaAiTranscriptionJobs)
+        .where(and(
+          eq(denaAiTranscriptionJobs.id, input.jobId),
+          eq(denaAiTranscriptionJobs.permissionEventId, permission.id),
+          eq(denaAiTranscriptionJobs.status, "draft_ready"),
+        )).limit(1);
+      if (!draft?.text) return { kind: "unavailable" as const };
+      prepared = prepareVideoTranscript(draft.text);
+      if (!prepared || prepared.sourceSha256 !== input.reviewedSha256 ||
+        draft.digest !== input.reviewedSha256 || prepared.chunks.length !== draft.chunks) {
+        return { kind: "stale" as const };
+      }
+    }
+    if (!prepared) return { kind: "unavailable" as const };
+    const { chunks, sourceSha256 } = prepared;
 
     await tx.delete(denaAiVideoTranscriptChunks).where(and(
       eq(denaAiVideoTranscriptChunks.assetId, asset.id),
@@ -183,13 +250,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       sourceSha256,
       learningConceptId: parsed.data.conceptId,
     })));
-    return { kind: "created" as const, chunkCount: chunks.length };
+    return { kind: "created" as const, chunkCount: chunks.length, sourceSha256 };
   });
 
   if (result.kind === "unavailable") return NextResponse.json({
     error: "Course, video, or AI permission unavailable",
   }, { status: 404, headers: noStore });
+  if (result.kind === "stale") return NextResponse.json({
+    error: "Reviewed draft has changed",
+  }, { status: 409, headers: noStore });
   return NextResponse.json({
-    saved: true, chunkCount: result.chunkCount, sourceSha256,
+    saved: true, chunkCount: result.chunkCount, sourceSha256: result.sourceSha256,
   }, { status: 201, headers: noStore });
 }
