@@ -728,7 +728,7 @@ test.describe("Dena AI video permission authorization and revocation", () => {
     } finally { await institute.dispose(); }
   });
 
-  test("durable transcription jobs are grant-bound, fenced, retryable and purged on revoke", async () => {
+  test("durable transcription jobs are grant-bound, fenced, retryable and purged on revoke", async ({ page }) => {
     const institute = await client("institute");
     const assetId = assetIds.queued;
     const limits = { leaseMs: 60000, maxAttempts: 3 };
@@ -809,7 +809,34 @@ test.describe("Dena AI video permission authorization and revocation", () => {
         expect(await draft.json()).toEqual({
           jobId: job.id, assetId, transcript, reviewedSha256: decision.reviewedSha256,
         });
-        expect((await post(institute, transcriptPath, decision)).status()).toBe(201);
+        const status = await institute.get(transcriptPath);
+        const summary = await status.json();
+        expect(summary.assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: job.id, chunkCount: 0,
+        }));
+        expect(JSON.stringify(summary)).not.toContain(transcript);
+        const sessionCookie = await serializeSignedCookie(
+          "better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!,
+        );
+        await page.context().addCookies([{
+          name: "better-auth.session_token",
+          value: sessionCookie.split(";")[0].slice("better-auth.session_token=".length),
+          url: "http://localhost:3000",
+        }]);
+        await page.goto(`http://localhost:3000/institute/courses/${courseId}`);
+        const open = page.getByRole("button", { name: "مشاهدهٔ پیش‌نویس" });
+        await expect(open).toBeVisible();
+        await expect(page.getByText(transcript, { exact: true })).toHaveCount(0);
+        await open.click();
+        await expect(page.getByText(transcript, { exact: true })).toBeVisible();
+        await page.getByLabel("مبحث پیش‌نویس").selectOption("science.light.v1");
+        await page.getByRole("checkbox", { name: "متن را خواندم و برای معلم همین دوره تأیید می‌کنم." }).check();
+        await page.getByRole("button", { name: "انتشار رونوشت بازبینی‌شده" }).click();
+        await expect(page.getByText("رونوشت بازبینی‌شده برای معلم هوشمند همین دوره منتشر شد.")).toBeVisible();
+        const refreshed = await institute.get(transcriptPath);
+        expect((await refreshed.json()).assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: null, chunkCount: 1,
+        }));
         const question = { courseId, message: "فرایند تبدیل گفتار به متن چگونه بررسی می‌شود؟" };
         const answer = await post(studentViewer, "/api/student/ai-tutor", question);
         expect(answer.status()).toBe(200);
