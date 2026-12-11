@@ -60,10 +60,9 @@ export default async function StudentExamDetailsPage({
           <div className="flex items-start justify-between gap-3 border-b border-dena-border pb-2 sm:block sm:rounded-2xl sm:border-0 sm:bg-dena-bg sm:p-4"><p className="text-sm text-dena-muted sm:text-xs">مدت آزمون</p>
             <p className="mt-1 font-bold text-dena-deep">{exam.durationMinutes.toLocaleString("fa-IR")} دقیقه</p></div>
           <div className="flex items-start justify-between gap-3 border-b border-dena-border pb-2 sm:block sm:rounded-2xl sm:border-0 sm:bg-dena-bg sm:p-4"><p className="text-sm text-dena-muted sm:text-xs">بازه شرکت</p>
-            <p className="mt-1 min-w-0 max-w-[72%] break-words text-left text-xs font-bold leading-5 text-dena-deep sm:mt-1 sm:max-w-none sm:text-sm sm:leading-7">
+            <p className="mt-1 min-w-0 flex-1 break-words text-left text-xs font-bold leading-5 text-dena-deep sm:mt-1 sm:flex-none sm:text-sm sm:leading-7">
               {new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(exam.startsAt)}
-              <span className="block sm:inline"> تا </span>
-              {new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(exam.endsAt)}
+              <span className="block sm:inline"> تا {new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(exam.endsAt)}</span>
             </p></div>
           <div className="flex items-start justify-between gap-3 border-b border-dena-border pb-2 sm:block sm:rounded-2xl sm:border-0 sm:bg-dena-bg sm:p-4">
             <p className="text-sm text-dena-muted sm:text-xs">دفعات مجاز</p>
