@@ -1219,7 +1219,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     // Verify authorized, self-reported progress filters on the actual student route.
     await page.goto("http://localhost:3000/student/courses?status=learning");
     await expect(page.getByRole("heading", {
-      name: "دوره‌های من",
+      name: "دوره‌های من", exact: true, level: 2,
     })).toBeVisible();
     const ownCourse = page.locator('[aria-labelledby="student-my-courses"] li')
       .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
