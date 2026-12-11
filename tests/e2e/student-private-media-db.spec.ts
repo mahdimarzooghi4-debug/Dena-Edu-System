@@ -1235,7 +1235,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("http://localhost:3000/student/courses?status=learning");
     await expect(page.getByRole("heading", {
-      name: "دوره‌های من", exact: true,
+      name: "دوره‌های من", exact: true, level: 2,
     })).toBeVisible();
     const mobileCourse = page.locator('[aria-labelledby="student-my-courses"] li')
       .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
