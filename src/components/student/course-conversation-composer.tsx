@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
@@ -14,11 +14,13 @@ export function CourseConversationComposer({
   const router = useRouter();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
   const [message, setMessage] = useState("");
 
   async function submit() {
     const trimmed = body.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || pending.current) return;
+    pending.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -41,8 +43,9 @@ export function CourseConversationComposer({
       setBody("");
       router.refresh();
     } catch {
-      setMessage("ارتباط با سرور برقرار نشد.");
+      setMessage("نتیجه ارسال مشخص نیست؛ پیش از ارسال مجدد، گفت‌وگو را تازه‌سازی و بررسی کنید.");
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
@@ -54,6 +57,7 @@ export function CourseConversationComposer({
         <textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
+          disabled={busy}
           maxLength={4000}
           rows={4}
           placeholder="پیام خود را بنویسید..."

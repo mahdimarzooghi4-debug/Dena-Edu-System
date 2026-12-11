@@ -1,7 +1,7 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { auditLogs } from "../../db/schema";
+import { auditLogs, memberships } from "../../db/schema";
 import type { Role } from "../../domain/access/contracts";
 
 export type AuditEntityType =
@@ -34,9 +34,11 @@ export const auditActions = [
   "course.learning_assessment.rejected",
   "institute.assessment.question.created",
   "institute.assessment.question.updated",
+  "institute.assessment.question.deleted",
   "admin.dena_question.created",
   "admin.dena_question.updated",
   "institute.exam.created",
+  "institute.exam.updated",
   "admin.dena_exam.created",
   "institute.exam.published",
   "institute.exam.cancelled",
@@ -54,6 +56,7 @@ export const auditActions = [
   "student.service_call.ended",
   "institute.service_call.follow_up.published",
   "institute.service_call.cancelled",
+  "institute.service_call.no_show",
   "provider.collaboration.requested",
   "provider.collaboration.withdrawn",
   "institute.provider_collaboration.accepted",
@@ -104,9 +107,9 @@ const auditCursorSchema = z.object({
   id: z.uuid(),
 }).strict();
 
-export function encodeAuditCursor(input: { createdAt: Date; id: string }) {
+export function encodeAuditCursor(input: { createdAt: Date | string; id: string }) {
   return Buffer.from(JSON.stringify({
-    createdAt: input.createdAt.toISOString(),
+    createdAt: typeof input.createdAt === "string" ? input.createdAt : input.createdAt.toISOString(),
     id: input.id,
   })).toString("base64url");
 }
@@ -118,39 +121,52 @@ export function decodeAuditCursor(token: string) {
       JSON.parse(Buffer.from(token, "base64url").toString("utf8")),
     );
     if (!parsed.success) return null;
-    return { createdAt: new Date(parsed.data.createdAt), id: parsed.data.id };
+    return { createdAt: new Date(parsed.data.createdAt), id: parsed.data.id, exactCreatedAt: parsed.data.createdAt };
   } catch {
     return null;
   }
 }
 
 /** Bounded, stable keyset pagination for the admin audit panel. */
-export async function getRecentAuditLogs(cursorToken?: string) {
-  const cursor = cursorToken ? decodeAuditCursor(cursorToken) : null;
-  if (cursorToken && !cursor) {
-    return { events: [], nextCursor: null, invalidCursor: true };
-  }
-  const rows = await getDb().select({
-    id: auditLogs.id,
-    actorId: auditLogs.actorId,
-    actorRole: auditLogs.actorRole,
-    action: auditLogs.action,
-    entityType: auditLogs.entityType,
-    entityId: auditLogs.entityId,
-    createdAt: auditLogs.createdAt,
-  }).from(auditLogs).where(cursor ? or(
-    lt(auditLogs.createdAt, cursor.createdAt),
-    and(eq(auditLogs.createdAt, cursor.createdAt),
-      lt(auditLogs.id, cursor.id)),
-  ) : undefined)
-    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
-    .limit(51);
-  const events = rows.slice(0, 50);
-  return {
-    events,
-    nextCursor: rows.length > 50 && events.length
-      ? encodeAuditCursor(events[events.length - 1]!)
-      : null,
-    invalidCursor: false,
-  };
+export async function getRecentAuditLogs(actorUserId: string, cursorToken?: string, action?: AuditAction) {
+  if (!z.uuid().safeParse(actorUserId).success) return null;
+  return getDb().transaction(async (tx) => {
+    const [admin] = await tx.select({ id: memberships.id }).from(memberships).where(and(
+      eq(memberships.userId, actorUserId), eq(memberships.role, "admin"), eq(memberships.status, "active"),
+    )).limit(1);
+    if (!admin) return null;
+    const cursor = cursorToken ? decodeAuditCursor(cursorToken) : null;
+    if (cursorToken && !cursor) {
+      return { events: [], nextCursor: null, invalidCursor: true };
+    }
+    const rows = await tx.select({
+      id: auditLogs.id,
+      actorId: auditLogs.actorId,
+      actorRole: auditLogs.actorRole,
+      action: auditLogs.action,
+      entityType: auditLogs.entityType,
+      entityId: auditLogs.entityId,
+      createdAt: auditLogs.createdAt,
+      exactCreatedAt: sql<string>`to_char(${auditLogs.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+    }).from(auditLogs).where(and(
+      action ? eq(auditLogs.action, action) : undefined,
+      cursor ? or(
+      sql`${auditLogs.createdAt} < ${cursor.exactCreatedAt}::timestamptz`,
+      and(sql`${auditLogs.createdAt} = ${cursor.exactCreatedAt}::timestamptz`,
+        lt(auditLogs.id, cursor.id)),
+    ) : undefined))
+      .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+      .limit(51);
+    const selected = rows.slice(0, 50);
+    const events = selected.map(({ id, actorId, actorRole, action, entityType, entityId, createdAt }) =>
+      ({ id, actorId, actorRole, action, entityType, entityId, createdAt }));
+    const last = selected.at(-1);
+    return {
+      events,
+      nextCursor: rows.length > 50 && last
+        ? encodeAuditCursor({ createdAt: last.exactCreatedAt, id: last.id })
+        : null,
+      invalidCursor: false,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

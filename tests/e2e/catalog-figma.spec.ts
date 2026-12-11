@@ -55,12 +55,17 @@ test("catalog header contains visible login, signup and download button, like th
 
 test("catalog filtering and search affect demo cards without creating real orders", async ({ page }) => {
   await page.goto("/courses");
-  await page.getByRole("combobox", { name: "درس" }).selectOption("physics");
+  const subject = page.getByRole("combobox", { name: "درس" });
+  await expect(subject).toBeEnabled();
+  await subject.selectOption("physics");
   await expect(page).toHaveURL(/subject=physics/);
   await expect(page.locator(".dena-catalog-card")).toHaveCount(1);
   await expect(page.locator(".dena-catalog-card")).toContainText("فیزیک دهم");
-  await page.getByRole("combobox", { name: "وضعیت ارائه‌دهنده" }).selectOption("licensed");
-  await expect(page).toHaveURL(/provider=licensed/);
+  const provider = page.getByRole("combobox", { name: "وضعیت ارائه‌دهنده" });
+  await expect(provider).toBeEnabled();
+  await expect(subject).toHaveValue("physics");
+  await provider.selectOption("licensed");
+  await expect(page).toHaveURL((url) => url.searchParams.get("subject") === "physics" && url.searchParams.get("provider") === "licensed");
   await expect(page.locator(".dena-catalog-empty")).toBeVisible();
   await page.getByRole("link", { name: "پاک‌کردن فیلترها" }).click();
   await expect(page.locator(".dena-catalog-card")).toHaveCount(6);
@@ -92,6 +97,15 @@ test("catalog retains Figma geometry while adding requested illustrated course c
   expect(Math.abs(cardBox!.width - 405.33)).toBeLessThanOrEqual(3);
   const cover = page.locator(".dena-catalog-card__cover").first();
   await expect(cover).toHaveCSS("background-image", /dena-course-art\.svg/);
+  // Computed CSS alone does not establish that the referenced sprite loads.
+  const spriteSize = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/course-covers/dena-course-art.svg";
+    await image.decode();
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  });
+  expect(spriteSize.width).toBeGreaterThan(0);
+  expect(spriteSize.height).toBeGreaterThan(0);
   const pseudo = await cover.evaluate((node) => getComputedStyle(node, "::before").display);
   expect(pseudo).toBe("none");
   for (const asset of ["search.svg", "chevron-down.svg"]) {

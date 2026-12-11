@@ -174,7 +174,18 @@ test.describe("organization reports use only active tenant scopes", () => {
       name: cookiePair.slice(0, separator), value: cookiePair.slice(separator + 1),
       url: baseURL, httpOnly: true, sameSite: "Lax",
     }]);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [["/organization", "داشبورد سازمان"], ["/organization/growth", "رشد و پیشرفت"], ["/organization/reports", "گزارش ثبت و فعال‌سازی"], ["/organization/notifications", "پیگیری‌های سازمان"], ["/organization/access", "دامنهٔ دسترسی و حریم خصوصی سازمان"], ["/organization/profile", "پروفایل سازمان"]]) {
+      await page.goto(baseURL + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto(`${baseURL}/organization/students?organizationId=${organizationId}`);
+    await page.getByText("بخش‌های پنل", { exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل سازمان" }).getByRole("link", { name: "دانش‌آموزان", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (viewport) await page.setViewportSize(viewport);
     await expect(page.locator("tbody")).toContainText("verified");
     await page.getByLabel("سازمان فعال").selectOption(secondOrganizationId);
     await expect(page).toHaveURL(new RegExp(`organizationId=${secondOrganizationId}`));
@@ -255,8 +266,15 @@ test.describe("organization reports use only active tenant scopes", () => {
       expect(keyList.status()).toBe(200);
       const listed = await keyList.json();
       expect(listed.keys).toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: keyId, prefix: keyResult.key.prefix }),
+        expect.objectContaining({
+          id: keyId, organizationId, prefix: keyResult.key.prefix,
+        }),
       ]));
+      // The UI filters by organizationId; omitting it silently hides all keys.
+      expect(listed.keys.filter((key: { organizationId: string }) =>
+        key.organizationId === organizationId)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: keyId })]),
+      );
       expect(JSON.stringify(listed)).not.toContain(secret);
 
       const student = {
@@ -284,6 +302,13 @@ test.describe("organization reports use only active tenant scopes", () => {
       rotatedKeyId = rotatedResult.key.id;
       rotatedSecret = rotatedResult.key.secret;
       expect(rotatedSecret).not.toBe(secret);
+      const keyListAfterRotation = await organization.get("/api/organization/api-keys");
+      expect(keyListAfterRotation.status()).toBe(200);
+      const keysAfterRotation = (await keyListAfterRotation.json()).keys;
+      expect(keysAfterRotation).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: keyId, organizationId, revokedAt: expect.any(String) }),
+        expect.objectContaining({ id: rotatedKeyId, organizationId, revokedAt: null }),
+      ]));
 
       const oldKeyRequest = await organization.post("/api/v1/organization/students", {
         headers: { Authorization: `Bearer ${secret}` },

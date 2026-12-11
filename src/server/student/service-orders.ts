@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray,sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
 import {
@@ -20,7 +20,7 @@ export class StudentServiceOrderError extends Error {
     "order_pending_exists" | "idempotency_conflict") { super(kind); }
 }
 
-export async function getStudentServiceOrders(studentUserId: string) {
+export async function getStudentServiceOrders(studentUserId: string, orderId?: string, serviceId?: string) {
   const db = getDb();
   const [activeStudent] = await db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, studentUserId), eq(memberships.role, "student"),
@@ -41,9 +41,28 @@ export async function getStudentServiceOrders(studentUserId: string) {
   }).from(instituteServiceOrders).innerJoin(verifiedEntities, and(
     eq(verifiedEntities.id, instituteServiceOrders.instituteId),
     eq(verifiedEntities.role, "institute"),
-  )).where(eq(instituteServiceOrders.studentUserId, studentUserId))
-    .orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id)).limit(100);
-  return addInstituteServiceCallSchedules(await addRecordedServiceTimeBalances(orders));
+  )).where(and(eq(instituteServiceOrders.studentUserId, studentUserId),
+    orderId ? eq(instituteServiceOrders.id, orderId) : undefined,
+    serviceId ? eq(instituteServiceOrders.serviceId, serviceId) : undefined,
+    sql<boolean>`exists (select 1 from ${memberships}
+      where ${memberships.userId} = ${studentUserId}
+        and ${memberships.role} = 'student' and ${memberships.status} = 'active')`,
+  )).orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id)).limit(orderId || serviceId ? 1 : 100);
+  const result = await addInstituteServiceCallSchedules(await addRecordedServiceTimeBalances(orders));
+  const [stillActive] = await db.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.userId, studentUserId), eq(memberships.role, "student"),
+      eq(memberships.status, "active"))).limit(1);
+  return stillActive ? result : [];
+}
+
+export async function getStudentServiceOrder(studentUserId: string, orderId: string) {
+  const [order] = await getStudentServiceOrders(studentUserId, orderId);
+  return order ?? null;
+}
+
+export async function getLatestStudentServiceOrder(studentUserId: string, serviceId: string) {
+  const [order] = await getStudentServiceOrders(studentUserId, undefined, serviceId);
+  return order ?? null;
 }
 
 export async function createStudentServiceOrder(
@@ -93,6 +112,16 @@ export async function createStudentServiceOrder(
       )).limit(1).for("update");
     if (pendingOrder) throw new StudentServiceOrderError("order_pending_exists");
 
+    const bindings=await tx.execute(sql`SELECT b.contract_id,
+      (c.institute_id=${service.instituteId}::uuid AND c.status='approved' AND c.withdrawn_at IS NULL
+        AND d.status='active' AND d.activated_at<=now()
+        AND d.proposed_start<=(now() AT TIME ZONE 'Asia/Tehran')::date
+        AND (d.proposed_end IS NULL OR d.proposed_end>=(now() AT TIME ZONE 'Asia/Tehran')::date)) AS usable
+      FROM dena_provider_service_contracts b JOIN dena_provider_compensation_drafts d ON d.id=b.contract_id
+      JOIN dena_provider_institute_collaborations c ON c.id=d.collaboration_id
+      WHERE b.service_id=${service.id}::uuid FOR SHARE OF b,d,c`);
+    const binding=bindings[0] as {contract_id:string;usable:boolean}|undefined;
+    if(binding&&!binding.usable) throw new StudentServiceOrderError("service_unavailable");
     const split = calculateInstituteServiceGrossSplit(service.priceToman);
     const status = service.guardianConsentRequired
       ? "awaiting_guardian_consent" as const
@@ -101,6 +130,7 @@ export async function createStudentServiceOrder(
       idempotencyKey: parsed.idempotencyKey,
       studentUserId,
       serviceId: service.id,
+      providerContractId: binding?.contract_id??null,
       instituteId: service.instituteId,
       serviceTitleSnapshot: service.title,
       categorySnapshot: service.category,

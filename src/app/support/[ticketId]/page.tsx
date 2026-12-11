@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { StudentShell } from "../../../components/student/student-shell";
 import { Card } from "../../../components/ui/card";
 import { TicketReplyForm } from "../../../components/support/ticket-reply-form";
 import { TicketOperationsForm } from "../../../components/support/ticket-operations-form";
@@ -40,16 +41,16 @@ export default async function SupportTicketPage({ params }: Props) {
     membership.role === "admin" && membership.canHandleTechnicalSupport,
   );
 
-  return (
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">
+  const studentView = !canReply && actor.memberships.some((membership) => membership.role === "student");
+  const content = (
       <div className="mx-auto max-w-4xl space-y-6">
         <Link href={canReply ? "/admin/support" : "/support"}
           className="text-sm font-semibold text-dena-brand underline-offset-4 hover:underline">
           {canReply ? "بازگشت به صندوق ادمین" : "بازگشت به پشتیبانی"}
         </Link>
         <header>
-          <h1 className="mt-4 text-2xl font-extrabold text-dena-deep">{ticket.subject}</h1>
-          <p className="mt-2 text-xs text-dena-muted">ثبت‌شده در {ticket.createdAt.toLocaleString("fa-IR")}</p>
+          {studentView ? <h2 className="mt-4 break-words text-2xl font-extrabold text-dena-deep">{ticket.subject}</h2> : <h1 className="mt-4 break-words text-2xl font-extrabold text-dena-deep">{ticket.subject}</h1>}
+          <p className="mt-2 text-xs text-dena-muted">ثبت‌شده در {ticket.createdAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}</p>
           <p className="mt-2 text-sm text-dena-muted">
             وضعیت: {statusLabels[ticket.status] ?? "نامشخص"}
             {canReply && <> · اولویت: {priorityLabels[ticket.priority] ?? "نامشخص"}</>}
@@ -67,9 +68,9 @@ export default async function SupportTicketPage({ params }: Props) {
           {ticket.messages.map((message) => (
             <Card key={message.id} className={message.fromSupport ? "border-dena-brand/30" : ""}>
               <p className="mb-2 text-xs font-bold text-dena-muted">
-                {message.fromSupport ? "پشتیبانی دنا" : "شما"} · {message.createdAt.toLocaleString("fa-IR")}
+                {message.fromSupport ? "پشتیبانی دنا" : "شما"} · {message.createdAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
               </p>
-              <p className="whitespace-pre-wrap text-sm leading-7">{message.body}</p>
+              <p className="whitespace-pre-wrap break-words text-sm leading-7">{message.body}</p>
             </Card>
           ))}
         </section>
@@ -84,6 +85,7 @@ export default async function SupportTicketPage({ params }: Props) {
         </Card>
         {canReply && <p className="text-xs text-dena-muted">این حساب مجوز اپراتوری پشتیبانی دارد.</p>}
       </div>
-    </main>
   );
+  return studentView ? <StudentShell active="support" title="درخواست پشتیبانی">{content}</StudentShell> :
+    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">{content}</main>;
 }

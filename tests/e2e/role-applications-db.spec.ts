@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { inArray, eq, and } from "drizzle-orm";
+import { inArray, eq, and, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getRecentAuditLogs } from "../../src/server/admin/audit";
 import {
   auditLogs, courses, memberships, roleApplicationEvents, roleApplications, session,
   user, verifiedEntities,
@@ -268,7 +269,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     }]);
     await page.goto("http://localhost:3000/admin/audit");
     await expect(page.getByRole("heading", { name: "رویدادهای سیستم" })).toBeVisible();
-    await expect(page.getByText("تأیید درخواست نقش").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "تأیید درخواست نقش" }).first()).toBeVisible();
 
     const paginationEventIds = Array.from({ length: 51 }, () => randomUUID());
     const auditUpdatedAt = new Date(Date.now() + 3_600_000);
@@ -278,8 +279,10 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       actorRole: "admin" as const,
       action: "role_application.approved",
       entityType: "ROLE_APPLICATION" as const,
-      createdAt: auditUpdatedAt,
+      // All 51 rows share an exact non-millisecond timestamp in PostgreSQL.
+      createdAt: sql`${auditUpdatedAt.toISOString()}::timestamptz + interval '123 microseconds'`,
     })));
+    expect(await getRecentAuditLogs(ids.applicant)).toBeNull();
     const firstAuditPageResponse = await reviewer.get("/api/admin/audit");
     expect(firstAuditPageResponse.status()).toBe(200);
     const firstAuditPage = await firstAuditPageResponse.json();
@@ -295,6 +298,16 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       ...secondAuditPage.events.map((event: { id: string }) => event.id),
     ].filter((id) => paginationEventIds.includes(id));
     expect(new Set(pagedAuditIds).size).toBe(51);
+    expect(pagedAuditIds).toHaveLength(51);
+    const [reviewerMembership] = await db.select({ id: memberships.id }).from(memberships).where(and(
+      eq(memberships.userId, ids.reviewer), eq(memberships.role, "admin"),
+    )).limit(1);
+    await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.id, reviewerMembership.id));
+    try {
+      expect(await getRecentAuditLogs(ids.reviewer)).toBeNull();
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(eq(memberships.id, reviewerMembership.id));
+    }
     expect((await reviewer.get("/api/admin/audit?cursor=invalid")).status()).toBe(400);
 
     const [member] = await db.select().from(memberships).where(and(
@@ -416,7 +429,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       name: "داشبورد سازمان",
     })).toBeVisible();
     await expect(page.getByText("سازمان آزمایشی تأییدشده", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "حساب من" }).first().click();
+    await page.goto("http://localhost:3000/account");
     await page.getByRole("link", {
       name: "درخواست و پیگیری نقش سازمانی",
     }).click();
@@ -518,7 +531,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     const reports = await applicant.get("/benefactor/reports");
     expect(reports.status()).toBe(200);
     const reportsHtml = await reports.text();
-    expect(reportsHtml).toContain("گزارش مالی هنوز فعال نشده است");
+    expect(reportsHtml).toContain("گزارش‌های دانش‌آموزان تحت حمایت");
     expect(reportsHtml).not.toContain("حامی دیگر خصوصی");
     expect(reportsHtml).not.toContain("private-review/");
     expect(reportsHtml).not.toContain("تومان");
@@ -526,7 +539,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     const students = await applicant.get("/benefactor/students");
     expect(students.status()).toBe(200);
     const studentsHtml = await students.text();
-    expect(studentsHtml).toContain("فهرست دانش‌آموزان یا پیوندی به پروندهٔ فردی ارائه نمی‌شود");
+    expect(studentsHtml).toContain("هنوز حمایت مالی تأییدشده‌ای برای نمایش گزارش ثبت نشده است.");
     expect(studentsHtml).not.toContain("حامی دیگر خصوصی");
     expect(studentsHtml).not.toContain("private-review/");
     expect(studentsHtml).not.toContain("تومان");
@@ -534,7 +547,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     const growth = await applicant.get("/benefactor/growth");
     expect(growth.status()).toBe(200);
     const growthHtml = await growth.text();
-    expect(growthHtml).toContain("شاخص تجمیعیِ مصوبی هم برای این نقش تعریف نشده است");
+    expect(growthHtml).toContain("گزارش رشد آموزشی هنوز برای این حساب در دسترس نیست.");
     expect(growthHtml).not.toContain("حامی دیگر خصوصی");
     expect(growthHtml).not.toContain("private-review/");
     expect(growthHtml).not.toContain("تومان");
@@ -542,7 +555,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     const notifications = await applicant.get("/benefactor/notifications");
     expect(notifications.status()).toBe(200);
     const notificationsHtml = await notifications.text();
-    expect(notificationsHtml).toContain("سامانهٔ اعلان خیر هنوز فعال نشده است");
+    expect(notificationsHtml).toContain("اعلان‌ها و پیگیری‌ها");
     expect(notificationsHtml).not.toContain("حامی دیگر خصوصی");
     expect(notificationsHtml).not.toContain("private-review/");
     expect(await (await applicant.get("/account")).text())
@@ -569,12 +582,23 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       value: signed.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    const benefactorViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [["/benefactor/students", "دانش‌آموزان تحت حمایت شما"], ["/benefactor/growth", "رشد و پیشرفت دانش‌آموزان تحت حمایت"], ["/benefactor/reports", "گزارش‌های آموزشی"], ["/benefactor/reports/course", "گزارش دورهٔ آموزشی"], ["/benefactor/reports/student", "گزارش عملکرد ناشناس دانش‌آموزان"], ["/benefactor/reports/growth", "روند رشد دانش‌آموزان تحت حمایت"], ["/benefactor/access", "دامنهٔ دسترسی و حریم خصوصی"], ["/benefactor/notifications", "اعلان‌ها و پیگیری‌ها"], ["/benefactor/profile", "پروفایل خیر و حامی"]]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto("http://localhost:3000/benefactor");
+    await page.getByText("منوی پنل", { exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل خیر و حامی" }).getByRole("link", { name: "داشبورد", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (benefactorViewport) await page.setViewportSize(benefactorViewport);
     await expect(page.getByRole("heading", {
       name: "هویت‌های حمایتی دارای دسترسی",
     })).toBeVisible();
     await expect(page.getByText("حامی مستقل تأییدشده", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "حساب من" }).first().click();
+    await page.goto("http://localhost:3000/account");
     await page.getByRole("link", {
       name: "درخواست و پیگیری نقش سازمانی",
     }).click();
@@ -620,7 +644,40 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       value: signed.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    const adminViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [
+      ["/admin/accounts", "حساب‌ها و عضویت‌ها"],
+      ["/admin/institutes", "مؤسسه‌ها و آموزشگاه‌ها"],
+      ["/admin/providers", "ارائه‌دهندگان"],
+      ["/admin/organizations", "سازمان‌ها"],
+      ["/admin/benefactors", "خیرین و حامیان"],
+      ["/admin/courses", "دوره‌ها"],
+      ["/admin/supervision", "نظارت دوره‌ها"],
+      ["/admin/practices", "تمرین‌ها"],
+      ["/admin/learning-assessments", "ارزیابی‌های یادگیری"],
+      ["/admin/organization-statistics", "آمار ثبت دانش‌آموزان سازمانی"],
+      ["/admin/privacy-events", "رویدادهای ثبت، حذف و API"],
+      ["/admin/reports", "گزارش‌های مدیریتی"],
+      ["/admin/audit", "رویدادهای سیستم"],
+      ["/admin/settings", "تنظیمات مدیریت"],
+      ["/admin/provider-collaborations", "درخواست‌های پذیرفته‌شدهٔ مؤسسه‌ها"],
+      ["/admin/service-accounting", "نظارت، گزارش و حسابداری خدمات مؤسسه"],
+      ["/admin/question-bank", "بانک سؤال دنا"],
+      ["/admin/exams", "آزمون‌های هماهنگ دنا"],
+      ["/admin/exams/new", "ساخت آزمون"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto("http://localhost:3000/admin");
+    await page.getByText("بخش‌های پنل ادمین", { exact: false }).click();
+    const adminNav = page.getByRole("navigation", { name: "منوی ادمین موبایل" });
+    await expect(adminNav.getByRole("link", { name: "نمای کلی", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(adminNav.getByRole("link", { name: "پشتیبانی فنی", exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (adminViewport) await page.setViewportSize(adminViewport);
     await expect(page.getByRole("heading", {
       name: "نمای کلی درخواست‌های نقش",
     })).toBeVisible();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateConnectedOverlapSeconds, calculatePresenceSummary, type PresenceEvent } from "./livekit-usage";
+import { calculateConnectedOverlapSeconds, calculatePresenceSummary, shouldCloseLiveKitRoom, shouldCloseLiveKitQuotaSweep, processLiveKitQuotaPage, type PresenceEvent } from "./livekit-usage";
 
 const instant = (seconds: number) => new Date(seconds * 1000);
 const event = (
@@ -43,5 +43,58 @@ describe("LiveKit billable overlap seconds", () => {
     expect(summary).toEqual({
       connectedSeconds: 0, activeOverlap: true, lastEventAt: instant(107),
     });
+  });
+});
+
+describe("LiveKit room shutdown decisions", () => {
+  it("closes started rooms when quota is exhausted, including zero balance", () => {
+    expect(shouldCloseLiveKitRoom("started", "joined", 0, 0)).toBe(true);
+    expect(shouldCloseLiveKitRoom("started", "left", 60, 60)).toBe(true);
+    expect(shouldCloseLiveKitRoom("started", "joined", 60, 59)).toBe(false);
+  });
+
+  it("requests closure on ended-call joins without closing on room_finished", () => {
+    expect(shouldCloseLiveKitRoom("ended", "joined", 100, 0)).toBe(true);
+    expect(shouldCloseLiveKitRoom("ended", "left", 100, 0)).toBe(false);
+    expect(shouldCloseLiveKitRoom("ended", "room_finished", 0, 100)).toBe(false);
+  });
+});
+
+
+describe("quota sweep without complete presence", () => {
+  const base = { serviceEligible: true, remainingSeconds: 30, connectedSeconds: 0,
+    activeOverlap: false, lastEventAt: null, now: 50_000 };
+  it("closes invalid service or exhausted quota even without a join webhook", () => {
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, serviceEligible: false })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, remainingSeconds: 0 })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, connectedSeconds: 30 })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep(base)).toBe(false);
+  });
+  it("does not invent elapsed overlap when evidence is absent", () => {
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true })).toBe(false);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true, lastEventAt: instant(20) })).toBe(true);
+    expect(shouldCloseLiveKitQuotaSweep({ ...base, activeOverlap: true, lastEventAt: instant(21) })).toBe(false);
+  });
+});
+
+
+describe("bounded quota sweep traversal", () => {
+  it("continues after one room failure and returns the last scanned cursor", async () => {
+    const visited: string[] = [];
+    const result = await processLiveKitQuotaPage(
+      [{ id: "a" }, { id: "b" }, { id: "c" }], 2, async row => {
+        visited.push(row.id);
+        if (row.id === "a") throw new Error("room service failure");
+        return true;
+      },
+    );
+    expect(visited).toEqual(["a", "b"]);
+    expect(result).toEqual({ closedRooms: 1, failedRooms: 1, scannedRooms: 2, nextAfter: "b" });
+  });
+  it("wraps on the last page and does not count an absent room as closed", async () => {
+    expect(await processLiveKitQuotaPage([{ id: "c" }], 2, async () => false))
+      .toEqual({ closedRooms: 0, failedRooms: 0, scannedRooms: 1, nextAfter: null });
+    expect(await processLiveKitQuotaPage([], 2, async () => true))
+      .toEqual({ closedRooms: 0, failedRooms: 0, scannedRooms: 0, nextAfter: null });
   });
 });

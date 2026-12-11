@@ -303,6 +303,30 @@ test.describe("free enrollment and private video access must stay course-scoped"
     );
     expect(pendingInstituteHtml).not.toContain(author.prompt);
     expect(pendingInstituteHtml).not.toContain("correctOption");
+    const contentList = await institute.get("/institute/sessions?courseId=" + ids.live);
+    expect(contentList.status()).toBe(200);
+    const contentHtml = await contentList.text();
+    const contentPath = "/institute/sessions/" + videoIds.ready + "?courseId=" + ids.live;
+    expect(contentHtml).toContain(contentPath);
+    expect(contentHtml).toContain("بخش اول دوره");
+    expect(contentHtml).toContain("ویدئوی حذف‌شده");
+    expect(contentHtml).not.toContain(ids.live + "/" + videoIds.ready + ".mp4");
+    expect(contentHtml).not.toContain("بخش محرمانه");
+    const readyContent = await institute.get("/institute/sessions?" + new URLSearchParams({ courseId: ids.live, query: "بخش اول", status: "ready" }));
+    expect(readyContent.status()).toBe(200);
+    const readyHtml = await readyContent.text();
+    expect(readyHtml).toContain("بخش اول دوره");
+    expect(readyHtml).not.toContain("ویدئوی حذف‌شده");
+    const contentDetail = await institute.get(contentPath);
+    expect(contentDetail.status()).toBe(200);
+    const contentDetailHtml = await contentDetail.text();
+    expect(contentDetailHtml).toContain("جزئیات محتوای آموزشی");
+    expect(contentDetailHtml).not.toContain(ids.live + "/" + videoIds.ready + ".mp4");
+    expect((await institute.get("/institute/sessions/" + videoIds.ready + "?courseId=" + ids.draft)).status()).toBe(404);
+    expect((await institute.get("/institute/sessions?courseId=" + ids.pending)).status()).toBe(404);
+    expect((await institute.get("/institute/sessions/" + videoIds.pending + "?courseId=" + ids.pending)).status()).toBe(404);
+    expect((await provider.get(contentPath)).status()).toBe(404);
+    expect((await institute.get("/institute/sessions?status=ready&status=withdrawn")).status()).toBe(404);
     const review = await institute.get(institutePracticePath(ids.live));
     expect(review.status()).toBe(200);
     expect((await review.json()).question).toMatchObject({
@@ -485,6 +509,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(html).toContain("ثبت‌نام رایگان در همین دوره");
     expect(html).not.toContain("بخش اول دوره");
     expect(html).not.toContain(videoIds.ready);
+    expect(html).not.toContain("خلاصه پیشرفت");
     expect(html).not.toContain("test/provider");
     expect(html).not.toContain("test/institute");
     await anonymous.dispose();
@@ -613,20 +638,20 @@ test.describe("free enrollment and private video access must stay course-scoped"
         name: "جست‌وجوی عنوان دوره",
       }).fill("آزمایش صفحه‌بندی");
       await page.getByRole("button", { name: "جست‌وجو" }).click();
-      await expect(page.locator("ul > li").filter({
+      await expect(page.locator("#available-courses ul > li").filter({
         hasText: "آزمایش صفحه‌بندی",
       })).toHaveCount(20);
       await page.getByRole("button", {
         name: "نمایش دوره‌های بیشتر",
       }).click();
-      await expect(page.locator("ul > li").filter({
+      await expect(page.locator("#available-courses ul > li").filter({
         hasText: "آزمایش صفحه‌بندی",
       })).toHaveCount(40);
       await page.getByRole("checkbox", {
         name: "فقط ثبت‌نام‌های من",
       }).check();
       await page.getByRole("button", { name: "جست‌وجو" }).click();
-      await expect(page.locator("ul > li").filter({
+      await expect(page.locator("#available-courses ul > li").filter({
         hasText: "آزمایش صفحه‌بندی",
       })).toHaveCount(1);
       await expect(page.getByRole("link", {
@@ -677,6 +702,56 @@ test.describe("free enrollment and private video access must stay course-scoped"
       eq(studentEnrollments.studentUserId, users.student),
     ));
     expect(existing).toHaveLength(1);
+    const directory = await client("institute");
+    const directoryPath = "/institute/students?" + new URLSearchParams({ courseId: ids.live, query: "student", status: "active" });
+    const directoryResponse = await directory.get(directoryPath);
+    expect(directoryResponse.status()).toBe(200);
+    const directoryHtml = await directoryResponse.text();
+    expect(directoryHtml).toContain("فهرست دانش‌آموزان");
+    expect(directoryHtml).toContain(`/institute/courses/${ids.live}`);
+    expect(directoryHtml).toContain("ثبت‌نام فعال");
+    const scopedOverview = await directory.get(`/api/institute/courses/${ids.live}/overview`);
+    expect(scopedOverview.status()).toBe(200);
+    expect((await scopedOverview.json()).course).toMatchObject({ activeEnrollmentCount: 1 });
+    const courseOverview = await directory.get(`/institute/courses/${ids.live}`);
+    expect(courseOverview.status()).toBe(200);
+    const courseOverviewHtml = await courseOverview.text();
+    expect(courseOverviewHtml).toContain("ثبت‌نام‌های فعال همین دوره");
+    expect(courseOverviewHtml).toContain(`/institute/students?courseId=${ids.live}`);
+    expect(courseOverviewHtml).toContain(`/institute/sessions?courseId=${ids.live}`);
+    expect(courseOverviewHtml).toContain(`/institute/question-bank?courseId=${ids.live}`);
+    expect(courseOverviewHtml).not.toContain(users.student + "@example.test");
+    const dossierPath = "/institute/students/enrollments/" + existing[0].id;
+    expect(directoryHtml).toContain(dossierPath);
+    const dossier = await directory.get(dossierPath);
+    expect(dossier.status()).toBe(200);
+    const dossierHtml = await dossier.text();
+    expect(dossierHtml).toContain("پیشرفت ثبت‌شده در دوره");
+    expect(dossierHtml).toContain("تیم آموزشی همین دوره");
+    const growthPath = "/institute/learning?enrollmentId=" + existing[0].id;
+    expect(dossierHtml).toContain(growthPath);
+    const growthView = await directory.get(growthPath);
+    expect(growthView.status()).toBe(200);
+    const growthHtml = await growthView.text();
+    expect(growthHtml).toContain("وضعیت فعلی علامت‌های تکمیل");
+    expect(growthHtml).toContain(dossierPath);
+    expect(growthHtml).toContain("آمادگی آموزشی دوره‌ها");
+    expect(growthHtml).not.toContain(users.student + "@example.test");
+    expect((await directory.get("/institute/learning?enrollmentId=" + randomUUID())).status()).toBe(404);
+    expect((await directory.get("/institute/learning?query=a&query=b")).status()).toBe(404);
+    expect((await student.get(growthPath)).status()).toBe(404);
+    expect(dossierHtml).not.toContain(users.student + "@example.test");
+    expect((await directory.get("/institute/students/enrollments/" + randomUUID())).status()).toBe(404);
+    expect((await student.get(dossierPath)).status()).toBe(404);
+    expect(directoryHtml).not.toContain(users.student + "@example.test");
+    expect(directoryHtml).not.toContain("correctOption");
+    expect((await directory.get("/institute/students?courseId=" + ids.pending)).status()).toBe(404);
+    expect((await directory.get("/institute/students?status=active&status=cancelled")).status()).toBe(404);
+    expect((await student.get("/institute/students")).status()).toBe(404);
+    const directoryProvider = await client("provider");
+    expect((await directoryProvider.get("/institute/students")).status()).toBe(404);
+    await directoryProvider.dispose();
+    await directory.dispose();
     const privatePractice = await student.get(practicePath(ids.live));
     expect(privatePractice.status()).toBe(200);
     expect(privatePractice.headers()["cache-control"]).toContain("private");
@@ -840,6 +915,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(otherSummary.courses).toHaveLength(0);
     expect(otherSummary.displayedApprovedPractices).toBe(0);
     expect(otherSummary.displayedAnsweredPractices).toBe(0);
+    expect(otherSummary.weeklyMarkedVideos).toBe(0);
+    expect(otherSummary.weeklyAnsweredPractices).toBe(0);
     await otherOverviewClient.dispose();
     const dashboard = await student.get("/student");
     expect(dashboard.status()).toBe(200);
@@ -851,6 +928,33 @@ test.describe("free enrollment and private video access must stay course-scoped"
     expect(dashboardHtml).not.toContain("دوره بدون تایید مؤسسه");
     expect(dashboardHtml).not.toContain(videoIds.withdrawn);
     expect(dashboardHtml).not.toContain("objectKey");
+    expect(dashboardHtml).toContain("مسیر رشد من");
+    expect(dashboardHtml).toContain("/student/growth");
+    expect(dashboardHtml).toContain("/student/notifications");
+    expect(dashboardHtml).toContain("/student/elite-club");
+    const club = await student.get("/student/elite-club");
+    expect(club.status()).toBe(200);
+    expect(await club.text()).toContain("دسترسی عملیاتی باشگاه هنوز فعال نشده است");
+    const previewPaths = ["register", "member", "evaluation", "evaluation/question",
+      "evaluation/status/submitted", "educational-support/communication-skills/active",
+      "teaching-support/alborz-math-10/interest-submitted", "welfare-support/sample-one/pending",
+      "business-support/sample-one/request-submitted"];
+    for (const suffix of previewPaths) {
+      const result = await student.get("/student/elite-club/" + suffix);
+      expect(result.status()).toBe(200);
+      const html = await result.text();
+      expect(html).toContain("دسترسی عملیاتی این بخش فعال نیست.");
+      expect(html).toContain("/student-demo/elite-club");
+      expect(html).not.toContain("ارزیابی شما ثبت شد");
+      expect(html).not.toContain("آموزشگاه البرز");
+    }
+    expect((await student.get("/student/elite-club/evaluation/status/unknown")).status()).toBe(404);
+    expect((await student.get("/student/elite-club/business-support/" + randomUUID())).status()).toBe(404);
+    const clubProvider = await client("provider");
+    expect((await clubProvider.get("/student/elite-club/member")).status()).toBe(404);
+    await clubProvider.dispose();
+    expect(firstSummary.weeklyMarkedVideos).toBe(0);
+    expect(firstSummary.weeklyAnsweredPractices).toBe(1);
     const manifest = await student.get(listAssets(ids.live));
     expect(manifest.status()).toBe(200);
     const manifestText = await manifest.text();
@@ -890,6 +994,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const markedSummary = await (await student.get("/api/student/progress")).json();
     expect(markedSummary).toMatchObject({
       displayedReadyVideos: 1, displayedMarkedVideos: 1,
+      weeklyMarkedVideos: 1, weeklyAnsweredPractices: 1,
       courses: [expect.objectContaining({
         courseId: ids.live, readyVideos: 1, markedVideos: 1,
       })],
@@ -902,6 +1007,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     const homeAfterMark = await (await student.get("/student")).text();
     expect(homeAfterMark).toContain("مرور محتوای دوره");
     expect(homeAfterMark).not.toContain("#next-unmarked-video");
+    expect(homeAfterMark).toContain("این هفته (از شنبه به وقت تهران)");
     expect(privateOverviewHtml).not.toContain("objectKey");
     expect(privateOverviewHtml).not.toContain(videoIds.withdrawn);
     expect(JSON.stringify(ownProgress)).not.toContain("studentUserId");
@@ -945,6 +1051,24 @@ test.describe("free enrollment and private video access must stay course-scoped"
       .text()).toContain("نکته خصوصی ویدئو");
     expect(await (await student.get("/student/progress")).text())
       .not.toContain("نکته خصوصی ویدئو");
+    const enrolledDetail = await student.get(`/student/courses/${ids.live}`);
+    expect(enrolledDetail.status()).toBe(200);
+    const enrolledHtml = await enrolledDetail.text();
+    expect(enrolledHtml).toContain("خلاصه پیشرفت");
+    expect(enrolledHtml).toContain(`/student/courses/${ids.live}/watch?video=${videoIds.ready}`);
+    expect(enrolledHtml).toContain("بخش اول دوره");
+    expect(enrolledHtml).not.toContain("نکته خصوصی ویدئو");
+    expect(enrolledHtml).not.toContain(videoIds.withdrawn);
+    const [noteEnrollment] = await db.select({ id: studentEnrollments.id }).from(studentEnrollments)
+      .where(and(eq(studentEnrollments.courseId, ids.live), eq(studentEnrollments.studentUserId, users.student)));
+    const noteInstitute = await client("institute");
+    const noteDossier = await noteInstitute.get("/institute/students/enrollments/" + noteEnrollment.id);
+    expect(noteDossier.status()).toBe(200);
+    expect(await noteDossier.text()).not.toContain("نکته خصوصی ویدئو");
+    const noteGrowth = await noteInstitute.get("/institute/learning?enrollmentId=" + noteEnrollment.id);
+    expect(noteGrowth.status()).toBe(200);
+    expect(await noteGrowth.text()).not.toContain("نکته خصوصی ویدئو");
+    await noteInstitute.dispose();
     const editedNote = await student.put(ownNotePath, {
       data: { note: "ویرایش دوم یادداشت خصوصی" }, headers,
     });
@@ -1058,7 +1182,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     }]);
     await page.goto("http://localhost:3000/student/courses");
     await expect(page.getByRole("heading", {
-      name: "دوره‌های رایگان منتشرشده",
+      name: "دوره‌های رایگان قابل ثبت‌نام",
     })).toBeVisible();
     await expect(page.getByText("دوره رایگان با محتوای خصوصی")).toBeVisible();
     const ownCard = page.locator("li").filter({
@@ -1087,6 +1211,77 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await expect(page).toHaveURL(
       new RegExp(`/student/courses/${ids.live}/watch$`),
     );
+    await page.goto(`http://localhost:3000/student/courses/${ids.live}`);
+    await expect(page.getByRole("progressbar", { name: /نسبت جلسات فهرست‌شده/ })).toHaveAttribute("aria-valuenow", "0");
+    await page.getByRole("link", { name: /بخش اول دوره.*مشاهده جلسه/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/student/courses/${ids.live}/watch\\?video=${videoIds.ready}$`));
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+    // Verify authorized, self-reported progress filters on the actual student route.
+    await page.goto("http://localhost:3000/student/courses?status=learning");
+    await expect(page.getByRole("heading", {
+      name: "دوره‌های ثبت‌نام‌شده",
+    })).toBeVisible();
+    const ownCourse = page.locator('[aria-labelledby="student-my-courses"] li')
+      .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
+    await expect(ownCourse).toContainText("در حال یادگیری");
+    await expect(ownCourse).toContainText("۰ از ۱");
+    await page.getByRole("navigation", { name: "فیلتر دوره‌ها" })
+      .getByRole("link", { name: "تکمیل‌شده" }).click();
+    await expect(page).toHaveURL(/\/student\/courses\?status=complete$/);
+    await expect(page.getByRole("heading", {
+      name: "دوره‌ای با این وضعیت پیدا نشد",
+    })).toBeVisible();
+    const previousViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
+      await page.goto("http://localhost:3000" + route);
+      await expect(page.locator("main")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+    for (const [route, heading] of [
+      ["/student/assessments", "فعالیت‌های آموزشی دوره‌هایت را اینجا دنبال کن."],
+      ["/student/growth", "مسیر یادگیری، به تفکیک ارزیابی"],
+      ["/student/progress", "ویدئوهایی که خودت انجام‌شده علامت زده‌ای"],
+      ["/student/ai-tutor", "معلم هوشمند، در مسیر یادگیری تو"],
+    ]) {
+      await page.goto("http://localhost:3000" + route);
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    for (const [route, heading] of [["/student/profile", "اعلان‌ها و پشتیبانی"], ["/student/notifications", "اعلان‌های پشتیبانی"], ["/student/privacy", "مدیریت یادداشت‌های شخصی"]]) {
+      await page.goto("http://localhost:3000" + route);
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await page.goto("http://localhost:3000/student/elite-club");
+    const membership = page.getByRole("region", { name: "وضعیت من در باشگاه" });
+    await expect(membership.getByRole("heading", { name: "وضعیت من در باشگاه" })).toBeVisible();
+    await expect(membership.getByText("دسترسی عملیاتی باشگاه هنوز فعال نشده است", { exact: true })).toBeVisible();
+    await expect(membership.getByText("وضعیت نامشخص", { exact: true })).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
+    const clubNav = page.getByRole("navigation", { name: "معرفی بخش‌های باشگاه" });
+    await expect(clubNav.getByRole("link")).toHaveCount(2);
+    await expect(clubNav.getByRole("link", { name: "آشنایی با ثبت‌نام" })).toHaveAttribute("href", "/student/elite-club/register");
+    await expect(clubNav.getByRole("link", { name: "آشنایی با ارزیابی" })).toHaveAttribute("href", "/student/elite-club/evaluation");
+    const support = page.getByRole("region", { name: "حمایت‌های باشگاه" });
+    await expect(support.getByRole("link")).toHaveCount(4);
+    await expect(support.getByText("هنوز فعال نشده", { exact: true })).toHaveCount(4);
+    await expect(support.getByText("فعال", { exact: true })).toHaveCount(0);
+    for (const [label, slug] of [
+      ["حمایت آموزشی", "educational-support"],
+      ["حمایت تدریس", "teaching-support"],
+      ["حمایت رفاهی", "welfare-support"],
+      ["حمایت کسب‌وکار", "business-support"],
+    ]) {
+      await expect(support.getByRole("link", { name: "آشنایی با " + label, exact: true })).toHaveAttribute("href", "/student/elite-club/" + slug);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await clubNav.getByRole("link", { name: "آشنایی با ثبت‌نام" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "دسترسی عملیاتی این بخش فعال نیست." })).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "ورود به پیش‌نمایش جداگانه باشگاه" })).toHaveAttribute("href", "/student-demo/elite-club");
+    if (previousViewport) await page.setViewportSize(previousViewport);
     await page.goto("http://localhost:3000/student");
     await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();
     await expect(page.locator("#student-continue-course")).toHaveText(
@@ -1205,6 +1400,47 @@ test.describe("free enrollment and private video access must stay course-scoped"
       name: "یادداشت شخصی برای بخش اول دوره",
     })).toHaveValue("");
     await expect(page.getByText("هنوز انجام‌شده علامت نخورده")).toBeVisible();
+
+    // A withdrawn or unrelated query parameter must not select an inaccessible asset.
+    const watchUrl = `http://localhost:3000/student/courses/${ids.live}/watch`;
+    await page.goto(`${watchUrl}?video=${videoIds.withdrawn}`);
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+    await expect(page.getByRole("button", { name: /ویدئوی حذف‌شده/ })).toHaveCount(0);
+    await db.update(privateMediaAssets).set({ status: "ready" })
+      .where(eq(privateMediaAssets.id, videoIds.withdrawn));
+    try {
+      await page.goto(`${watchUrl}?video=${videoIds.withdrawn}`);
+      await expect(page.locator("video")).toHaveCount(1);
+      await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.withdrawn));
+      await page.getByRole("textbox", { name: "یادداشت شخصی برای ویدئوی حذف‌شده" }).fill("پیش‌نویس جلسه دوم");
+      await page.getByRole("button", { name: /بخش اول دوره/ }).click();
+      await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+      const firstEditor = page.getByRole("textbox", { name: "یادداشت شخصی برای بخش اول دوره" });
+      await expect(firstEditor).toHaveValue("");
+      await firstEditor.fill("پیش‌نویس جلسه اول");
+      await page.getByRole("button", { name: /ویدئوی حذف‌شده/ }).click();
+      await expect(page.getByRole("textbox", { name: "یادداشت شخصی برای ویدئوی حذف‌شده" })).toHaveValue("پیش‌نویس جلسه دوم");
+      await page.getByRole("button", { name: /بخش اول دوره/ }).click();
+      await expect(firstEditor).toHaveValue("پیش‌نویس جلسه اول");
+      const saved = page.waitForResponse((response) =>
+        response.url().endsWith(notePath(ids.live, videoIds.ready)) && response.request().method() === "PUT");
+      await page.getByRole("button", { name: "ذخیره یادداشت شخصی" }).click();
+      expect((await saved).status()).toBe(200);
+      const deleted = page.waitForResponse((response) =>
+        response.url().endsWith(notePath(ids.live, videoIds.ready)) && response.request().method() === "DELETE");
+      await page.getByRole("button", { name: "حذف یادداشت شخصی" }).click();
+      expect((await deleted).status()).toBe(200);
+      const scoped = await client("otherStudent");
+      try {
+        expect((await (await scoped.get(listAssets(ids.live))).json()).assets.every(
+          (asset: { note: string | null }) => asset.note === null)).toBe(true);
+      } finally { await scoped.dispose(); }
+    } finally {
+      await db.update(privateMediaAssets).set({ status: "withdrawn" })
+        .where(eq(privateMediaAssets.id, videoIds.withdrawn));
+    }
+    await page.goto(watchUrl);
+    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
     const markResponse = page.waitForResponse((response) =>
       response.url().endsWith(progressPath(ids.live, videoIds.ready)) &&
       response.request().method() === "POST",
@@ -1302,9 +1538,27 @@ test.describe("free enrollment and private video access must stay course-scoped"
       `/api/student/courses/${ids.live}`,
     )).json();
     expect(cancelledCourse.enrollmentStatus).toBe("cancelled");
-    expect(await (await other.get(
-      `/student/courses/${ids.live}`,
-    )).text()).toContain("ثبت‌نام این دوره قبلاً لغو شده است");
+    const cancelledDetailHtml = await (await other.get(`/student/courses/${ids.live}`)).text();
+    expect(cancelledDetailHtml).toContain("ثبت‌نام این دوره قبلاً لغو شده است");
+    expect(cancelledDetailHtml).not.toContain(videoIds.ready);
+    expect(cancelledDetailHtml).not.toContain("خلاصه پیشرفت");
+    expect(cancelledDetailHtml).not.toContain("یادداشت در زمان دسترسی");
+    const [cancelledEnrollment] = await db.select({ id: studentEnrollments.id }).from(studentEnrollments)
+      .where(and(eq(studentEnrollments.courseId, ids.live), eq(studentEnrollments.studentUserId, users.otherStudent)));
+    const cancelledInstitute = await client("institute");
+    const cancelledDossier = await cancelledInstitute.get("/institute/students/enrollments/" + cancelledEnrollment.id);
+    expect(cancelledDossier.status()).toBe(200);
+    const cancelledDossierHtml = await cancelledDossier.text();
+    expect(cancelledDossierHtml).toContain("پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود");
+    expect(cancelledDossierHtml).not.toContain("پیشرفت ثبت‌شده در دوره");
+    expect(cancelledDossierHtml).not.toContain("یادداشت در زمان دسترسی");
+    const cancelledGrowth = await cancelledInstitute.get("/institute/learning?enrollmentId=" + cancelledEnrollment.id);
+    expect(cancelledGrowth.status()).toBe(200);
+    const cancelledGrowthHtml = await cancelledGrowth.text();
+    expect(cancelledGrowthHtml).toContain("پس از لغو ثبت‌نام، گزارش رشد نمایش داده نمی‌شود");
+    expect(cancelledGrowthHtml).not.toContain("وضعیت فعلی علامت‌های تکمیل");
+    expect(cancelledGrowthHtml).not.toContain("یادداشت در زمان دسترسی");
+    await cancelledInstitute.dispose();
     expect((await (await other.get("/api/student/progress")).json())
       .courses).toHaveLength(0);
     expect(await (await other.get("/student/progress")).text()).not.toContain(
@@ -1543,6 +1797,10 @@ test.describe("free enrollment and private video access must stay course-scoped"
       data: confirmation, headers: origin,
     })).status()).toBe(403);
     expect((await provider.get("/student/privacy")).status()).toBe(404);
+    expect((await provider.get("/student/profile/phone-change")).status()).toBe(404);
+    const noVerifiedPhone = await student.get("/student/profile/phone-change", { maxRedirects: 0 });
+    expect(noVerifiedPhone.status()).toBe(307);
+    expect(noVerifiedPhone.headers().location).toBe("/student/profile");
 
     const ownCount = await student.get(apiPath);
     expect(ownCount.status()).toBe(200);
@@ -1553,6 +1811,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
 
     const privacyHtml = await (await student.get("/student/privacy")).text();
     expect(privacyHtml).toContain("مدیریت یادداشت‌های شخصی");
+    expect(privacyHtml).toContain("اطلاعات ثبت‌شده حساب");
+    expect(privacyHtml).toContain("محدوده نمایش داده‌های آموزشی");
     expect(privacyHtml).not.toContain("یادداشت فقط در دوره مجاز");
     expect(privacyHtml).not.toContain(videoIds.ready);
     expect(privacyHtml).not.toContain("یادداشت در زمان دسترسی");

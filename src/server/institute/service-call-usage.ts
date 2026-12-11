@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
-import { instituteServiceCalls, instituteServiceOrders, serviceTimeLedger } from "../../db/schema";
+import { instituteServiceCalls, instituteServiceOrders, serviceCallMediaEvents, serviceTimeLedger } from "../../db/schema";
 import type { FinancialJournalTransaction } from "../finance/ledger";
 
 export const verifiedServiceCallUsage = z.object({
@@ -110,6 +110,15 @@ export async function recordInstituteServiceCallUsage(input: {
         eq(serviceTimeLedger.eventType, "consume"),
       )).limit(1);
     if (existingCallUsage) throw new ServiceCallUsageError("event_reused");
+
+    // Presence finalization may legitimately have zero overlap and therefore
+    // no consume row. It still owns the terminal settlement for this call.
+    const [presenceFinished] = await tx.select({ id: serviceCallMediaEvents.id })
+      .from(serviceCallMediaEvents).where(and(
+        eq(serviceCallMediaEvents.serviceCallId, call.id),
+        eq(serviceCallMediaEvents.kind, "room_finished"),
+      )).limit(1);
+    if (presenceFinished) throw new ServiceCallUsageError("event_reused");
 
     const remainingSeconds = await remainingQuota(tx, order.id);
     await tx.insert(serviceTimeLedger).values({

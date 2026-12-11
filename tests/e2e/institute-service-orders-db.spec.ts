@@ -7,13 +7,14 @@ import { getDb } from "../../src/db";
 import {
   auditLogs, financialEntries, financialJournals, instituteServiceCatalog,
   instituteServiceCalls, instituteServiceOrders, memberships, serviceCallFollowUps,
-  serviceCallMediaEvents, serviceTimeLedger,
-  session, user, verifiedEntities,
+  serviceCallMediaEvents, serviceTimeLedger, serviceOrderMessages,
+  serviceOrderAttachments, session, user, verifiedEntities,
 } from "../../src/db/schema";
 import { captureInstituteServiceOrderPayment } from "../../src/server/finance/service-order-payments";
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
+import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
 test.describe.configure({ mode: "serial" });
 
@@ -24,7 +25,7 @@ test.describe("institute service order guardian consent", () => {
     student: randomUUID(),
   };
   const tokens = {
-    institute: randomUUID(), otherInstitute: randomUUID(), student: randomUUID(),
+    admin: randomUUID(), institute: randomUUID(), otherInstitute: randomUUID(), student: randomUUID(),
   };
   const instituteId = randomUUID();
   const otherInstituteId = randomUUID();
@@ -93,6 +94,8 @@ test.describe("institute service order guardian consent", () => {
   });
 
   test.afterAll(async () => {
+    await db.delete(serviceOrderAttachments).where(eq(serviceOrderAttachments.serviceOrderId, orderId));
+    await db.delete(serviceOrderMessages).where(eq(serviceOrderMessages.serviceOrderId, orderId));
     if (createdServiceCallIds.length) {
       await db.delete(serviceCallFollowUps).where(inArray(
         serviceCallFollowUps.serviceCallId, createdServiceCallIds,
@@ -130,16 +133,65 @@ test.describe("institute service order guardian consent", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
-  test("scopes confirmation and aggregate summary to the responsible institute", async () => {
+  test("scopes confirmation and aggregate summary to the responsible institute", async ({ page }) => {
     const anonymous = await client();
     expect((await post(anonymous, consentPath, { consentConfirmed: true })).status()).toBe(401);
     await anonymous.dispose();
 
     const student = await client("student");
     expect((await post(student, consentPath, { consentConfirmed: true })).status()).toBe(404);
+    const detailPath = "/student/services/orders/" + orderId;
+    const catalog = await student.get("/student/services");
+    expect(catalog.status()).toBe(200);
+    expect(await catalog.text()).toContain("/student/services/" + serviceId);
+    const servicePage = await student.get("/student/services/" + serviceId);
+    expect(servicePage.status()).toBe(200);
+    const serviceHtml = await servicePage.text();
+    expect(serviceHtml).toContain("مشاورهٔ آزمایشی");
+    expect(serviceHtml).toContain("هزینهٔ فعلی اعلام‌شده");
+    expect(serviceHtml).toContain(detailPath);
+    expect(serviceHtml).toContain("در انتظار تأیید مؤسسه دربارهٔ رضایت");
+    expect((await student.get("/student/services/" + randomUUID())).status()).toBe(404);
+    const pendingDetail = await student.get(detailPath);
+    expect(pendingDetail.status()).toBe(200);
+    expect(await pendingDetail.text()).toContain("پیگیری رضایت سرپرست");
+    const consentView = await student.get(detailPath + "/consent");
+    expect(consentView.status()).toBe(200);
+    expect(await consentView.text()).toContain("در انتظار تأیید مؤسسه");
+    expect((await student.get("/student/services/orders/" + randomUUID())).status()).toBe(404);
+    const signedStudentForNav = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const navCookie = signedStudentForNav.split(";")[0];
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: navCookie.slice(navCookie.indexOf("=") + 1),
+      url: "http://localhost:3000",
+    }]);
+    for (const width of [375, 900]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [route, current] of [
+        ["/student/services", "مرکز خدمات"],
+        ["/student/services/" + serviceId, "مرکز خدمات"],
+        ["/student/services/orders", "خدمات من"],
+        [detailPath, "خدمات من"],
+        [detailPath + "/consent", "خدمات من"],
+      ]) {
+        await page.goto("http://localhost:3000" + route);
+        const nav = page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" });
+        await expect(nav).toBeVisible();
+        await expect(nav.getByRole("link", { name: current, exact: true })).toHaveAttribute("aria-current", "page");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      }
+    }
+    const [unchanged] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    expect(unchanged.status).toBe("awaiting_guardian_consent");
+    expect(unchanged.guardianConsentConfirmedAt).toBeNull();
     await student.dispose();
 
     const institute = await client("institute");
+    expect((await institute.get("/student/services/orders/" + orderId)).status()).toBe(404);
+    expect((await institute.get("/student/services/orders/" + orderId + "/consent")).status()).toBe(404);
+    expect((await institute.get("/student/services/" + serviceId)).status()).toBe(404);
     const inbox = await institute.get("/institute/service-orders");
     expect(inbox.status()).toBe(200);
     expect(await inbox.text()).toContain(
@@ -214,6 +266,12 @@ test.describe("institute service order guardian consent", () => {
       "تأیید مؤسسه دربارهٔ رضایت سرپرست ثبت شده است.",
     );
     expect(await studentHistory.text()).toContain("هیچ مبلغی دریافت نشده است.");
+    const updatedDetail = await studentAfter.get("/student/services/orders/" + orderId);
+    expect(updatedDetail.status()).toBe(200);
+    expect(await updatedDetail.text()).toContain("در انتظار پرداخت");
+    const noLongerPending = await studentAfter.get("/student/services/orders/" + orderId + "/consent", { maxRedirects: 0 });
+    expect(noLongerPending.status()).toBe(307);
+    expect(noLongerPending.headers().location).toBe("/student/services/orders/" + orderId);
     await studentAfter.dispose();
     await institute.dispose();
   });
@@ -304,6 +362,141 @@ test.describe("institute service order guardian consent", () => {
     await institute.dispose();
   });
 
+  test("paid service conversation scopes participants, replay and unavailable storage", async ({ page }) => {
+    const messagesPath = "/api/service-orders/" + orderId + "/messages";
+    const attachmentsPath = "/api/service-orders/" + orderId + "/attachments";
+    const unauthenticated = await client();
+    expect((await unauthenticated.get(messagesPath)).status()).toBe(404);
+    expect((await unauthenticated.get(attachmentsPath)).status()).toBe(401);
+    expect((await post(unauthenticated, messagesPath, {
+      body: "anonymous", idempotencyKey: randomUUID(),
+    })).status()).toBe(404);
+    await unauthenticated.dispose();
+
+    const outsider = await client("otherInstitute");
+    expect((await outsider.get(messagesPath)).status()).toBe(404);
+    expect((await post(outsider, messagesPath, {
+      body: "foreign organization", idempotencyKey: randomUUID(),
+    })).status()).toBe(404);
+    expect((await outsider.get(attachmentsPath)).status()).toBe(404);
+    // Check authorization before revealing scanner availability.
+    expect((await outsider.post(attachmentsPath, {
+      data: { files: "invalid" }, headers: { Origin: "http://localhost:3000" },
+    })).status()).toBe(404);
+    await outsider.dispose();
+
+    const student = await client("student");
+    const institute = await client("institute");
+    expect((await student.get("/api/service-orders/" + randomUUID() + "/messages")).status()).toBe(404);
+    expect((await student.post(messagesPath, { data: {
+      body: "forged origin", idempotencyKey: randomUUID(),
+    }, headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+    expect((await post(student, messagesPath, {
+      body: "x".repeat(4001), idempotencyKey: randomUUID(),
+    })).status()).toBe(400);
+    expect((await post(student, messagesPath, {
+      body: "contains unknown field", idempotencyKey: randomUUID(), role: "admin",
+    })).status()).toBe(400);
+
+    // Reject oversized transport bodies before JSON parsing or persistence.
+    expect((await post(student, messagesPath, {
+      body: "x".repeat(36_004), idempotencyKey: randomUUID(),
+    })).status()).toBe(413);
+    // Preserve the existing character-based limit for multibyte JSON.
+    expect((await post(student, messagesPath, {
+      body: "漢".repeat(4001), idempotencyKey: randomUUID(),
+    })).status()).toBe(400);
+    expect((await post(student, messagesPath, {
+      body: "آ".repeat(12_001), idempotencyKey: randomUUID(),
+    })).status()).toBe(413);
+
+    const firstKey = randomUUID();
+    const first = await post(student, messagesPath, {
+      body: "پیام آزمایشی دانش‌آموز", idempotencyKey: firstKey,
+    });
+    expect(first.status()).toBe(201);
+    const firstBody = await first.json();
+    expect(firstBody.message).toMatchObject({
+      body: "پیام آزمایشی دانش‌آموز", duplicate: false,
+      senderUserId: users.student,
+    });
+
+    const replay = await post(student, messagesPath, {
+      body: "پیام آزمایشی دانش‌آموز", idempotencyKey: firstKey,
+    });
+    expect(replay.status()).toBe(200);
+    expect((await replay.json()).message).toMatchObject({
+      id: firstBody.message.id, duplicate: true,
+    });
+    expect((await post(student, messagesPath, {
+      body: "متن متفاوت با همان شناسه", idempotencyKey: firstKey,
+    })).status()).toBe(409);
+
+    // Two simultaneous retries must not produce duplicate messages.
+    const concurrentKey = randomUUID();
+    const [raceA, raceB] = await Promise.all([
+      post(student, messagesPath, { body: "پیام هم‌زمان", idempotencyKey: concurrentKey }),
+      post(student, messagesPath, { body: "پیام هم‌زمان", idempotencyKey: concurrentKey }),
+    ]);
+    expect([raceA.status(), raceB.status()].sort()).toEqual([200, 201]);
+    const [responseA, responseB] = await Promise.all([raceA.json(), raceB.json()]);
+    expect(responseA.message.id).toBe(responseB.message.id);
+
+    const fromInstitute = await post(institute, messagesPath, {
+      body: "پاسخ مؤسسه", idempotencyKey: randomUUID(),
+    });
+    expect(fromInstitute.status()).toBe(201);
+    const studentConversation = await student.get(messagesPath);
+    const instituteConversation = await institute.get(messagesPath);
+    expect(studentConversation.status()).toBe(200);
+    expect(instituteConversation.status()).toBe(200);
+    const studentData = (await studentConversation.json()).conversation;
+    const instituteData = (await instituteConversation.json()).conversation;
+    expect(studentData.role).toBe("student");
+    expect(instituteData.role).toBe("institute");
+    expect(studentData.messages.map((message: { body: string }) => message.body))
+      .toEqual(expect.arrayContaining(["پیام آزمایشی دانش‌آموز", "پیام هم‌زمان", "پاسخ مؤسسه"]));
+    expect(studentData.messages).toHaveLength(3);
+    expect(instituteData.messages).toHaveLength(3);
+    expect(studentConversation.headers()["cache-control"]).toContain("no-store");
+
+    const files = await student.get(attachmentsPath);
+    expect(files.status()).toBe(200);
+    expect(await files.json()).toMatchObject({
+      attachments: [], uploadAvailable: false,
+    });
+    expect((await student.post(attachmentsPath, {
+      data: { files: "invalid" }, headers: { Origin: "http://localhost:3000" },
+    })).status()).toBe(503); // No configured scanner: fail closed
+    expect((await student.get(attachmentsPath + "/" + randomUUID())).status()).toBe(404);
+
+    const signedStudent = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const cookiePair = signedStudent.split(";")[0];
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookiePair.slice(cookiePair.indexOf("=") + 1),
+      url: "http://localhost:3000",
+    }]);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.goto("http://localhost:3000/service-orders/" + orderId + "/messages");
+    await expect(page.getByRole("navigation", { name: "ناوبری خدمات دانش‌آموز" }).getByRole("link", { name: "خدمات من", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "مشاورهٔ آزمایشی" })).toBeVisible();
+    await expect(page.getByText("پیام آزمایشی دانش‌آموز")).toBeVisible();
+    await expect(page.getByText("پاسخ مؤسسه")).toBeVisible();
+    await expect(page.getByText("ذخیره‌سازی امن یا اسکن فایل در این محیط تنظیم نشده است.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "اشتراک‌گذاری فایل" })).toBeDisabled();
+    await page.getByRole("textbox", { name: "متن پیام" }).fill("پیام ثبت‌شده از مرورگر");
+    const sent = page.waitForResponse((response) =>
+      response.url().endsWith(messagesPath) && response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "ارسال پیام" }).click();
+    expect((await sent).status()).toBe(201);
+    await expect(page.getByText("پیام ثبت‌شده از مرورگر")).toBeVisible();
+
+    await Promise.all([student.dispose(), institute.dispose()]);
+  });
+
   test("scopes call scheduling to paid consented service quotas and audits its lifecycle", async ({ page }) => {
     const scheduledAt = new Date(Date.now() + 60_000).toISOString();
     const idempotencyKey = randomUUID();
@@ -344,6 +537,16 @@ test.describe("institute service order guardian consent", () => {
     expect(earlyStart.status()).toBe(409);
     expect(await earlyStart.json()).toMatchObject({ error: "call_too_early" });
 
+    // A signed provider join for a known scheduled (not started) room must
+    // request shutdown without moving the lifecycle or recording usage.
+    const scheduledJoin = {
+      eventId: `scheduled-join-${randomUUID()}`, callId: serviceCallId,
+      identity: users.student, kind: "joined" as const,
+      occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+    };
+    expect(await recordLiveKitPresenceEvent(scheduledJoin)).toMatchObject({
+      ignored: true, shouldEndRoom: true, connectedSeconds: 0,
+    });
     const started = await startInstituteServiceCall(
       users.institute, serviceCallId, new Date(Date.parse(scheduledAt) + 1_000),
     );
@@ -357,7 +560,55 @@ test.describe("institute service order guardian consent", () => {
     expect((await post(unrelatedInstitute,
       `/api/student/service-calls/${serviceCallId}/end`, {})).status()).toBe(404);
     await unrelatedInstitute.dispose();
+    const instituteToken = await post(institute, joinPath, {});
+    expect(instituteToken.status()).toBe(200);
+    const instituteTokenBody = await instituteToken.json();
+    expect(await new TokenVerifier(
+      process.env.LIVEKIT_API_KEY!, process.env.LIVEKIT_API_SECRET!,
+    ).verify(instituteTokenBody.token)).toMatchObject({
+      sub: users.institute, video: { room: serviceCallId, roomJoin: true, canPublishData: false },
+    });
+    expect(JSON.parse(Buffer.from(instituteTokenBody.token.split(".")[1], "base64url").toString("utf8")).video.canPublishSources)
+      .toEqual(["camera", "microphone"]);
+
     const studentJoin = await client("student");
+    // A booked student cannot bypass a suspended student membership by
+    // using an active membership in the responsible institute.
+    const [alternateMembership] = await db.insert(memberships).values({
+      userId: users.student, role: "institute", instituteId,
+    }).returning({ id: memberships.id });
+    try {
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.student), eq(memberships.role, "student"),
+      ));
+      expect((await post(studentJoin, joinPath, {})).status()).toBe(404);
+      const suspendedJoin = {
+        eventId: `suspended-join-${randomUUID()}`, callId: serviceCallId,
+        identity: users.student, kind: "joined" as const,
+        occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+      };
+      for (let retry = 0; retry < 2; retry++) {
+        expect(await recordLiveKitPresenceEvent(suspendedJoin)).toMatchObject({
+          ignored: true, shouldEndRoom: false, removeParticipantIdentity: users.student,
+          connectedSeconds: 0,
+        });
+      }
+      const unrelatedJoin = { ...suspendedJoin, eventId: `unrelated-join-${randomUUID()}`, identity: users.otherInstitute };
+      expect(await recordLiveKitPresenceEvent(unrelatedJoin)).toMatchObject({
+        ignored: true, shouldEndRoom: false, removeParticipantIdentity: users.otherInstitute,
+      });
+      expect(await db.select().from(serviceCallMediaEvents).where(
+        eq(serviceCallMediaEvents.serviceCallId, serviceCallId),
+      )).toHaveLength(0);
+      const deniedEnd = await post(studentJoin, `/api/student/service-calls/${serviceCallId}/end`, {});
+      expect([403, 404]).toContain(deniedEnd.status());
+      expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, serviceCallId)))[0].status).toBe("started");
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.student), eq(memberships.role, "student"),
+      ));
+      await db.delete(memberships).where(eq(memberships.id, alternateMembership!.id));
+    }
     const tokenResponse = await post(studentJoin, joinPath, {});
     expect(tokenResponse.status()).toBe(200);
     const tokenBody = await tokenResponse.json();
@@ -367,8 +618,10 @@ test.describe("institute service order guardian consent", () => {
     ).verify(tokenBody.token);
     expect(claims).toMatchObject({
       sub: users.student,
-      video: { room: serviceCallId, roomJoin: true, canPublish: true, canSubscribe: true },
+      video: { room: serviceCallId, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
     });
+    expect(JSON.parse(Buffer.from(tokenBody.token.split(".")[1], "base64url").toString("utf8")).video.canPublishSources)
+      .toEqual(["camera", "microphone"]);
     expect(tokenBody.expiresAt).toBeTruthy();
     await studentJoin.dispose();
 
@@ -410,11 +663,31 @@ test.describe("institute service order guardian consent", () => {
       .where(eq(instituteServiceCalls.id, serviceCallId));
     const studentEnds = await client("student");
     const endPath = `/api/student/service-calls/${serviceCallId}/end`;
-    const studentEnded = await post(studentEnds, endPath, {});
+    // Simulate an ambiguous gateway failure before sending the real end action.
+    // No camera, microphone, or LiveKit connection is required to end a session.
+    await page.route(`**${endPath}`, (route) => route.fulfill({ status: 503, json: { error: "Gateway unavailable" } }));
+    await liveCall.getByRole("button", { name: "پایان جلسه", exact: true }).click();
+    await liveCall.getByRole("button", { name: "تأیید پایان جلسه" }).click();
+    await expect(liveCall.getByRole("button", { name: "تلاش مجدد برای پایان جلسه" })).toBeEnabled();
+    await expect(liveCall.getByRole("button", { name: "ورود به جلسه" })).toHaveCount(0);
+    await page.unroute(`**${endPath}`);
+    await page.reload();
+    await liveCall.getByRole("button", { name: "پایان جلسه", exact: true }).click();
+    const studentEndResponse = page.waitForResponse((response) => response.url().endsWith(endPath) && response.request().method() === "POST");
+    await liveCall.getByRole("button", { name: "تأیید پایان جلسه" }).click();
+    const studentEnded = await studentEndResponse;
     expect(studentEnded.status()).toBe(200);
     expect(await studentEnded.json()).toMatchObject({
       call: { id: serviceCallId, status: "ended", duplicate: false },
     });
+    await page.reload();
+    const recovery = page.getByRole("region", { name: "بازیابی پایان جلسه" });
+    await expect(recovery).toBeVisible();
+    await expect(page.getByRole("region", { name: "تماس زنده" })).toHaveCount(0);
+    const replayResponse = page.waitForResponse((response) => response.url().endsWith(endPath) && response.request().method() === "POST");
+    await recovery.getByRole("button", { name: "تلاش مجدد برای بستن اتاق" }).click();
+    expect(await (await replayResponse).json()).toMatchObject({ call: { id: serviceCallId, status: "ended", duplicate: true } });
+    await expect(recovery.getByRole("status")).toHaveText("پایان جلسه از سرور تأیید شد.");
     expect(await (await post(studentEnds, endPath, {})).json()).toMatchObject({
       call: { id: serviceCallId, status: "ended", duplicate: true },
     });
@@ -470,6 +743,16 @@ test.describe("institute service order guardian consent", () => {
       event: { ...usageInput.event, eventId: `other-event-${randomUUID()}` },
     })).rejects.toMatchObject({ kind: "event_reused" });
 
+    // Both authenticated usage writers share one settlement boundary.
+    await expect(recordLiveKitPresenceEvent({
+      eventId: `legacy-settled-finish-${randomUUID()}`, callId: serviceCallId,
+      identity: null, kind: "room_finished",
+      occurredAt: new Date(Math.floor(Date.now() / 1_000) * 1_000),
+    })).rejects.toMatchObject({ kind: "event_reused" });
+    expect(await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.serviceCallId, serviceCallId),
+    )).toHaveLength(0);
+
     const secondSchedule = new Date(Date.now() + 120_000).toISOString();
     const secondCreated = await post(institute, path, {
       scheduledAt: secondSchedule, idempotencyKey: randomUUID(),
@@ -501,6 +784,71 @@ test.describe("institute service order guardian consent", () => {
       }));
     }
     expect(secondPresenceResults.at(-1)).toMatchObject({ connectedSeconds: 21, duplicate: false });
+
+    // A delayed historical leave would reconstruct only 10 seconds, but
+    // must not silently overwrite the already finalized 21-second projection.
+    const historicalLeave = {
+      eventId: `historical-leave-${randomUUID()}`, callId: secondCallId,
+      identity: users.student, kind: "left" as const,
+      occurredAt: new Date(secondPresenceStart + 15_000),
+    };
+    expect(await recordLiveKitPresenceEvent(historicalLeave)).toMatchObject({
+      connectedSeconds: 21, duplicate: false, ignored: false,
+    });
+    expect(await recordLiveKitPresenceEvent(historicalLeave)).toMatchObject({
+      connectedSeconds: 21, duplicate: true,
+    });
+    const [historicalEvidence] = await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.providerEventId, historicalLeave.eventId),
+    );
+    expect(historicalEvidence).toMatchObject({
+      serviceCallId: secondCallId, participantUserId: users.student,
+      kind: "left", occurredAt: historicalLeave.occurredAt,
+    });
+    const [finalizedCall] = await db.select().from(instituteServiceCalls).where(
+      eq(instituteServiceCalls.id, secondCallId),
+    );
+    expect(finalizedCall).toMatchObject({ connectedSeconds: 21, status: "ended" });
+    const lateJoin = {
+      eventId: `late-rejoin-${randomUUID()}`, callId: secondCallId,
+      identity: users.student, kind: "joined" as const,
+      occurredAt: new Date(secondPresenceStart + 120_000),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await recordLiveKitPresenceEvent(lateJoin)).toMatchObject({
+        connectedSeconds: 21, ignored: true, shouldEndRoom: true,
+      });
+    }
+    expect(await db.select().from(serviceCallMediaEvents).where(
+      eq(serviceCallMediaEvents.providerEventId, lateJoin.eventId),
+    )).toHaveLength(0);
+    // Distinct terminal event IDs, including concurrent deliveries, cannot
+    // charge the original appointment again.
+    const extraFinishes = await Promise.all([0, 1].map(index => recordLiveKitPresenceEvent({
+      eventId: `recreated-finish-${index}-${randomUUID()}`, callId: secondCallId,
+      identity: null, kind: "room_finished",
+      occurredAt: new Date(secondPresenceStart + (130 + index) * 1_000),
+    })));
+    for (const result of extraFinishes) expect(result).toMatchObject({
+      connectedSeconds: 21, ignored: true, shouldEndRoom: false,
+    });
+    const usageRows = await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, secondCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ));
+    expect(usageRows).toHaveLength(1);
+    expect(usageRows[0].seconds).toBe(21);
+    expect(await db.select().from(serviceCallMediaEvents).where(and(
+      eq(serviceCallMediaEvents.serviceCallId, secondCallId),
+      eq(serviceCallMediaEvents.kind, "room_finished"),
+    ))).toHaveLength(1);
+    await expect(recordInstituteServiceCallUsage({
+      providerId: "livekit", event: {
+        callId: secondCallId, eventId: `alternate-usage-${randomUUID()}`,
+        state: "ended", billableSeconds: 21,
+      },
+    })).rejects.toMatchObject({ kind: "event_reused" });
+
     const studentHistory = await client("student");
     const studentHistoryBody = await (await studentHistory.get("/student/services/orders")).text();
     expect(studentHistoryBody).toContain("زمان جلسه");
@@ -510,12 +858,180 @@ test.describe("institute service order guardian consent", () => {
     expect(studentHistoryBody).toContain("مصرف ثبت‌شده");
     expect(studentHistoryBody).toContain("۳۸ ثانیه");
     expect(studentHistoryBody).toContain("۵۹ دقیقه و ۲۲ ثانیه");
+    const detail = await studentHistory.get("/student/services/orders/" + orderId);
+    expect(detail.status()).toBe(200);
+    const detailHtml = await detail.text();
+    expect(detailHtml).toContain("برنامهٔ مرور هفتگی با سه بازهٔ کوتاه آماده شد.");
+    expect(detailHtml).toContain("۵۹ دقیقه و ۲۲ ثانیه");
     await studentHistory.dispose();
     const institutePage = await (await institute.get("/institute/service-orders")).text();
     expect(institutePage).toContain("جلسه‌های خدمت");
     expect(institutePage).toContain("مصرف ثبت‌شده");
     expect(institutePage).toContain("۳۸ ثانیه");
+
+    // A finished room with no overlap has no positive consume row, but
+    // another usage writer still must not create one for the same call.
+    const zeroSchedule = new Date(Date.now() + 180_000).toISOString();
+    const zeroCreated = await post(institute, path, {
+      scheduledAt: zeroSchedule, idempotencyKey: randomUUID(),
+    });
+    expect(zeroCreated.status()).toBe(201);
+    const zeroCallId = (await zeroCreated.json()).call.id as string;
+    createdServiceCallIds.push(zeroCallId);
+    await startInstituteServiceCall(
+      users.institute, zeroCallId, new Date(Date.parse(zeroSchedule) + 1_000),
+    );
+    const zeroFinish = {
+      eventId: `zero-finish-${randomUUID()}`, callId: zeroCallId,
+      identity: null, kind: "room_finished" as const,
+      occurredAt: new Date(Math.ceil((Date.parse(zeroSchedule) + 2_000) / 1_000) * 1_000),
+    };
+    expect(await recordLiveKitPresenceEvent(zeroFinish)).toMatchObject({
+      connectedSeconds: 0, duplicate: false,
+    });
+    expect(await recordLiveKitPresenceEvent({
+      ...zeroFinish, eventId: `zero-finish-repeat-${randomUUID()}`,
+    })).toMatchObject({ connectedSeconds: 0, ignored: true });
+    await expect(recordInstituteServiceCallUsage({
+      providerId: "livekit", event: {
+        callId: zeroCallId, eventId: `zero-alternate-usage-${randomUUID()}`,
+        state: "ended", billableSeconds: 1,
+      },
+    })).rejects.toMatchObject({ kind: "event_reused" });
+    expect(await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, zeroCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ))).toHaveLength(0);
+
+    const reconciled = await getAdminCallReconciliation(users.admin, orderId, secondCallId);
+    expect(reconciled?.report).toMatchObject({
+      connectedSeconds: 21, reconstructedSeconds: 10, ledgerSeconds: 21,
+      terminalCount: 1, consumeRowCount: 1, issues: ["evidence_projection_mismatch"],
+    });
+    const zeroReport = await getAdminCallReconciliation(users.admin, orderId, zeroCallId);
+    expect(zeroReport?.report).toMatchObject({
+      connectedSeconds: 0, reconstructedSeconds: 0, ledgerSeconds: null,
+      terminalCount: 1, consumeRowCount: 0, issues: [],
+    });
+    const legacy = await getAdminCallReconciliation(users.admin, orderId, serviceCallId);
+    expect(legacy?.report).toMatchObject({
+      reconstructedSeconds: null, ledgerSeconds: 17,
+      issues: expect.arrayContaining(["missing_terminal"]),
+    });
+    expect(await getAdminCallReconciliation(users.student, orderId, secondCallId)).toBeNull();
+    expect(await getAdminCallReconciliation(users.institute, orderId, secondCallId)).toBeNull();
+    expect(await getAdminCallReconciliation(users.admin, randomUUID(), secondCallId)).toBeNull();
+    expect((await getAdminCallReconciliation(users.admin, orderId, randomUUID()))?.report).toBeNull();
+    const admin = await client("admin");
+    const reportPath = "/admin/service-accounting?status=paid&order=" + orderId + "&call=" + secondCallId;
+    const reportPage = await admin.get(reportPath);
+    expect(reportPage.status()).toBe(200);
+    const reportHtml = await reportPage.text();
+    expect(reportHtml).toContain("تطبیق مصرف تماس");
+    expect(reportHtml).toContain("اختلاف شواهد رسانه‌ای و زمان ثبت‌شده جلسه");
+    expect(reportHtml).not.toContain(users.student);
+    expect(reportHtml).not.toContain(historicalLeave.eventId);
+    expect((await institute.get(reportPath)).status()).toBe(404);
+    expect(reconciled?.roomObservation).toBeNull();
+    // CI disables real media control; an unavailable observation must not
+    // be displayed as absence or mutate the ledger.
+    const observation = await getAdminCallReconciliation(users.admin, orderId, secondCallId, undefined, true);
+    expect(observation?.roomObservation).toEqual({ status: "unavailable", observedAt: null });
+    expect(await getAdminCallReconciliation(users.student, orderId, secondCallId, undefined, true)).toBeNull();
+    expect((await getAdminCallReconciliation(users.admin, orderId, randomUUID(), undefined, true))?.roomObservation).toBeNull();
+    const observedPage = await admin.get(reportPath + "&observeRoom=1");
+    expect(observedPage.status()).toBe(200);
+    expect(await observedPage.text()).toContain("وضعیت اتاق قابل بررسی نیست");
+    await db.update(memberships).set({ status: "suspended" }).where(and(
+      eq(memberships.userId, users.admin), eq(memberships.role, "admin"),
+    ));
+    try {
+      expect(await getAdminCallReconciliation(users.admin, orderId, secondCallId)).toBeNull();
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.admin), eq(memberships.role, "admin"),
+      ));
+      await admin.dispose();
+    }
+    expect(await db.select().from(serviceTimeLedger).where(and(
+      eq(serviceTimeLedger.serviceSessionId, secondCallId),
+      eq(serviceTimeLedger.eventType, "consume"),
+    ))).toEqual(usageRows);
     await institute.dispose();
+  });
+
+  test("manual no-show is scoped and replay safe without financial or media changes", async ({ page }) => {
+    const institute = await client("institute");
+    const other = await client("otherInstitute");
+    const student = await client("student");
+    const at = new Date(Date.now() + 120_000).toISOString();
+    const created = await post(institute, `/api/institute/service-orders/${orderId}/calls`, { scheduledAt: at, idempotencyKey: randomUUID() });
+    expect(created.status()).toBe(201);
+    const id = (await created.json()).call.id as string;
+    createdServiceCallIds.push(id);
+    const path = `/api/institute/service-calls/${id}`;
+    // An active membership in a different institute must never substitute
+    // for the suspended exact tenant, including lifecycle retries.
+    const [alternate] = await db.insert(memberships).values({
+      userId: users.institute, role: "institute", instituteId: otherInstituteId,
+    }).returning({ id: memberships.id });
+    try {
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      for (const action of ["start", "end", "cancel", "no_show"]) {
+        expect((await post(institute, path, { action })).status()).toBe(404);
+      }
+      expect((await post(institute, `/api/institute/service-orders/${orderId}/calls`, {
+        scheduledAt: at, idempotencyKey: randomUUID(),
+      })).status()).toBe(404);
+      expect((await post(institute, `${path}/follow-up`, {
+        summary: "این یادداشت نباید منتشر شود.", nextSteps: [],
+      })).status()).toBe(404);
+      expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id)))[0].status).toBe("scheduled");
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      await db.delete(memberships).where(eq(memberships.id, alternate!.id));
+    }
+    const before = await db.select().from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId));
+    const [orderBefore] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    expect((await post(institute, path, { action: "no_show" })).status()).toBe(409);
+    expect((await post(other, path, { action: "no_show" })).status()).toBe(404);
+    expect((await post(student, path, { action: "no_show" })).status()).toBe(404);
+    expect((await institute.post(path, { data: { action: "no_show" }, headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+    await db.update(instituteServiceCalls).set({ scheduledAt: new Date(Date.now() - 60_000) }).where(eq(instituteServiceCalls.id, id));
+    const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+      domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    await page.goto("http://localhost:3000/institute/service-orders");
+    const button = page.getByRole("button", { name: "ثبت عدم حضور", exact: true });
+    await expect(button).toBeEnabled();
+    page.once("dialog", dialog => void dialog.dismiss());
+    await button.click();
+    expect((await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id)))[0].status).toBe("scheduled");
+    page.once("dialog", dialog => void dialog.accept());
+    const response = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === "POST");
+    await button.click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByText("عدم حضور ثبت‌شده", { exact: false }).first()).toBeVisible();
+    const replay = await post(institute, path, { action: "no_show" });
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toMatchObject({ call: { id, status: "cancelled", duplicate: true } });
+    const [row] = await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.id, id));
+    expect(row).toMatchObject({ status: "cancelled", noShowByUserId: users.institute, startedAt: null, endedAt: null, connectedSeconds: 0 });
+    expect(row.noShowAt).not.toBeNull();
+    expect(await db.select().from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId))).toEqual(before);
+    expect((await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId)))[0]).toEqual(orderBefore);
+    expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id), eq(auditLogs.action, "institute.service_call.no_show")))).toHaveLength(1);
+    expect((await post(institute, path, { action: "start" })).status()).toBe(404);
+    expect(await (await student.get("/student/services/orders/" + orderId)).text()).toContain("عدم حضور ثبت‌شده");
+    await institute.dispose(); await other.dispose(); await student.dispose();
   });
 
   test("serializes concurrent idempotent requests and allows unpaid cancellation", async () => {
@@ -548,6 +1064,19 @@ test.describe("institute service order guardian consent", () => {
       .where(eq(instituteServiceOrders.id, createdOrderId));
     expect(storedOrder?.paidAt).toBeNull();
     expect(storedOrder?.status).toBe("cancelled");
+    const servicePage = await student.get("/student/services/" + noConsentServiceId);
+    expect(servicePage.status()).toBe(200);
+    expect(await servicePage.text()).toContain("آخرین درخواست");
+    await db.update(instituteServiceCatalog).set({ status: "paused" }).where(eq(instituteServiceCatalog.id, noConsentServiceId));
+    try {
+      expect((await student.get("/student/services/" + noConsentServiceId)).status()).toBe(404);
+      const oldOrder = await student.get("/student/services/orders/" + createdOrderId);
+      expect(oldOrder.status()).toBe(200);
+      expect(await oldOrder.text()).toContain("لغوشده");
+      expect((await post(student, path, { idempotencyKey: randomUUID() })).status()).not.toBe(201);
+    } finally {
+      await db.update(instituteServiceCatalog).set({ status: "active" }).where(eq(instituteServiceCatalog.id, noConsentServiceId));
+    }
     await student.dispose();
   });
 });

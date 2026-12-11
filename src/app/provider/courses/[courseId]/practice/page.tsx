@@ -28,12 +28,12 @@ export default async function ProviderPracticePage({
 
   return (
     <main id="main-content"
-      className="mx-auto min-h-screen max-w-3xl space-y-6 px-5 py-8 md:py-14">
+      className="mx-auto min-h-screen min-w-0 w-full max-w-3xl space-y-6 px-4 py-6 md:px-7 md:py-8">
       <Link href="/provider"
         className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به دوره‌های ارائه‌دهنده
       </Link>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+      <Card className="space-y-6 min-w-0 break-words rounded-xl p-5 md:p-8">
         <p className="text-sm font-bold text-dena-brand">
           سؤال تمرینی ارائه‌دهنده
         </p>

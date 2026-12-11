@@ -40,7 +40,7 @@ const assessmentLabels = {
 
 export default async function ProviderCoursesPage({
   searchParams,
-}: { searchParams: Promise<{ cursor?: string }> }) {
+}: { searchParams: Promise<{ cursor?: string; q?: string }> }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
@@ -49,12 +49,13 @@ export default async function ProviderCoursesPage({
     membership.role === "provider" ? [membership.providerId] : []))];
   if (!providerIds.length) notFound();
 
-  const { cursor } = await searchParams;
-  const result = await getProviderDashboardCourses(providerIds, cursor);
+  const { cursor, q } = await searchParams;
+  const query = (q ?? "").trim().slice(0,120);
+  const result = await getProviderDashboardCourses(providerIds, cursor, query);
   if (result.invalidCursor) notFound();
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-8 px-5 py-8 md:px-10 md:py-12">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-5xl space-y-8 px-4 py-6 md:px-7 md:py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/provider" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به خانهٔ ارائه‌دهنده
@@ -64,7 +65,7 @@ export default async function ProviderCoursesPage({
         </Link>
       </header>
 
-      <section className="rounded-[20px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="rounded-xl border border-dena-border bg-white px-5 py-6 md:px-8">
         <p className="text-sm font-bold text-dena-brand">ارائه‌دهندهٔ دنا</p>
         <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
           دوره‌های من
@@ -75,13 +76,18 @@ export default async function ProviderCoursesPage({
         </p>
       </section>
 
+      <form action="/provider/courses" method="get" className="flex flex-wrap gap-3">
+        <label className="min-w-0 basis-full sm:basis-48 sm:flex-1"><span className="sr-only">جست‌وجوی عنوان دوره</span><input name="q" type="search" maxLength={120} defaultValue={query} placeholder="جست‌وجوی عنوان دوره…" className="min-h-11 w-full rounded-lg border border-dena-border bg-white px-3 text-sm" /></label>
+        <button type="submit" className={buttonClassName()}>جست‌وجو</button>
+        {query && <Link href="/provider/courses" className={buttonClassName("secondary")}>حذف جست‌وجو</Link>}
+      </form>
       <section aria-labelledby="provider-courses-list" className="space-y-4">
         <SectionHeading id="provider-courses-list" note="۲۰ دوره در هر صفحه">
           دوره‌ها و وضعیت‌ها
         </SectionHeading>
         {result.courses.length === 0 ? (
           <Card className="space-y-3">
-            <h2 className="font-extrabold">دوره‌ای برای نمایش نیست</h2>
+            <h2 className="font-extrabold">{query ? "دوره‌ای مطابق جست‌وجو پیدا نشد" : "دوره‌ای برای نمایش نیست"}</h2>
             <p className="text-sm leading-7 text-dena-muted">
               درخواست نظارت برای یک دوره ثبت کنید تا وضعیت آن در این فهرست دیده شود.
             </p>
@@ -93,7 +99,7 @@ export default async function ProviderCoursesPage({
           <ul className="grid gap-4 md:grid-cols-2">
             {result.courses.map((course) => (
               <li key={course.courseId}>
-                <Card className="h-full space-y-3 p-6">
+                <Card className="h-full min-w-0 space-y-3 break-words rounded-xl p-4 md:p-6">
                   <h2 className="text-lg font-extrabold leading-8">{course.title}</h2>
                   <div className="flex flex-wrap items-center gap-2 text-sm text-dena-muted">
                     <span>{course.instituteName}</span>
@@ -137,12 +143,12 @@ export default async function ProviderCoursesPage({
         )}
         <nav className="flex flex-wrap justify-between gap-3" aria-label="صفحه‌بندی دوره‌ها">
           {cursor && (
-            <Link href="/provider/courses" className={buttonClassName("secondary")}>
+            <Link href={query ? `/provider/courses?q=${encodeURIComponent(query)}` : "/provider/courses"} className={buttonClassName("secondary")}>
               صفحهٔ نخست
             </Link>
           )}
           {result.nextCursor && (
-            <Link href={`/provider/courses?cursor=${encodeURIComponent(result.nextCursor)}`}
+            <Link href={`/provider/courses?cursor=${encodeURIComponent(result.nextCursor)}&q=${encodeURIComponent(query)}`}
               className={buttonClassName("secondary")}>
               دوره‌های بعدی
             </Link>

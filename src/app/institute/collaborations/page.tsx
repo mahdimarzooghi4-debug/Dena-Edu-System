@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ProviderCollaborationQueue } from "../../../components/institute/provider-collaboration-queue";
@@ -13,12 +14,18 @@ export default async function InstituteCollaborationsPage() {
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   if (!actor.memberships.some((item) => item.role === "institute")) notFound();
-  return <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:px-10 md:py-12">
-    <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+        <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">درخواست همکاری ارائه‌دهندگان</h1>
+        <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">داشبورد مؤسسه</Link>
+      </header>
+      <div className="min-w-0 space-y-6 p-5 md:p-8">
+    <section className="rounded-xl border border-dena-border bg-white p-5 md:p-6">
       <p className="text-sm font-bold text-dena-brand">مرحلهٔ اول بررسی همکاری</p>
-      <h1 className="mt-2 text-2xl font-extrabold text-dena-deep">درخواست همکاری ارائه‌دهندگان</h1>
+      
       <p className="mt-2 text-sm leading-8 text-dena-muted">درخواست را با ثبت دلیل بپذیر یا رد کن. پذیرش مؤسسه برای فعال‌شدن همکاری نیازمند بررسی نهایی دناست.</p>
     </section>
-    <Card className="rounded-[24px] p-6 md:p-8"><ProviderCollaborationQueue /></Card>
-  </main>;
+    <Card className="rounded-xl p-5 md:p-6"><ProviderCollaborationQueue /></Card>
+  </div>
+    </main>;
 }

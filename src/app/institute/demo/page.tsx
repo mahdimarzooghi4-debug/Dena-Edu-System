@@ -15,6 +15,7 @@ const sections = {
   instructors: "مدرس‌ها",
   providers: "ارائه‌دهندگان و مدرس‌ها",
   collaborations: "درخواست همکاری ارائه‌دهنده",
+  "provider-contracts": "قراردادهای ارائه‌دهندگان",
   educators: "همکاران مستقل",
   "question-bank": "بانک سؤال",
   exams: "آزمون‌ها و ارزیابی‌ها",
@@ -25,6 +26,7 @@ const sections = {
   services: "خدمات جانبی",
   "service-orders": "تیم خدمات",
   support: "پشتیبانی آنلاین",
+  access: "اعضا و دسترسی‌ها",
   profile: "پروفایل مؤسسه",
 } as const;
 

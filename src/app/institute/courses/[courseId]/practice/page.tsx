@@ -34,20 +34,17 @@ export default async function InstitutePracticePage({
   if (!state) notFound();
 
   return (
-    <main id="main-content"
-      className="mx-auto min-h-screen max-w-3xl space-y-6 px-5 py-8 md:py-14">
-      <Link href="/institute"
-        className="text-sm font-bold text-dena-brand hover:underline">
-        بازگشت به خانه مؤسسه
-      </Link>
-      <Card className="space-y-6 rounded-[24px] p-6 md:p-10">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">{state.title}</h1>
+      <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به خانه مؤسسه</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+      <Card className="space-y-6 rounded-xl p-5 md:p-6">
         <div className="space-y-3">
           <p className="text-sm font-bold text-dena-brand">
             بازبینی مستقل تمرین دوره
           </p>
-          <h1 className="text-2xl font-extrabold leading-10">
-            {state.title}
-          </h1>
           <p className="text-sm leading-8 text-dena-muted">
             تأیید نظارت خود دوره به‌تنهایی این سؤال را برای دانش‌آموز فعال
             نمی‌کند. تصمیم این صفحه فقط دربارهٔ همین تمرین است و
@@ -100,6 +97,7 @@ export default async function InstitutePracticePage({
           </section>
         )}
       </Card>
+    </div>
     </main>
   );
 }

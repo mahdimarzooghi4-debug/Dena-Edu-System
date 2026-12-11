@@ -54,6 +54,23 @@ export async function getStudentVideoProgress(studentUserId: string, courseId: s
   )).orderBy(privateMediaAssets.createdAt, privateMediaAssets.id).limit(50);
 }
 
+/** Course detail projection: no private note body or object key is selected. */
+export async function getStudentCourseVideoSummary(studentUserId: string, courseId: string) {
+  if (!await hasStudentEntitlement(studentUserId, courseId)) return null;
+  const rows = await getDb().select({
+    assetId: privateMediaAssets.id,
+    title: privateMediaAssets.title,
+    completed: sql<boolean>`${studentVideoCompletions.id} IS NOT NULL`,
+  }).from(privateMediaAssets).leftJoin(studentVideoCompletions, and(
+    eq(studentVideoCompletions.studentUserId, studentUserId),
+    eq(studentVideoCompletions.assetId, privateMediaAssets.id),
+  )).where(and(
+    eq(privateMediaAssets.courseId, courseId),
+    eq(privateMediaAssets.status, "ready"),
+  )).orderBy(privateMediaAssets.createdAt, privateMediaAssets.id).limit(50);
+  return await hasStudentEntitlement(studentUserId, courseId) ? rows : null;
+}
+
 /** Returns false when the requested asset is not currently available
  * in the entitled course (same 404 for other course and withdrawn asset).
  */

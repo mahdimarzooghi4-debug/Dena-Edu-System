@@ -1,8 +1,8 @@
-import { and, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
 import {
-  assessmentQuestionBankQuestions, assessmentQuestionBanks, auditLogs,
+  assessmentExamQuestions, assessmentQuestionBankQuestions, assessmentQuestionBanks, auditLogs,
   courses, memberships,
   privateMediaAssets, supervisionGrants, verifiedEntities,
 } from "../../db/schema";
@@ -25,12 +25,12 @@ export const instituteQuestionInput = z.object({
 export type InstituteQuestionInput = z.infer<typeof instituteQuestionInput>;
 
 export class InstituteQuestionBankError extends Error {
-  constructor(readonly kind: "scope_unavailable" | "lesson_unavailable") {
+  constructor(readonly kind: "scope_unavailable" | "lesson_unavailable" | "question_in_use") {
     super(kind);
   }
 }
 
-export async function getInstituteQuestionBank(userId: string, search?: string) {
+export async function getInstituteQuestionBank(userId: string, search?: string, filters: { courseId?: string; lessonId?: string } = {}) {
   const scopes = await getInstituteScopes(userId);
   if (!scopes.length) return { questions: [], courses: [] };
   const db = getDb();
@@ -67,8 +67,13 @@ export async function getInstituteQuestionBank(userId: string, search?: string) 
       .where(and(
         eq(assessmentQuestionBankQuestions.ownerType, "institute"),
         inArray(assessmentQuestionBankQuestions.ownerId, scopes.map((scope) => scope.id)),
-        ...(cleanSearch ? [ilike(assessmentQuestionBankQuestions.prompt,
-          `%${cleanSearch}%`)] : []),
+        filters.courseId ? eq(assessmentQuestionBankQuestions.courseId, filters.courseId) : undefined,
+        filters.lessonId ? eq(assessmentQuestionBankQuestions.lessonAssetId, filters.lessonId) : undefined,
+        cleanSearch ? sql<boolean>`strpos(lower(${assessmentQuestionBankQuestions.prompt}), lower(${cleanSearch})) > 0` : undefined,
+        sql<boolean>`exists (select 1 from ${memberships}
+          where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+            and ${memberships.status} = 'active'
+            and ${memberships.instituteId} = ${assessmentQuestionBankQuestions.ownerId})`,
       )).orderBy(desc(assessmentQuestionBankQuestions.createdAt),
         desc(assessmentQuestionBankQuestions.id)).limit(100),
     db.select({
@@ -277,5 +282,53 @@ export async function updateInstituteQuestion(
       entityId: updated.id,
     }));
     return updated;
+  });
+}
+
+export async function deleteInstituteQuestion(actorUserId: string, questionId: string) {
+  return getDb().transaction(async (tx) => {
+    const scopes = await tx.select({ id: verifiedEntities.id })
+      .from(memberships).innerJoin(verifiedEntities, and(
+        eq(memberships.instituteId, verifiedEntities.id),
+        eq(verifiedEntities.role, "institute"),
+      )).where(and(
+        eq(memberships.userId, actorUserId),
+        eq(memberships.role, "institute"),
+        eq(memberships.status, "active"),
+      )).for("share");
+    const [current] = await tx.select({
+      bankId: assessmentQuestionBankQuestions.bankId,
+      ownerId: assessmentQuestionBankQuestions.ownerId,
+    }).from(assessmentQuestionBankQuestions).innerJoin(assessmentQuestionBanks, and(
+      eq(assessmentQuestionBanks.id, assessmentQuestionBankQuestions.bankId),
+      eq(assessmentQuestionBanks.ownerType, "institute"),
+      eq(assessmentQuestionBanks.ownerId, assessmentQuestionBankQuestions.ownerId),
+    )).where(and(
+      eq(assessmentQuestionBankQuestions.id, questionId),
+      eq(assessmentQuestionBankQuestions.ownerType, "institute"),
+      inArray(assessmentQuestionBankQuestions.ownerId, scopes.map((scope) => scope.id)),
+    )).limit(1).for("update", { of: assessmentQuestionBankQuestions });
+    if (!current) throw new InstituteQuestionBankError("scope_unavailable");
+
+    // The question row lock serializes with exam creation/edit (FOR SHARE)
+    // and FK key-share locks. Never delete an exam snapshot or its source.
+    const [reference] = await tx.select({ id: assessmentExamQuestions.id })
+      .from(assessmentExamQuestions).where(eq(assessmentExamQuestions.bankQuestionId, questionId)).limit(1);
+    if (reference) throw new InstituteQuestionBankError("question_in_use");
+
+    const [deleted] = await tx.delete(assessmentQuestionBankQuestions).where(and(
+      eq(assessmentQuestionBankQuestions.id, questionId),
+      eq(assessmentQuestionBankQuestions.bankId, current.bankId),
+      eq(assessmentQuestionBankQuestions.ownerId, current.ownerId),
+    )).returning({ id: assessmentQuestionBankQuestions.id });
+    if (!deleted) throw new InstituteQuestionBankError("scope_unavailable");
+    await tx.insert(auditLogs).values(auditLogRecord({
+      actorId: actorUserId,
+      actorRole: "institute",
+      action: "institute.assessment.question.deleted",
+      entityType: "ASSESSMENT_QUESTION",
+      entityId: deleted.id,
+    }));
+    return deleted;
   });
 }

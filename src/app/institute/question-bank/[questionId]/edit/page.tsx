@@ -1,7 +1,7 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { InstituteQuestionForm } from "../../../../../components/institute/question-form";
-import { SectionHeading } from "../../../../../components/ui/section-heading";
 import { getServerAccessContext } from "../../../../../server/access/actor";
 import {
   getInstituteQuestionBank, getInstituteQuestionById,
@@ -28,9 +28,15 @@ export default async function EditInstituteQuestionPage({
   ]);
   if (!question) notFound();
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-5xl space-y-6 px-5 py-8 md:px-8 lg:px-10">
-      <SectionHeading id="edit-question-heading" note="بانک سؤال همین مؤسسه">ویرایش سؤال</SectionHeading>
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">ویرایش سؤال</h1>
+      <Link href="/institute/question-bank" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به بانک سؤال</Link>
+    </header>
+    <div className="space-y-6 p-5 md:p-8">
+      <p className="text-sm font-bold text-dena-brand">بانک سؤال همین مؤسسه</p>
       <InstituteQuestionForm courses={result.courses} question={question} />
-    </main>
+    </div>
+  </main>
   );
 }

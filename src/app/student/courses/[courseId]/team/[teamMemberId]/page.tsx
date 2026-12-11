@@ -8,7 +8,6 @@ import { StudentShell } from "@/components/student/student-shell";
 import { getServerAccessContext } from "@/server/access/actor";
 import { getStudentCourseTeamMember } from "@/server/student/course-team";
 import { getStudentProblemSolving } from "@/server/student/problem-solving";
-import { ProblemSolvingRequestForm } from "@/components/student/problem-solving-request-form";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -71,7 +70,7 @@ export default async function CourseTeamMemberPage({
           بازگشت به جزئیات دوره
         </Link>
 
-        <Card className="rounded-[22px] p-6 md:p-8">
+        <Card className="min-w-0 break-words rounded-[22px] p-5 md:p-8">
           <p className="text-sm font-bold text-dena-brand">{label}</p>
           <h2 className="mt-2 text-2xl font-extrabold">{member.name}</h2>
           <dl className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -108,7 +107,7 @@ export default async function CourseTeamMemberPage({
 
         {member.role === "academic_supporter" && problemSolving && (
           <div className="space-y-4">
-            <Card className="rounded-[22px] p-6">
+            <Card className="min-w-0 break-words rounded-[22px] p-4 md:p-6">
               <h2 className="text-lg font-extrabold">جلسات رفع اشکال</h2>
               <p className="mt-2 text-sm leading-8 text-dena-muted">
                 درخواست جلسه فقط زمانی فعال است که مؤسسه مسئول این امکان را
@@ -117,10 +116,9 @@ export default async function CourseTeamMemberPage({
 
               {problemSolving.requestsEnabled ? (
                 <div className="mt-5">
-                  <ProblemSolvingRequestForm
-                    courseId={courseId}
-                    teamMemberId={teamMemberId}
-                  />
+                  <Link href={`/student/courses/${courseId}/team/${teamMemberId}/problem-solving/request`} className={buttonClassName()}>
+                    درخواست رفع اشکال
+                  </Link>
                 </div>
               ) : (
                 <p className="mt-5 rounded-xl bg-dena-bg p-4 text-sm leading-7 text-dena-muted">
@@ -129,7 +127,7 @@ export default async function CourseTeamMemberPage({
               )}
             </Card>
 
-            <Card className="rounded-[22px] p-6">
+            <Card className="min-w-0 break-words rounded-[22px] p-4 md:p-6">
               <h3 className="text-base font-extrabold">درخواست‌های شما</h3>
               {problemSolving.requests.length === 0 ? (
                 <p className="mt-3 text-sm text-dena-muted">
@@ -140,7 +138,7 @@ export default async function CourseTeamMemberPage({
                   {problemSolving.requests.map((request) => (
                     <li
                       key={request.id}
-                      className="rounded-2xl border border-dena-border p-4"
+                      className="min-w-0 break-words rounded-xl border border-dena-border bg-white p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -155,8 +153,8 @@ export default async function CourseTeamMemberPage({
                           {requestStatusLabel[request.status]}
                         </span>
                       </div>
-                      <time className="mt-3 block text-xs text-dena-muted">
-                        {request.createdAt.toLocaleString("fa-IR")}
+                      <time dateTime={request.createdAt.toISOString()} className="mt-3 block text-xs text-dena-muted">
+                        {request.createdAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
                       </time>
                     </li>
                   ))}
@@ -164,7 +162,7 @@ export default async function CourseTeamMemberPage({
               )}
             </Card>
 
-            <Card className="rounded-[22px] p-6">
+            <Card className="min-w-0 break-words rounded-[22px] p-4 md:p-6">
               <h3 className="text-base font-extrabold">جلسه‌های ثبت‌شده</h3>
               {problemSolving.sessions.length === 0 ? (
                 <p className="mt-3 text-sm text-dena-muted">
@@ -175,16 +173,17 @@ export default async function CourseTeamMemberPage({
                   {problemSolving.sessions.map((session) => (
                     <li
                       key={session.id}
-                      className="rounded-2xl border border-dena-border p-4"
+                      className="min-w-0 break-words rounded-xl border border-dena-border bg-white p-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <p className="font-bold">{session.subject}</p>
+                        <Link href={`/student/courses/${courseId}/team/${teamMemberId}/problem-solving/sessions/${session.id}`}
+                          className="font-bold text-dena-brand hover:underline">{session.subject}</Link>
                         <span className="rounded-full bg-dena-bg px-3 py-1 text-xs font-bold text-dena-deep">
                           {sessionStatusLabel[session.status]}
                         </span>
                       </div>
-                      <time className="mt-3 block text-sm font-semibold text-dena-deep">
-                        {session.scheduledAt.toLocaleString("fa-IR")}
+                      <time dateTime={session.scheduledAt.toISOString()} className="mt-3 block text-sm font-semibold text-dena-deep">
+                        {session.scheduledAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
                       </time>
                     </li>
                   ))}
@@ -195,7 +194,7 @@ export default async function CourseTeamMemberPage({
         )}
 
         {member.role === "counselor" && (
-          <Card className="rounded-[22px] p-6">
+          <Card className="min-w-0 break-words rounded-[22px] p-4 md:p-6">
             <h2 className="text-lg font-extrabold">تعامل با مشاور</h2>
             <p className="mt-2 text-sm leading-8 text-dena-muted">
               نوع خدمات مشاور توسط مؤسسه تعریف می‌شود. دنا در این مرحله

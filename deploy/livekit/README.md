@@ -91,7 +91,16 @@ guides.
 
 - A join token is room-scoped, issued only after Dena's server rechecks access,
   and expires after one hour. Expiry is an authentication lifetime; it is not
-  a meeting duration or an automatic five-minute disconnect.
+  a meeting duration or an automatic five-minute disconnect. New participant
+  tokens restrict published track sources to camera and microphone and deny
+  room data publishing; application messages use the authorized Dena APIs.
+  This is a declared track-source restriction, not proof of the physical
+  origin of a track. The currently unqualified self-hosted deployment must not be assumed to
+  revoke issued tokens on removal. Upstream v1.14.0 has an opt-in revocation
+  mechanism; see the [admission contract](../../docs/implementation/dena-livekit-admission-contract.md). A late-join webhook
+  closing a room is reactive, not pre-admission rejection. Verify token replay
+  on the pinned real server; release acceptance remains open. See
+  [LiveKit token lifecycle](https://docs.livekit.io/frontends/reference/tokens-grants/).
 - Ending a started call records the Dena lifecycle state and asks the
   self-hosted Room Service to delete its room, which disconnects connected
   participants. If the media API is temporarily unavailable, the app returns
@@ -107,3 +116,18 @@ guides.
 
 This is deployment preparation, not a claim that a Dena VM, DNS, TLS, firewall,
 or Stage network test has already been provisioned.
+
+
+### Reactive denied-join handling
+
+A verified join in a known ineligible call (wrong lifecycle, unpaid or missing required consent, or expired started-call service validity) requests room shutdown. A join with missing current scoped membership in a still-valid started call requests removal of the exact participant instead of deleting the entire room. Neither branch books the rejected presence event; a replay rechecks current authority. Room Service failure propagates to the webhook retry boundary. This does not revoke a self-hosted JWT, prevent pre-webhook access, guarantee delivery or settle prior unrecorded presence. Real server tests remain required. See [Room Service SDK](https://docs.livekit.io/reference/server-sdk-js/classes/RoomServiceClient.html) and [token limitations](https://docs.livekit.io/frontends/reference/tokens-grants/).
+
+
+### Finalized usage and delayed evidence
+
+A recorded room_finished, including zero overlap, or an existing consume marks the settlement boundary. Eligible authenticated late presence can still be retained, but does not silently recalculate the finalized call projection or debit. The alternate verified usage writer cannot settle a call already finalized by presence. A discrepancy between historical evidence and final usage requires explicit reconciliation; no automatic correction or completeness guarantee is made. Late events without sufficient identity evidence remain rejected by existing checks.
+
+
+### Quota sweep failure isolation
+
+The existing authenticated worker now traverses bounded UUID cursor pages of started calls. It reports scanned, successfully closed and failed room counts; a partial page returns HTTP 503 with validated continuation, and a whole-page failure is retried without advancing. Failed rooms are revisited on subsequent traversals; cursor resets on restart/end. Each decision uses a consistent database snapshot, not an atomic remote operation. No synthetic room_finished or usage is generated. This prevents a single room error from aborting the rest of the page, not a guarantee of deadline coverage under overload or durable recovery. Measure real sweep duration and failure behavior before release.

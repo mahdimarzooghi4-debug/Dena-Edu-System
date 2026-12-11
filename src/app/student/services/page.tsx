@@ -31,9 +31,9 @@ export default async function StudentServicesPage() {
     if (!latestOrderByService.has(order.serviceId)) latestOrderByService.set(order.serviceId, order);
   }
 
-  return <StudentShell active="services" title="خدمات مؤسسه‌ها">
+  return <StudentShell active="services" title="مرکز خدمات" mobileNav="service" mobileServiceActive="center">
     <div className="space-y-6">
-      <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><p className="text-sm font-bold text-dena-brand">خدمات تکمیلی آموزش</p>
             <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">خدمات مؤسسه‌ها</h2>
@@ -52,19 +52,20 @@ export default async function StudentServicesPage() {
         <h3 className="font-extrabold text-dena-deep">هنوز خدمتی برای نمایش منتشر نشده است</h3>
         <p className="text-sm leading-7 text-dena-muted">وقتی مؤسسه‌ها خدمات خود را فعال کنند، جزئیات همین‌جا نمایش داده می‌شود.</p>
       </Card> : <ul className="grid gap-4 md:grid-cols-2">
-        {catalog.services.map((service) => <li key={service.id}><Card className="h-full space-y-4">
+        {catalog.services.map((service) => <li key={service.id}><Card className="h-full min-w-0 space-y-4 break-words rounded-xl p-4 md:p-5">
           <div><p className="text-xs font-bold text-dena-brand">{service.instituteName} · {categoryLabel[service.category] ?? "خدمت آموزشی"}</p>
             <h3 className="mt-2 text-lg font-extrabold text-dena-deep">{service.title}</h3></div>
           <p className="text-sm leading-7 text-dena-muted">{service.description}</p>
           <dl className="grid gap-3 rounded-xl bg-dena-bg p-4 text-sm">
             <div className="flex items-center justify-between gap-4"><dt className="text-dena-muted">هزینهٔ اعلام‌شده</dt><dd className="font-extrabold text-dena-deep">{service.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
-            <div className="flex items-start justify-between gap-4"><dt className="shrink-0 text-dena-muted">زمان استفاده</dt><dd className="text-left font-semibold text-dena-deep">{service.includedMinutes === null ? "سهمیهٔ زمانی ندارد" : `${service.includedMinutes.toLocaleString("fa-IR")} دقیقه · ${service.validityDays?.toLocaleString("fa-IR")} روز اعتبار`}</dd></div>
-            <div className="flex items-start justify-between gap-4"><dt className="shrink-0 text-dena-muted">رضایت سرپرست</dt><dd className="text-left font-semibold text-dena-deep">{service.guardianConsentRequired ? "لازم است" : "در تعریف این خدمت الزامی نیست"}</dd></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><dt className="shrink-0 text-dena-muted">زمان استفاده</dt><dd className="text-left font-semibold text-dena-deep">{service.includedMinutes === null ? "سهمیهٔ زمانی ندارد" : `${service.includedMinutes.toLocaleString("fa-IR")} دقیقه · ${service.validityDays?.toLocaleString("fa-IR")} روز اعتبار`}</dd></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><dt className="shrink-0 text-dena-muted">رضایت سرپرست</dt><dd className="text-left font-semibold text-dena-deep">{service.guardianConsentRequired ? "لازم است" : "در تعریف این خدمت الزامی نیست"}</dd></div>
           </dl>
           <div className="border-t border-dena-border pt-3">
             <h4 className="text-sm font-bold text-dena-deep">شرایط لغو و بازپرداخت</h4>
             <p className="mt-1 text-sm leading-7 text-dena-muted">{service.cancellationPolicy}</p>
           </div>
+          <Link href={`/student/services/${service.id}`} className="block text-sm font-bold text-dena-brand hover:underline">مشاهده جزئیات خدمت</Link>
           <ServiceOrderAction
             serviceId={service.id}
             guardianConsentRequired={service.guardianConsentRequired}

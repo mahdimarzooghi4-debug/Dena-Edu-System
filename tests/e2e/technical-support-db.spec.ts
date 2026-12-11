@@ -5,7 +5,7 @@ import { expect, request, test, type APIRequestContext } from "@playwright/test"
 import { getDb } from "../../src/db";
 import {
   memberships, session, technicalSupportAttachments, technicalSupportMessages,
-  technicalSupportNotifications, technicalSupportTickets, user,
+  technicalSupportNotifications, technicalSupportTickets, user, verifiedEntities,
 } from "../../src/db/schema";
 
 test.describe.configure({ mode: "serial" });
@@ -18,12 +18,14 @@ test.describe("shared technical support tickets", () => {
     suspended: randomUUID(),
     operator: randomUUID(),
     adminWithoutSupport: randomUUID(),
+    institute: randomUUID(),
   };
   const tokens = Object.fromEntries(
     Object.keys(users).map((name) => [name, randomUUID()]),
   ) as Record<keyof typeof users, string>;
   const origin = new URL(process.env.BETTER_AUTH_URL!).origin;
   let ticketId = "";
+  const instituteId = randomUUID();
 
   async function client(as?: keyof typeof users): Promise<APIRequestContext> {
     const cookie = as ? await serializeSignedCookie(
@@ -41,7 +43,9 @@ test.describe("shared technical support tickets", () => {
       name,
       email: `${id}@example.test`,
     })));
+    await db.insert(verifiedEntities).values({ id: instituteId, role: "institute", name: "مؤسسه آزمون پشتیبانی", evidenceReference: "integration/support-institute", verifiedByUserId: users.operator });
     await db.insert(memberships).values([
+      { userId: users.institute, role: "institute", instituteId },
       { userId: users.requester, role: "student" },
       { userId: users.other, role: "student" },
       { userId: users.suspended, role: "student", status: "suspended" },
@@ -57,7 +61,7 @@ test.describe("shared technical support tickets", () => {
   test.afterAll(async () => {
     const tickets = await db.select({ id: technicalSupportTickets.id })
       .from(technicalSupportTickets)
-      .where(eq(technicalSupportTickets.requesterUserId, users.requester));
+      .where(inArray(technicalSupportTickets.requesterUserId, [users.requester, users.institute, users.operator]));
     const ids = tickets.map((ticket) => ticket.id);
     if (ids.length) {
       await db.delete(technicalSupportNotifications)
@@ -71,6 +75,7 @@ test.describe("shared technical support tickets", () => {
     }
     await db.delete(memberships).where(inArray(memberships.userId, Object.values(users)));
     await db.delete(session).where(inArray(session.userId, Object.values(users)));
+    await db.delete(verifiedEntities).where(eq(verifiedEntities.id, instituteId));
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
@@ -145,9 +150,32 @@ test.describe("shared technical support tickets", () => {
         (item: { ticketId: string; kind: string }) => item.ticketId === ticketId && item.kind === "ticket_updated",
       );
       expect(statusNotice).toBeTruthy();
-      expect((await requester.patch(`/api/support/notifications/${statusNotice.id}`, {
+      const noticePath = `/api/support/notifications/${statusNotice.id}`;
+      const firstRead = await requester.patch(noticePath, {
         data: {}, headers: { Origin: origin },
-      })).status()).toBe(200);
+      });
+      expect(firstRead.status()).toBe(200);
+      const firstReadBody = await firstRead.json();
+      expect(firstReadBody).toMatchObject({ marked: true, readAt: expect.any(String) });
+      const [storedRead] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, statusNotice.id));
+      expect(storedRead.readAt?.toISOString()).toBe(firstReadBody.readAt);
+      const retries = await Promise.all([0, 1].map(() => requester.patch(noticePath, {
+        data: {}, headers: { Origin: origin },
+      })));
+      for (const retry of retries) {
+        expect(retry.status()).toBe(200);
+        expect(await retry.json()).toEqual(firstReadBody);
+      }
+      expect((await other.patch(noticePath, {
+        data: {}, headers: { Origin: origin },
+      })).status()).toBe(404);
+      expect((await requester.patch(noticePath, {
+        data: {}, headers: { Origin: "https://attacker.invalid" },
+      })).status()).toBe(403);
+      const [afterReplay] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, statusNotice.id));
+      expect(afterReplay.readAt?.toISOString()).toBe(firstReadBody.readAt);
 
       const requesterReply = await requester.post(`/api/support/tickets/${ticketId}`, {
         data: { body: "اطلاعات تکمیلی را فرستادم." }, headers: { Origin: origin },
@@ -241,6 +269,79 @@ test.describe("shared technical support tickets", () => {
     }
   });
 
+  test("support operator replying to own ticket remains the requester", async () => {
+    const operator = await client("operator");
+    try {
+      const created = await operator.post("/api/support/tickets", {
+        data: { subject: "درخواست شخصی اپراتور", body: "مشکل فنی حساب خودم" },
+        headers: { Origin: origin },
+      });
+      expect(created.status()).toBe(201);
+      const id = (await created.json()).ticket.id;
+      const path = "/api/support/tickets/" + id;
+      expect((await operator.post(path, {
+        data: { body: "توضیح تکمیلی درخواست خودم" }, headers: { Origin: origin },
+      })).status()).toBe(201);
+      const [stored] = await db.select().from(technicalSupportTickets)
+        .where(eq(technicalSupportTickets.id, id));
+      expect(stored).toMatchObject({ status: "new", firstRespondedAt: null });
+      const response = await operator.get(path);
+      expect(response.status()).toBe(200);
+      expect((await response.json()).ticket.messages.map(
+        (message: { fromSupport: boolean }) => message.fromSupport,
+      )).toEqual([false, false]);
+    } finally { await operator.dispose(); }
+  });
+
+  test("institute support uses own tickets and persisted notification read state", async ({ page }) => {
+    const institute = await client("institute");
+    const operator = await client("operator");
+    const other = await client("other");
+    try {
+      const signed = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+      const pair = signed.split(";")[0];
+      const separator = pair.indexOf("=");
+      await page.context().addCookies([{ name: pair.slice(0, separator), value: pair.slice(separator + 1), url: "http://localhost:3000", httpOnly: true, sameSite: "Lax" }]);
+      const subject = "پیگیری اختصاصی مؤسسه " + randomUUID().slice(0, 8);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto("http://localhost:3000/institute/support");
+      await page.getByText("بخش‌های پنل مؤسسه", { exact: false }).click();
+      const mobileNav = page.getByRole("navigation", { name: "منوی موبایل مؤسسه" });
+      await expect(mobileNav.getByRole("link", { name: "پشتیبانی آنلاین" })).toHaveAttribute("aria-current", "page");
+      await expect(mobileNav.getByRole("link", { name: "اعلان‌ها" })).toHaveAttribute("href", "/institute/notifications");
+      await page.goto("http://localhost:3000/institute/support?new=1");
+      await page.getByLabel("موضوع").fill(subject);
+      await page.getByLabel("شرح درخواست").fill("توضیح مشکل فنی مؤسسه");
+      await page.getByRole("button", { name: "ثبت درخواست" }).click();
+      await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+      const id = page.url().split("/").at(-1)!;
+      const reply = await operator.post("/api/support/tickets/" + id, { data: { body: "پاسخ پشتیبانی مؤسسه" }, headers: { Origin: origin } });
+      expect(reply.status()).toBe(201);
+      const own = await institute.get("/institute/support?" + new URLSearchParams({ query: subject }));
+      expect(own.status()).toBe(200);
+      expect(await own.text()).toContain(subject);
+      expect(await (await institute.get("/institute/support?status=closed")).text()).not.toContain(subject);
+      expect((await other.get("/institute/support")).status()).toBe(404);
+      expect((await other.get("/institute/notifications")).status()).toBe(404);
+      expect((await other.get("/support/" + id)).status()).toBe(404);
+      await page.goto("http://localhost:3000/institute/notifications?tab=unread");
+      await expect(page.getByRole("navigation", { name: "فیلتر اعلان‌ها" }).getByRole("link", { name: /خوانده‌نشده/ })).toHaveAttribute("aria-current", "page");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      await expect(page.getByRole("link", { name: subject })).toBeVisible();
+      const notice = (await (await institute.get("/api/support/notifications")).json()).notifications.find((item: { ticketId: string }) => item.ticketId === id);
+      expect(notice).toBeTruthy();
+      expect((await other.patch("/api/support/notifications/" + notice.id, { data: {}, headers: { Origin: origin } })).status()).toBe(404);
+      await page.getByRole("button", { name: "علامت‌گذاری اعلان‌های نمایش‌داده‌شده به‌عنوان خوانده‌شده" }).click();
+      await expect(page.getByRole("link", { name: subject })).toHaveCount(0);
+      expect((await (await institute.get("/api/support/notifications")).json()).notifications).toEqual(expect.arrayContaining([expect.objectContaining({ id: notice.id, readAt: expect.any(String) })]));
+      await page.goto("http://localhost:3000/institute/notifications");
+      await page.getByRole("link", { name: subject }).click();
+      await expect(page.getByText("پاسخ پشتیبانی مؤسسه")).toBeVisible();
+    } finally {
+      await institute.dispose(); await operator.dispose(); await other.dispose();
+    }
+  });
+
   test("requester and support operator complete a ticket lifecycle in the browser", async ({ page }) => {
     async function signInAs(name: "requester" | "operator") {
       const signed = await serializeSignedCookie(
@@ -259,7 +360,10 @@ test.describe("shared technical support tickets", () => {
     }
 
     await signInAs("requester");
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("http://localhost:3000/support");
+    await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const subject = `رابط پشتیبانی ${randomUUID().slice(0, 8)}`;
     const initialMessage = "در رابط کاربری برای ورود به حساب با مشکل روبه‌رو شدم.";
     await page.getByLabel("موضوع").fill(subject);
@@ -268,6 +372,9 @@ test.describe("shared technical support tickets", () => {
     await expect(page).toHaveURL(/\/support\/[0-9a-f-]+$/);
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
     await expect(page.getByText(initialMessage)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");

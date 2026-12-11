@@ -3,6 +3,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getInstituteCourseDetail } from "../../src/server/institute/course-detail";
+import { getInstituteDashboardCourses } from "../../src/server/institute/dashboard";
 import {
   auditLogs, courses, memberships, session, supervisionEvents, supervisionGrants,
   user, verifiedEntities,
@@ -275,6 +277,16 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(instituteHtml).toContain(
       `/institute/courses/${courseIds[0]}`,
     );
+    const filterUrl = "/institute/courses?" + new URLSearchParams({ query: "نظارت مستقل", status: "draft" });
+    const filteredCourses = await institute.get(filterUrl);
+    expect(filteredCourses.status()).toBe(200);
+    const filteredHtml = await filteredCourses.text();
+    expect(filteredHtml).toContain(`/institute/courses/${courseIds[0]}`);
+    expect(filteredHtml).not.toContain(`/institute/courses/${courseIds[1]}`);
+    const wrongStatus = await institute.get("/institute/courses?" + new URLSearchParams({ query: "نظارت مستقل", status: "published" }));
+    expect(await wrongStatus.text()).not.toContain(`/institute/courses/${courseIds[0]}`);
+    expect((await institute.get("/institute/courses?status=draft&status=published")).status()).toBe(404);
+    expect((await institute.get("/institute/courses?cursor=invalid")).status()).toBe(404);
     const instituteLearning = await institute.get("/institute/learning");
     expect(instituteLearning.status()).toBe(200);
     const instituteLearningHtml = await instituteLearning.text();
@@ -301,6 +313,9 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(pendingInstitutePage).toContain("پروندهٔ نظارت و محتوای همین دوره");
     expect(pendingInstitutePage).toContain("provider A");
     expect(pendingInstitutePage).toContain("رفتن به صف بررسی نظارت");
+    expect(pendingInstitutePage).not.toContain("ثبت‌نام‌های فعال همین دوره");
+    expect(pendingInstitutePage).not.toContain(`/institute/students?courseId=${courseIds[0]}`);
+    expect(pendingInstitutePage).not.toContain(`/institute/sessions?courseId=${courseIds[0]}`);
     expect(pendingInstitutePage).not.toContain(
       `/institute/courses/${courseIds[0]}/practice`,
     );
@@ -308,7 +323,26 @@ test.describe("course-scoped provider requests and independent institute decisio
       "/api/institute/courses/not-a-uuid/overview",
     )).status()).toBe(404);
     expect((await authorized(institute, courseIds[0])).status()).toBe(404);
+    const accessPage = await institute.get("/institute/access");
+    expect(accessPage.status()).toBe(200);
+    const accessHtml = await accessPage.text();
+    expect(accessHtml).toContain("فهرست اعضای مؤسسه");
+    expect(accessHtml).toContain("institute A");
+    expect(accessHtml).not.toContain("institute B");
+    expect(accessHtml).not.toContain(users.institute + "@example.test");
+    expect(accessHtml).not.toContain(users.dual + "@example.test");
+    const dualMember = await institute.get("/institute/access?query=dual&status=active");
+    expect(dualMember.status()).toBe(200);
+    expect(await dualMember.text()).toContain(">dual<");
+    expect((await institute.get("/institute/access?status=active&status=revoked")).status()).toBe(404);
+    expect((await provider.get("/institute/access")).status()).toBe(404);
     const otherInstitute = await client("otherInstitute");
+    const otherAccess = await otherInstitute.get("/institute/access");
+    expect(otherAccess.status()).toBe(200);
+    const otherAccessHtml = await otherAccess.text();
+    expect(otherAccessHtml).toContain("institute B");
+    expect(otherAccessHtml).not.toContain("institute A");
+    expect(otherAccessHtml).not.toContain(">dual<");
     expect((await (await otherInstitute.get("/api/institute/supervision")).json())
       .courses).toHaveLength(0);
     const otherInstituteHome = await otherInstitute.get("/institute");
@@ -316,6 +350,9 @@ test.describe("course-scoped provider requests and independent institute decisio
     expect(await otherInstituteHome.text()).not.toContain(
       "دوره آزمایشی نظارت مستقل دنا",
     );
+    const otherFiltered = await otherInstitute.get(filterUrl);
+    expect(otherFiltered.status()).toBe(200);
+    expect(await otherFiltered.text()).not.toContain(`/institute/courses/${courseIds[0]}`);
     const otherInstituteLearning = await otherInstitute.get("/institute/learning");
     expect(otherInstituteLearning.status()).toBe(200);
     expect(await otherInstituteLearning.text()).not.toContain("دوره آزمایشی نظارت مستقل دنا");
@@ -440,10 +477,30 @@ test.describe("course-scoped provider requests and independent institute decisio
       value: providerCookie.split(";")[0].split("=").slice(1).join("="),
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    const providerViewport = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, heading] of [
+      ["/provider/courses", "دوره‌های من"],
+      ["/provider/collaborations", "همکاری با مؤسسه‌ها"],
+      ["/provider/services", "خدمات و دامنهٔ مجاز"],
+      ["/provider/revenue", "درآمد و تسویه"],
+      ["/provider/notifications", "اعلان‌ها و رویدادها"],
+      ["/provider/assessments", "ارزیابی‌های دوره‌های من"],
+      ["/provider/learning", "آمادگی آموزشی دوره‌ها"],
+      ["/provider/profile", "پروفایل ارائه‌دهنده"],
+      ["/provider/supervision", "درخواست نظارت برای هر دوره"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
     await page.goto("http://localhost:3000/provider");
-    await expect(page.getByRole("heading", {
-      name: "دوره‌های من و وضعیت نظارت",
-    })).toBeVisible();
+    await page.getByText("بخش‌های پنل ارائه‌دهنده", { exact: false }).click();
+    await expect(page.getByRole("navigation", { name: "منوی موبایل ارائه‌دهنده" }).getByRole("link", { name: "داشبورد", exact: true })).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    if (providerViewport) await page.setViewportSize(providerViewport);
+    await page.goto("http://localhost:3000/provider");
+    await expect(page.getByText("پنل ارائه‌دهنده · دوره‌ها و وضعیت نظارت")).toBeVisible();
     await page.getByRole("link", {
       name: "جزئیات و وضعیت همین دوره",
     }).first().click();
@@ -462,7 +519,7 @@ test.describe("course-scoped provider requests and independent institute decisio
     })).toBeVisible();
     const uiTitle = "دوره مرور عملی درخواست و پاسخ مؤسسه";
     await page.getByLabel("عنوان دوره").fill(uiTitle);
-    await page.getByLabel("شناسه مؤسسه ناظر").fill(scopes.institute);
+    await page.getByLabel("مؤسسهٔ ناظر").selectOption(scopes.institute);
     const createResponse = page.waitForResponse((response) =>
       response.url().endsWith("/api/provider/courses") &&
       response.request().method() === "POST",
@@ -496,6 +553,45 @@ test.describe("course-scoped provider requests and independent institute decisio
       name: "داشبورد",
     })).toBeVisible();
     await expect(page.getByRole("heading", { name: uiTitle })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    const dashboardSearch = page.getByRole("search", { name: "جست‌وجوی دوره از داشبورد" });
+    await dashboardSearch.getByRole("searchbox").fill(uiTitle);
+    await dashboardSearch.getByRole("button", { name: "جست‌وجو" }).click();
+    await expect(page).toHaveURL(/\/institute\/courses\?query=/);
+    await expect(page.getByRole("heading", { name: uiTitle })).toBeVisible();
+    await expect(page.locator("main a[href='/institute/courses/new']")).toHaveCount(0);
+    for (const [path, title] of [
+      ["/institute/courses", "دوره‌های تحت نظارت من"],
+      ["/institute/sessions", "جلسات و محتوا"],
+      ["/institute/students", "دانش‌آموزان"],
+      ["/institute/instructors", "مدرس‌ها"],
+      ["/institute/academic-supporters", "پشتیبانان تحصیلی"],
+      ["/institute/question-bank", "بانک سؤال"],
+      ["/institute/exams", "آزمون‌های مؤسسه"],
+      ["/institute/services", "کاتالوگ خدمات مؤسسه"],
+      ["/institute/service-orders", "درخواست‌های خدمات"],
+      ["/institute/learning", "آمادگی آموزشی دوره‌ها"],
+      ["/institute/access", "اعضا و دسترسی‌های مؤسسه"],
+      ["/institute/exams/new", "ساخت آزمون"],
+      ["/institute/question-bank/new", "افزودن سؤال جدید"],
+      ["/institute/services/new", "تعریف خدمت جدید"],
+      ["/institute/collaborations", "درخواست همکاری ارائه‌دهندگان"],
+      ["/institute/provider-contracts", "قراردادهای سهم ارائه‌دهندگان"],
+      ["/institute/educators", "همکاران مستقل مؤسسه"],
+      ["/institute/profile", "پروفایل مؤسسه"],
+      ["/institute/assessments", "تمرین‌ها و آزمون‌ها"],
+      ["/institute/providers", "درخواست‌های دوره‌های ارائه‌دهندگان"],
+    ]) {
+      await page.goto("http://localhost:3000" + path);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    }
+    await page.goto("http://localhost:3000/institute/courses/" + uiCourseId);
+    await expect(page.getByRole("heading", { level: 1, name: uiTitle })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "بازگشت و نظارت" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("http://localhost:3000/institute");
     await page.getByRole("link", {
       name: "پروندهٔ وضعیت همین دوره",
     }).first().click();
@@ -556,10 +652,16 @@ test.describe("course-scoped provider requests and independent institute decisio
     )).text();
     expect(revokedPage).toContain("نظارت همین دوره لغو یا رد شده است");
     expect(revokedPage).not.toContain(`/provider/courses/${a}/media`);
+    const revokedDashboard = await getInstituteDashboardCourses(users.institute, [scopes.institute]);
+    expect(revokedDashboard.courses.find((course) => course.courseId === a)).toMatchObject({
+      supervisionStatus: "revoked", activeEnrollmentCount: null,
+    });
+    expect((await getInstituteDashboardCourses(users.otherInstitute, [scopes.institute])).courses).toEqual([]);
     const instituteHome = await institute.get("/institute");
     expect(instituteHome.status()).toBe(200);
     const instituteHtml = await instituteHome.text();
     expect(instituteHtml).toContain("نظارت رد یا لغو شده");
+    expect(instituteHtml).toContain("خارج از دامنه دسترسی");
     const revokedInstitutePage = await (await institute.get(
       `/institute/courses/${a}`,
     )).text();
@@ -586,17 +688,25 @@ test.describe("course-scoped provider requests and independent institute decisio
       "approved", "rejected", "requested", "requested", "revoked",
     ]);
 
+    // Simulate stale session-derived institute IDs at the service boundary.
+    expect(await getInstituteCourseDetail(users.institute, [scopes.institute], a)).not.toBeNull();
+    expect(await getInstituteCourseDetail(users.otherInstitute, [scopes.institute], a)).toBeNull();
     await db.update(memberships).set({ status: "suspended" })
       .where(and(
         eq(memberships.userId, users.institute),
         eq(memberships.role, "institute"),
       ));
+    expect(await getInstituteCourseDetail(users.institute, [scopes.institute], a)).toBeNull();
+    expect((await getInstituteDashboardCourses(users.institute, [scopes.institute])).courses).toEqual([]);
     expect((await institute.get("/api/institute/supervision")).status()).toBe(401);
     const suspendedInstitute = await institute.get("/institute", {
       maxRedirects: 0,
     });
     expect(suspendedInstitute.status()).toBe(307);
     expect(suspendedInstitute.headers().location).toBe("/institute/demo");
+    const suspendedAccess = await institute.get("/institute/access", { maxRedirects: 0 });
+    expect(suspendedAccess.status()).toBe(307);
+    expect(suspendedAccess.headers().location).toBe("/login");
     expect((await decide(institute, a, revoke)).status()).toBe(401);
     expect((await create(provider, {
       ...requestBody, clientRequestId: randomUUID(),

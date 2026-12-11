@@ -1,11 +1,12 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
   instituteServiceCalls, instituteServiceOrders, memberships, serviceCallMediaEvents,
   serviceTimeLedger, verifiedEntities,
 } from "../../db/schema";
 import type { FinancialJournalTransaction } from "../finance/ledger";
-import { closeLiveKitRoom } from "./livekit";
+import { closeLiveKitRoom, removeLiveKitParticipant } from "./livekit";
+import { isQuotaSweepCursor } from "./service-call-quota-worker";
 
 export type PresenceEvent = {
   id: string;
@@ -59,6 +60,19 @@ export class LiveKitUsageEventError extends Error {
   }
 }
 
+/** A finished room must not remain open on a late join, and a started
+ * room with no quota must be closed even before both sides overlap. */
+export function shouldCloseLiveKitRoom(
+  status: "started" | "ended",
+  kind: PresenceEvent["kind"],
+  remainingSeconds: number,
+  connectedSeconds: number,
+) {
+  if (kind === "room_finished") return false;
+  if (status === "ended") return kind === "joined";
+  return connectedSeconds >= remainingSeconds;
+}
+
 export async function recordLiveKitPresenceEvent(input: {
   eventId: string;
   callId: string;
@@ -87,6 +101,9 @@ export async function recordLiveKitPresenceEvent(input: {
       studentUserId: instituteServiceOrders.studentUserId,
       instituteId: instituteServiceOrders.instituteId,
       status: instituteServiceOrders.status,
+      paidAt: instituteServiceOrders.paidAt,
+      validityDays: instituteServiceOrders.validityDays,
+      includedMinutes: instituteServiceOrders.includedMinutes,
       guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
       guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
     }).from(instituteServiceOrders).where(eq(
@@ -95,14 +112,12 @@ export async function recordLiveKitPresenceEvent(input: {
     const [call] = await tx.select({
       id: instituteServiceCalls.id,
       status: instituteServiceCalls.status,
+      endedAt: instituteServiceCalls.endedAt,
+      connectedSeconds: instituteServiceCalls.connectedSeconds,
       serviceOrderId: instituteServiceCalls.serviceOrderId,
     }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, callReference.id))
       .limit(1).for("update");
-    if (!order || !call || !["started", "ended"].includes(call.status) ||
-        order.status !== "paid" ||
-        (order.guardianConsentRequired && !order.guardianConsentConfirmedAt)) {
-      throw new LiveKitUsageEventError("call_unavailable");
-    }
+    if (!order || !call) throw new LiveKitUsageEventError("call_unavailable");
 
     const [duplicate] = await tx.select({
       serviceCallId: serviceCallMediaEvents.serviceCallId,
@@ -112,21 +127,98 @@ export async function recordLiveKitPresenceEvent(input: {
     }).from(serviceCallMediaEvents).where(eq(
       serviceCallMediaEvents.providerEventId, input.eventId,
     )).limit(1);
-    if (duplicate) {
-      if (duplicate.serviceCallId !== call.id || duplicate.kind !== input.kind ||
-          duplicate.participantUserId !== input.identity ||
-          duplicate.occurredAt.getTime() !== input.occurredAt.getTime()) {
-        throw new LiveKitUsageEventError("event_reused");
+    if (duplicate && (duplicate.serviceCallId !== call.id || duplicate.kind !== input.kind ||
+        duplicate.participantUserId !== input.identity ||
+        duplicate.occurredAt.getTime() !== input.occurredAt.getTime())) {
+      throw new LiveKitUsageEventError("event_reused");
+    }
+
+    // A verified join in a known, no-longer-eligible room requires reactive
+    // shutdown, not merely an HTTP error. Do not book the rejected event.
+    const unavailable = (call.status !== "started" && call.status !== "ended") ||
+      order.status !== "paid" ||
+      (order.guardianConsentRequired && !order.guardianConsentConfirmedAt);
+    const expiredForJoin = call.status === "started" && input.kind === "joined" &&
+      (!order.paidAt || order.includedMinutes === null ||
+        (order.validityDays !== null && Date.now() >
+          order.paidAt.getTime() + order.validityDays * 24 * 60 * 60 * 1000));
+    if (unavailable || expiredForJoin) {
+      if (input.kind !== "joined") throw new LiveKitUsageEventError("call_unavailable");
+      return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true, shouldEndRoom: true,
+      };
+    }
+
+    // Retain historical whole-second accounting for ended calls, while
+    // refusing strictly later joins even if their identity was once valid.
+    if (call.status === "ended" && call.endedAt && input.kind === "joined" &&
+        input.occurredAt.getTime() > call.endedAt.getTime()) {
+      return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true, shouldEndRoom: true,
+      };
+    }
+
+    // Recheck current membership for every join, including a replay of an
+    // earlier accepted join. Booked student identity never falls back to
+    // an alternate institute membership.
+    let joinedRole: "student" | "institute" | undefined;
+    if (input.kind === "joined" && input.identity) {
+      if (order.studentUserId === input.identity) {
+        const [student] = await tx.select({ id: memberships.id }).from(memberships).where(and(
+          eq(memberships.userId, input.identity), eq(memberships.role, "student"),
+          eq(memberships.status, "active"),
+        )).limit(1);
+        if (student) joinedRole = "student";
+      } else {
+        const [institute] = await tx.select({ id: memberships.id }).from(memberships)
+          .innerJoin(verifiedEntities, and(
+            eq(verifiedEntities.id, memberships.instituteId),
+            eq(verifiedEntities.role, "institute"),
+          )).where(and(
+            eq(memberships.userId, input.identity),
+            eq(memberships.instituteId, order.instituteId),
+            eq(memberships.role, "institute"), eq(memberships.status, "active"),
+          )).limit(1);
+        if (institute) joinedRole = "institute";
       }
-      const [current] = await tx.select({
-        connectedSeconds: instituteServiceCalls.connectedSeconds,
-      }).from(instituteServiceCalls).where(eq(instituteServiceCalls.id, call.id)).limit(1);
+      if (!joinedRole) return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: Boolean(duplicate), ignored: true,
+        shouldEndRoom: call.status === "ended",
+        removeParticipantIdentity: call.status === "started" ? input.identity : null,
+      };
+    }
+
+    if (duplicate) {
       const remainingSeconds = await remainingServiceSeconds(tx, order.id);
       return {
-        callId: call.id, connectedSeconds: current?.connectedSeconds ?? 0, duplicate: true,
-        shouldEndRoom: input.kind !== "room_finished" && remainingSeconds > 0 &&
-          (current?.connectedSeconds ?? 0) >= remainingSeconds,
+        callId: call.id, connectedSeconds: call.connectedSeconds, duplicate: true,
+        shouldEndRoom: shouldCloseLiveKitRoom(call.status as "started" | "ended", input.kind,
+          remainingSeconds, call.connectedSeconds),
       };
+    }
+
+    // Settlement identity belongs to the appointment, not the delivery.
+    // Read both terminal evidence and ledger under the existing order/call
+    // locks. A zero-overlap terminal event is also a settlement boundary.
+    const [finished] = await tx.select({ id: serviceCallMediaEvents.id })
+      .from(serviceCallMediaEvents).where(and(
+        eq(serviceCallMediaEvents.serviceCallId, call.id),
+        eq(serviceCallMediaEvents.kind, "room_finished"),
+      )).limit(1);
+    const [settled] = await tx.select({ id: serviceTimeLedger.id })
+      .from(serviceTimeLedger).where(and(
+        eq(serviceTimeLedger.serviceSessionId, call.id),
+        eq(serviceTimeLedger.eventType, "consume"),
+      )).limit(1);
+    if (input.kind === "room_finished") {
+      if (finished) return {
+        callId: call.id, connectedSeconds: call.connectedSeconds,
+        duplicate: false, ignored: true, shouldEndRoom: false,
+      };
+      if (settled) throw new LiveKitUsageEventError("event_reused");
     }
 
     let participantRole: "student" | "institute" | "system" = "system";
@@ -143,25 +235,9 @@ export async function recordLiveKitPresenceEvent(input: {
           throw new LiveKitUsageEventError("participant_unverified");
         }
         participantRole = priorJoin.participantRole as "student" | "institute";
-      } else if (order.studentUserId === input.identity) {
-        const [student] = await tx.select({ id: memberships.id }).from(memberships).where(and(
-          eq(memberships.userId, input.identity), eq(memberships.role, "student"),
-          eq(memberships.status, "active"),
-        )).limit(1);
-        if (!student) throw new LiveKitUsageEventError("participant_unverified");
-        participantRole = "student";
       } else {
-        const [institute] = await tx.select({ id: memberships.id }).from(memberships)
-          .innerJoin(verifiedEntities, and(
-            eq(verifiedEntities.id, memberships.instituteId),
-            eq(verifiedEntities.role, "institute"),
-          )).where(and(
-            eq(memberships.userId, input.identity),
-            eq(memberships.instituteId, order.instituteId),
-            eq(memberships.role, "institute"), eq(memberships.status, "active"),
-          )).limit(1);
-        if (!institute) throw new LiveKitUsageEventError("participant_unverified");
-        participantRole = "institute";
+        if (!joinedRole) throw new LiveKitUsageEventError("participant_unverified");
+        participantRole = joinedRole;
       }
     }
 
@@ -173,6 +249,16 @@ export async function recordLiveKitPresenceEvent(input: {
       kind: input.kind,
       occurredAt: input.occurredAt,
     });
+    // Preserve authenticated, eligible late evidence but never rewrite the
+    // finalized call projection or ledger from an incomplete/reordered stream.
+    // Reconciliation can compare the persisted evidence with the settlement;
+    // a later correction requires its own authorized financial contract.
+    if (finished || settled) return {
+      callId: call.id, connectedSeconds: call.connectedSeconds,
+      duplicate: false, ignored: false,
+      shouldEndRoom: call.status === "ended" && input.kind === "joined",
+    };
+
     const events = await tx.select({
       id: serviceCallMediaEvents.providerEventId,
       participantRole: serviceCallMediaEvents.participantRole,
@@ -199,55 +285,112 @@ export async function recordLiveKitPresenceEvent(input: {
     const remainingSeconds = await remainingServiceSeconds(tx, order.id);
     return {
       callId: call.id, connectedSeconds, duplicate: false,
-      shouldEndRoom: input.kind !== "room_finished" && remainingSeconds > 0 &&
-        connectedSeconds >= remainingSeconds,
+      shouldEndRoom: shouldCloseLiveKitRoom(call.status as "started" | "ended", input.kind, remainingSeconds, connectedSeconds),
     };
   });
-  if (result.shouldEndRoom && process.env.DENA_LIVEKIT_ENABLED === "1" &&
+  if (process.env.DENA_LIVEKIT_ENABLED === "1" &&
       process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED !== "0") {
-    await closeLiveKitRoom(input.callId);
+    if (result.shouldEndRoom) await closeLiveKitRoom(input.callId);
+    else if ("removeParticipantIdentity" in result && result.removeParticipantIdentity) {
+      await removeLiveKitParticipant(input.callId, result.removeParticipantIdentity);
+    }
   }
   return result;
 }
 
-/** Called by Dena's quota worker every second. LiveKit itself does not impose
- * a per-call duration from the JWT's expiry, so the worker closes rooms whose
- * remaining paid seconds have elapsed while both sides are connected. */
-export async function enforceLiveKitServiceCallQuotas(limit = 5_000) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) throw new Error("invalid limit");
-  if (process.env.DENA_LIVEKIT_ENABLED !== "1" ||
-      process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED === "0") return { closedRooms: 0 };
-  const calls = await getDb().select({
-    id: instituteServiceCalls.id,
-    serviceOrderId: instituteServiceCalls.serviceOrderId,
-  }).from(instituteServiceCalls).innerJoin(instituteServiceOrders, and(
-    eq(instituteServiceOrders.id, instituteServiceCalls.serviceOrderId),
-    eq(instituteServiceOrders.status, "paid"),
-  )).where(eq(instituteServiceCalls.status, "started"))
-    .orderBy(asc(instituteServiceCalls.id)).limit(limit);
+/** Existing eligibility and quota rules also apply when presence is missing. */
+export function shouldCloseLiveKitQuotaSweep(input: {
+  serviceEligible: boolean;
+  remainingSeconds: number;
+  connectedSeconds: number;
+  activeOverlap: boolean;
+  lastEventAt: Date | null;
+  now: number;
+}) {
+  if (!input.serviceEligible || input.remainingSeconds <= input.connectedSeconds) return true;
+  if (!input.activeOverlap || !input.lastEventAt) return false;
+  const elapsed = Math.max(0, Math.floor((input.now - input.lastEventAt.getTime()) / 1000));
+  return input.connectedSeconds + elapsed >= input.remainingSeconds;
+}
+
+/** Process a bounded page in order; an individual room failure cannot starve
+ * later rooms. Failed rooms are retried on the next traversal, not acknowledged
+ * as closed. Cursor is a traversal position, never authorization or settlement.
+ */
+export async function processLiveKitQuotaPage<T extends { id: string }>(
+  rows: T[], limit: number, checkAndClose: (row: T) => Promise<boolean>,
+) {
+  const page = rows.slice(0, limit);
   let closedRooms = 0;
-  for (const call of calls) {
-    const events = await getDb().select({
-      id: serviceCallMediaEvents.providerEventId,
-      participantRole: serviceCallMediaEvents.participantRole,
-      participantUserId: serviceCallMediaEvents.participantUserId,
-      kind: serviceCallMediaEvents.kind,
-      occurredAt: serviceCallMediaEvents.occurredAt,
-    }).from(serviceCallMediaEvents).where(eq(serviceCallMediaEvents.serviceCallId, call.id));
-    const presence = calculatePresenceSummary(events as PresenceEvent[]);
-    if (!presence.activeOverlap || !presence.lastEventAt) continue;
-    const [balance] = await getDb().select({
-      seconds: sql<number>`coalesce(sum(case when ${serviceTimeLedger.eventType} = 'grant' then ${serviceTimeLedger.seconds} else -${serviceTimeLedger.seconds} end), 0)::int`,
-    }).from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, call.serviceOrderId));
-    const remainingSeconds = Math.max(0, balance?.seconds ?? 0);
-    const elapsedSinceEvent = Math.max(0, Math.floor(
-      (Date.now() - presence.lastEventAt.getTime()) / 1000,
-    ));
-    if (presence.connectedSeconds + elapsedSinceEvent < remainingSeconds) continue;
-    await closeLiveKitRoom(call.id);
-    closedRooms++;
+  let failedRooms = 0;
+  for (const row of page) {
+    try {
+      if (await checkAndClose(row)) closedRooms++;
+    } catch {
+      failedRooms++;
+    }
   }
-  return { closedRooms };
+  return {
+    closedRooms, failedRooms, scannedRooms: page.length,
+    nextAfter: rows.length > limit ? page[page.length - 1].id : null,
+  };
+}
+
+/** Called by Dena's quota worker. No inferred financial usage is written. */
+export async function enforceLiveKitServiceCallQuotas(limit = 5_000, after: string | null = null) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000 ||
+      (after !== null && !isQuotaSweepCursor(after))) throw new Error("invalid quota sweep input");
+  if (process.env.DENA_LIVEKIT_ENABLED !== "1" ||
+      process.env.DENA_LIVEKIT_ROOM_CONTROL_ENABLED === "0") {
+    return { closedRooms: 0, failedRooms: 0, scannedRooms: 0, nextAfter: null };
+  }
+  const calls = await getDb().select({ id: instituteServiceCalls.id })
+    .from(instituteServiceCalls).where(and(
+      eq(instituteServiceCalls.status, "started"),
+      after ? gt(instituteServiceCalls.id, after) : undefined,
+    )).orderBy(asc(instituteServiceCalls.id)).limit(limit + 1);
+  return processLiveKitQuotaPage(calls, limit, async ({ id }) => {
+    // Each decision uses one current, consistent read snapshot rather than
+    // mixing order, presence and balance from different transaction states.
+    const shouldClose = await getDb().transaction(async (tx) => {
+      const [call] = await tx.select({
+        serviceOrderId: instituteServiceCalls.serviceOrderId,
+        connectedSeconds: instituteServiceCalls.connectedSeconds,
+        orderStatus: instituteServiceOrders.status,
+        paidAt: instituteServiceOrders.paidAt,
+        validityDays: instituteServiceOrders.validityDays,
+        includedMinutes: instituteServiceOrders.includedMinutes,
+        guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
+        guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
+      }).from(instituteServiceCalls).innerJoin(instituteServiceOrders,
+        eq(instituteServiceOrders.id, instituteServiceCalls.serviceOrderId),
+      ).where(and(eq(instituteServiceCalls.id, id),
+        eq(instituteServiceCalls.status, "started"))).limit(1);
+      if (!call) return false;
+      const events = await tx.select({
+        id: serviceCallMediaEvents.providerEventId,
+        participantRole: serviceCallMediaEvents.participantRole,
+        participantUserId: serviceCallMediaEvents.participantUserId,
+        kind: serviceCallMediaEvents.kind,
+        occurredAt: serviceCallMediaEvents.occurredAt,
+      }).from(serviceCallMediaEvents).where(eq(serviceCallMediaEvents.serviceCallId, id));
+      const presence = calculatePresenceSummary(events as PresenceEvent[]);
+      const remainingSeconds = await remainingServiceSeconds(tx, call.serviceOrderId);
+      const now = Date.now();
+      const serviceEligible = call.orderStatus === "paid" && !!call.paidAt &&
+        call.includedMinutes !== null &&
+        (!call.guardianConsentRequired || !!call.guardianConsentConfirmedAt) &&
+        (call.validityDays === null || now <= call.paidAt.getTime() + call.validityDays * 24 * 60 * 60 * 1000);
+      return shouldCloseLiveKitQuotaSweep({
+        serviceEligible, remainingSeconds,
+        connectedSeconds: Math.max(call.connectedSeconds, presence.connectedSeconds),
+        activeOverlap: presence.activeOverlap, lastEventAt: presence.lastEventAt, now,
+      });
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    // External control is not atomic with the database observation. Never
+    // hold database locks across network I/O or synthesize a terminal event.
+    return shouldClose ? await closeLiveKitRoom(id) : false;
+  });
 }
 
 async function remainingServiceSeconds(tx: FinancialJournalTransaction, orderId: string) {

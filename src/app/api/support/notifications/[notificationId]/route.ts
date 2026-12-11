@@ -25,9 +25,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (!z.uuid().safeParse(notificationId).success) {
     return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
   }
-  const marked = await markTechnicalSupportNotificationRead(actor.userId, notificationId);
-  if (!marked) return NextResponse.json({ error: "Not found" }, {
+  const readAt = await markTechnicalSupportNotificationRead(actor.userId, notificationId);
+  if (!readAt) return NextResponse.json({ error: "Not found" }, {
     status: 404, headers: noStore,
   });
-  return NextResponse.json({ marked: true }, { headers: noStore });
+  return NextResponse.json({ marked: true, readAt }, { headers: noStore });
 }

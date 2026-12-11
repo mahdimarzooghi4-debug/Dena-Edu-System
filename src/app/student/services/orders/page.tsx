@@ -1,3 +1,6 @@
+import { listServiceRefunds } from "../../../../server/finance/service-refunds";
+import { RefundRequests } from "../../../../components/services/refund-requests";
+import { RefundRequestForm } from "../../../../components/services/refund-forms";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -36,11 +39,11 @@ export default async function StudentServiceOrdersPage() {
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "student")) notFound();
 
-  const orders = await getStudentServiceOrders(actor.userId);
+  const [orders,refunds] = await Promise.all([getStudentServiceOrders(actor.userId),listServiceRefunds(actor.userId,"student")]);
 
-  return <StudentShell active="services" title="درخواست‌های خدمات من">
+  return <StudentShell active="services" title="درخواست‌های خدمات من" mobileNav="service" mobileServiceActive="orders">
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-dena-border bg-white px-5 py-6 md:px-8">
         <div>
           <p className="text-sm font-bold text-dena-brand">پیگیری درخواست‌ها</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">درخواست‌های خدمات من</h2>
@@ -57,6 +60,8 @@ export default async function StudentServiceOrdersPage() {
         ثبت درخواست به معنی خرید نیست. پرداخت آنلاین هنوز فعال نشده و تا اتصال درگاه هیچ مبلغی دریافت نمی‌شود.
       </Card>
 
+      <RefundRequests rows={refunds}/>
+      {orders.filter(order=>order.status==="paid"&&!refunds.some(refund=>refund.order_id===order.id)).map(order=><Card key={`refund-${order.id}`}><details><summary className="cursor-pointer text-sm font-bold">درخواست بازپرداخت · {order.title}</summary><RefundRequestForm orderId={order.id}/></details></Card>)}
       {orders.length === 0 ? <Card className="space-y-3 text-center">
         <h3 className="font-extrabold text-dena-deep">هنوز درخواستی ثبت نکرده‌ای</h3>
         <p className="text-sm leading-7 text-dena-muted">خدمات تکمیلی مؤسسه‌ها را ببین و در صورت نیاز درخواست ثبت کن.</p>
@@ -65,7 +70,7 @@ export default async function StudentServiceOrdersPage() {
         </Link>
       </Card> : <ul className="space-y-4">
         {orders.map((order) => <li key={order.id}>
-          <Card className="space-y-5">
+          <Card className="min-w-0 space-y-5 break-words rounded-xl p-4 md:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-bold text-dena-brand">{order.instituteName}</p>
@@ -91,7 +96,7 @@ export default async function StudentServiceOrdersPage() {
               <h4 className="text-sm font-extrabold text-dena-deep">زمان جلسه</h4>
               {order.calls.map((call) => <div key={call.id} className="space-y-3 border-b border-dena-border py-3 last:border-0">
                 <p className="text-sm text-dena-muted">
-                  {dateFormatter.format(call.scheduledAt)} · {callStatusLabel[call.status]}
+                  {dateFormatter.format(call.scheduledAt)} · {call.noShowAt ? "عدم حضور ثبت‌شده" : callStatusLabel[call.status]}
                 </p>
                 {call.followUp && <section aria-label="خلاصه و پیگیری جلسه" className="space-y-2 rounded-xl bg-dena-bg p-4">
                   <h5 className="font-bold text-dena-deep">خلاصهٔ قابل‌مشاهدهٔ جلسه</h5>
@@ -105,10 +110,18 @@ export default async function StudentServiceOrdersPage() {
                   <p className="text-xs text-dena-muted">یادداشت خصوصی مشاور در این بخش نمایش داده نمی‌شود.</p>
                 </section>}
               </div>)}
-              {order.calls.filter((call) => call.status === "started").map((call) =>
-                <LiveKitCallRoom key={call.id} callId={call.id} />)}
+              {order.calls.map((call) => (call.status === "started" || call.status === "ended") &&
+                <LiveKitCallRoom key={`${call.id}:${call.status}`} callId={call.id} role="student" status={call.status} />)}
             </section>}
 
+            <Link href={`/student/services/orders/${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
+              جزئیات درخواست
+            </Link>
+            {order.status === "awaiting_guardian_consent" && <Link href={`/student/services/orders/${order.id}/consent`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">پیگیری رضایت سرپرست</Link>}
+            {order.status === "paid" && <Link href={`/service-orders/${order.id}/messages`}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
+              پیام امن به مؤسسه
+            </Link>}
             <ServiceOrderAction
               serviceId={order.serviceId}
               guardianConsentRequired={order.guardianConsentRequired}

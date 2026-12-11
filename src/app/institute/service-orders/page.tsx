@@ -1,4 +1,7 @@
+import { listServiceRefunds } from "../../../server/finance/service-refunds";
+import { RefundRequests } from "../../../components/services/refund-requests";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "../../../components/ui/card";
 import { ServiceOrderConsent } from "../../../components/institute/service-order-consent";
@@ -30,15 +33,19 @@ export default async function InstituteServiceOrdersPage() {
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "institute")) notFound();
-  const result = await getInstituteServiceOrders(actor.userId);
+  const [result,refunds] = await Promise.all([getInstituteServiceOrders(actor.userId),listServiceRefunds(actor.userId,"institute")]);
   if (!result.institutes.length) notFound();
 
-  return <main id="main-content" className="mx-auto min-h-screen max-w-6xl space-y-6 px-5 py-8 md:px-8 lg:px-10">
-    <header>
-      <p className="text-sm font-bold text-dena-brand">خدمات جانبی و تخصصی</p>
-      <h1 className="mt-1 text-2xl font-extrabold text-dena-deep">درخواست‌های خدمات</h1>
-      <p className="mt-2 text-sm leading-7 text-dena-muted">درخواست‌های ثبت‌شده برای خدمات این مؤسسه را همراه با وضعیت رضایت و پرداخت پیگیری کنید.</p>
+  return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+    <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+      <h1 className="text-xl font-extrabold text-dena-deep">درخواست‌های خدمات</h1>
+      <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
     </header>
+    <div className="space-y-6 p-5 md:p-8">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <p className="text-sm font-bold text-dena-brand">خدمات جانبی و تخصصی</p>
+      <p className="mt-2 text-sm leading-7 text-dena-muted">درخواست‌های ثبت‌شده برای خدمات این مؤسسه را همراه با وضعیت رضایت و پرداخت پیگیری کنید.</p>
+    </div>
     <Card className="border-amber-300 bg-amber-50 text-sm leading-7 text-amber-950">
       ثبت تأیید فقط گواهی مؤسسه دربارهٔ اخذ رضایت برای همان درخواست است. پرداخت آنلاین هنوز فعال نیست؛ وضعیت «در انتظار پرداخت» به معنی دریافت وجه یا شروع خدمت نیست.
     </Card>
@@ -59,38 +66,45 @@ export default async function InstituteServiceOrdersPage() {
       <h2 className="text-lg font-extrabold text-dena-deep">آخرین درخواست‌ها</h2>
       <p className="text-xs text-dena-muted">نمایش {result.orders.length.toLocaleString("fa-IR")} درخواست از ۲۰۰ مورد آخر</p>
       <ul className="grid gap-4 md:grid-cols-2">
-        {result.orders.map((order) => <li key={order.id}><Card className="h-full space-y-4">
+        {result.orders.map((order) => <li key={order.id}><Card className="h-full min-w-0 space-y-4 break-words rounded-xl">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><p className="text-xs font-bold text-dena-brand">کد درخواست {order.id.slice(0, 8)}</p>
               <h3 className="mt-2 text-lg font-extrabold text-dena-deep">{order.title}</h3></div>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${statusClass[order.status]}`}>{statusLabel[order.status]}</span>
           </div>
           <dl className="grid gap-3 rounded-xl bg-dena-bg p-4 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-dena-muted">قیمت زمان ثبت درخواست</dt><dd className="font-bold text-dena-deep">{order.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-dena-muted">رضایت سرپرست</dt><dd className="font-bold text-dena-deep">{!order.guardianConsentRequired ? "در تعریف خدمت الزامی نیست" : order.guardianConsentConfirmedAt ? "تأیید مؤسسه ثبت شده" : "در انتظار تأیید مؤسسه"}</dd></div>
-            {order.guardianConsentRequired && order.guardianConsentConfirmedAt && <div className="flex justify-between gap-3"><dt className="text-dena-muted">زمان ثبت تأیید</dt><dd className="font-bold text-dena-deep">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(order.guardianConsentConfirmedAt)}</dd></div>}
-            <div className="flex justify-between gap-3"><dt className="text-dena-muted">سهمیهٔ خریداری‌شده</dt><dd className="text-left font-bold text-dena-deep">{order.includedMinutes === null ? "بدون سهمیهٔ زمانی" : `${order.includedMinutes.toLocaleString("fa-IR")} دقیقه · ${order.validityDays?.toLocaleString("fa-IR")} روز اعتبار`}</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">قیمت زمان ثبت درخواست</dt><dd className="font-bold text-dena-deep">{order.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">رضایت سرپرست</dt><dd className="font-bold text-dena-deep">{!order.guardianConsentRequired ? "در تعریف خدمت الزامی نیست" : order.guardianConsentConfirmedAt ? "تأیید مؤسسه ثبت شده" : "در انتظار تأیید مؤسسه"}</dd></div>
+            {order.guardianConsentRequired && order.guardianConsentConfirmedAt && <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">زمان ثبت تأیید</dt><dd className="font-bold text-dena-deep">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tehran" }).format(order.guardianConsentConfirmedAt)}</dd></div>}
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">سهمیهٔ خریداری‌شده</dt><dd className="text-left font-bold text-dena-deep">{order.includedMinutes === null ? "بدون سهمیهٔ زمانی" : `${order.includedMinutes.toLocaleString("fa-IR")} دقیقه · ${order.validityDays?.toLocaleString("fa-IR")} روز اعتبار`}</dd></div>
             {order.includedMinutes !== null && <>
-              <div className="flex justify-between gap-3"><dt className="text-dena-muted">مصرف ثبت‌شده</dt><dd className="text-left font-bold text-dena-deep">{formatServiceDuration(order.consumedSeconds)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-dena-muted">ماندهٔ ثبت‌شده</dt><dd className="text-left font-bold text-dena-deep">{order.status === "paid" ? formatServiceDuration(order.remainingSeconds) : "پس از پرداخت فعال می‌شود"}</dd></div>
+              <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">مصرف ثبت‌شده</dt><dd className="text-left font-bold text-dena-deep">{formatServiceDuration(order.consumedSeconds)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">ماندهٔ ثبت‌شده</dt><dd className="text-left font-bold text-dena-deep">{order.status === "paid" ? formatServiceDuration(order.remainingSeconds) : "پس از پرداخت فعال می‌شود"}</dd></div>
             </>}
-            <div className="flex justify-between gap-3"><dt className="text-dena-muted">تاریخ ثبت</dt><dd className="font-bold text-dena-deep">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(order.createdAt)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">تاریخ ثبت</dt><dd className="font-bold text-dena-deep">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(order.createdAt)}</dd></div>
           </dl>
           <InstituteServiceCallManagement
             orderId={order.id}
             orderStatus={order.status}
             remainingSeconds={order.remainingSeconds}
             calls={order.calls.map((call) => ({
-              ...call, scheduledAt: call.scheduledAt.toISOString(),
+              ...call, scheduledAt: call.scheduledAt.toISOString(), noShowAt: call.noShowAt?.toISOString() ?? null,
+              canRecordNoShow: call.status === "scheduled" && call.scheduledAt.getTime() <= Date.now(),
             }))}
           />
           {order.calls.filter((call) => call.status === "ended").map((call) => (
             <ServiceCallFollowUpForm key={call.id} callId={call.id} initial={call.followUp} />
           ))}
+          {order.status === "paid" && <Link href={`/service-orders/${order.id}/messages`}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
+            گفت‌وگوی امن با دانش‌آموز
+          </Link>}
           {order.status === "awaiting_guardian_consent" && <ServiceOrderConsent orderId={order.id} />}
         </Card></li>)}
       </ul>
     </>}
+    <RefundRequests rows={refunds} canReview/>
+    </div>
   </main>;
 }
 

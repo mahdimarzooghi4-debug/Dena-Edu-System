@@ -3,6 +3,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
+import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
+import { getExamReport } from "../../src/server/assessments/exam-management";
 import {
   assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
@@ -230,6 +232,182 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
+  test("institute exam edit preserves scope and refuses started or cancelled exams", async ({ page }) => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const root = "/api/institute/exams";
+    const origin = { Origin: "http://localhost:3000" };
+    const input = {
+      title: "پیش‌نویس آزمون ویرایش", instructions: "راهنمای آزمون",
+      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+      durationMinutes: 30, attemptLimit: 1, courseId,
+      questionIds: [instituteExamQuestionId],
+    };
+    let id: string | undefined;
+    try {
+      const created = await post(institute, root, input);
+      expect(created.status()).toBe(201);
+      id = (await created.json()).exam.id as string;
+      const path = root + "/" + id;
+      const changed = { ...input, title: "آزمون ویرایش‌شده", durationMinutes: 45 };
+      expect((await institute.put(path, { data: changed, headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+      expect((await provider.put(path, { data: changed, headers: origin })).status()).toBe(404);
+      expect((await student.put(path, { data: changed, headers: origin })).status()).toBe(404);
+      expect((await institute.put(path, { data: { ...changed, questionIds: [denaExamQuestionIds[0]] }, headers: origin })).status()).toBe(422);
+      expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(200);
+      const [edited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft" });
+      const snapshots = await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, id));
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0].bankQuestionId).toBe(instituteExamQuestionId);
+      const editPath = "/institute/exams/" + id + "/edit";
+      expect((await student.get(editPath)).status()).toBe(404);
+      expect((await provider.get(editPath)).status()).toBe(404);
+      expect((await institute.get("/institute/exams/" + instituteExamId + "/edit")).status()).toBe(404);
+      const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/institute/exams/" + id);
+      await page.getByRole("link", { name: "ویرایش آزمون", exact: true }).click();
+      await expect(page.getByLabel("عنوان آزمون")).toHaveValue(changed.title);
+      await expect(page.getByRole("checkbox", { name: /پرسش آزمون مؤسسه چیست/ })).toBeChecked();
+      await expect(page.getByRole("button", { name: "ذخیره تغییرات آزمون" })).toBeDisabled();
+      await page.getByLabel("عنوان آزمون").fill("ویرایش واقعی از مرورگر");
+      await page.getByRole("checkbox", { name: /تأیید می‌کنم نسخه/ }).check();
+      const saved = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "PUT");
+      await page.getByRole("button", { name: "ذخیره تغییرات آزمون" }).click();
+      expect((await saved).status()).toBe(200);
+      await expect(page).toHaveURL("http://localhost:3000/institute/exams/" + id);
+      const [browserEdited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt) });
+      expect((await institute.patch(path, { data: { status: "published" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(path, { data: { ...changed, startsAt: new Date(Date.now() - 60_000).toISOString() }, headers: origin })).status()).toBe(409);
+      expect((await institute.put(path, { data: { ...changed, title: "ویرایش پیش از شروع" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(root + "/" + instituteExamId, { data: changed, headers: origin })).status()).toBe(409);
+      expect((await institute.put(root + "/" + denaExamId, { data: changed, headers: origin })).status()).toBe(409);
+      expect((await institute.patch(path, { data: { status: "cancelled" }, headers: origin })).status()).toBe(200);
+      expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(409);
+      expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
+        eq(auditLogs.action, "institute.exam.updated")))).toHaveLength(3);
+      expect((await institute.get(editPath)).status()).toBe(404);
+    } finally {
+      if (id) {
+        // Remove only audit records created for this synthetic exam fixture
+        // before teardown removes the fixture's actor.
+        await db.delete(auditLogs).where(and(
+          eq(auditLogs.entityId, id),
+          eq(auditLogs.actorId, users.institute),
+          eq(auditLogs.entityType, "ASSESSMENT_EXAM"),
+        ));
+        await db.delete(assessmentExams).where(eq(assessmentExams.id, id));
+      }
+      await institute.dispose(); await student.dispose(); await provider.dispose();
+    }
+  });
+
+  test("institute exam listing filters and coordinated exam metadata are scoped", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const path = "/institute/exams";
+    const nationalPath = path + "/national/" + denaExamId;
+    try {
+      const listing = await institute.get(path + "?" + new URLSearchParams({ search: "آزمون مؤسسه", status: "published" }));
+      expect(listing.status()).toBe(200);
+      const html = await listing.text();
+      expect(html).toContain(instituteExamId);
+      expect(html).toContain(nationalPath);
+      const empty = await institute.get(path + "?status=draft");
+      expect(empty.status()).toBe(200);
+      expect(await empty.text()).not.toContain("/institute/exams/" + instituteExamId);
+      expect((await institute.get(path + "?status=invalid")).status()).toBe(404);
+      const national = await institute.get(nationalPath);
+      expect(national.status()).toBe(200);
+      const metadata = await national.text();
+      expect(metadata).toContain("۲ سؤال");
+      expect(metadata).not.toContain("پاسخ درست");
+      expect((await institute.get(path + "/national/" + instituteExamId)).status()).toBe(404);
+      expect((await student.get(nationalPath)).status()).toBe(404);
+      expect((await provider.get(nationalPath)).status()).toBe(404);
+    } finally { await institute.dispose(); await student.dispose(); await provider.dispose(); }
+  });
+
+  test("institute deletes only unused own questions and preserves referenced snapshots", async ({ page }) => {
+    const institute = await client("institute");
+    const provider = await client("provider");
+    const student = await client("student");
+    const root = "/api/institute/question-bank";
+    const origin = { Origin: "http://localhost:3000" };
+    let id: string | undefined;
+    try {
+      const linked = await institute.delete(root + "/" + instituteExamQuestionId, { headers: origin });
+      expect(linked.status()).toBe(409);
+      expect(await linked.json()).toMatchObject({ error: "question_in_use" });
+      expect(await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.bankQuestionId, instituteExamQuestionId))).toHaveLength(1);
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, instituteExamQuestionId))).toHaveLength(1);
+      const created = await post(institute, root, { courseId, lessonAssetId: assetIds[0],
+        prompt: "پرسش آزمایشی بدون وابستگی چیست؟", options: ["یک", "دو", "سه", "چهار"], correctOption: 0 });
+      expect(created.status()).toBe(201);
+      id = (await created.json()).question.id as string;
+      const path = root + "/" + id;
+      expect((await institute.delete(path, { headers: { Origin: "https://attacker.invalid" } })).status()).toBe(403);
+      expect((await provider.delete(path, { headers: origin })).status()).toBe(404);
+      expect((await student.delete(path, { headers: origin })).status()).toBe(404);
+      expect((await institute.delete(root + "/" + denaExamQuestionIds[0], { headers: origin })).status()).toBe(404);
+      const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/institute/question-bank/" + id + "/edit");
+      await page.getByRole("button", { name: "حذف سؤال", exact: true }).click();
+      await page.getByRole("button", { name: "انصراف از حذف" }).click();
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id))).toHaveLength(1);
+      await page.getByRole("button", { name: "حذف سؤال", exact: true }).click();
+      const deleted = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "DELETE");
+      await page.getByRole("button", { name: "تأیید حذف سؤال" }).click();
+      expect((await deleted).status()).toBe(200);
+      await expect(page).toHaveURL("http://localhost:3000/institute/question-bank");
+      expect(await db.select().from(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id))).toHaveLength(0);
+      expect(await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, id),
+        eq(auditLogs.action, "institute.assessment.question.deleted")))).toHaveLength(1);
+      expect((await institute.delete(path, { headers: origin })).status()).toBe(404);
+    } finally {
+      if (id) {
+        await db.delete(auditLogs).where(and(eq(auditLogs.entityId, id), eq(auditLogs.actorId, users.institute)));
+        await db.delete(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id));
+      }
+      await institute.dispose(); await provider.dispose(); await student.dispose();
+    }
+  });
+
+  test("institute question bank filters exact course and lesson with literal search", async () => {
+    const institute = await client("institute");
+    const student = await client("student");
+    const provider = await client("provider");
+    const path = "/institute/question-bank";
+    const prompt = "پرسش آزمون مؤسسه چیست؟";
+    try {
+      const own = await institute.get(path + "?" + new URLSearchParams({ courseId, lessonId: assetIds[0], search: prompt }));
+      expect(own.status()).toBe(200);
+      expect(await own.text()).toContain(prompt);
+      const wrongLesson = await institute.get(path + "?" + new URLSearchParams({ courseId, lessonId: assetIds[1] }));
+      expect(wrongLesson.status()).toBe(200);
+      expect(await wrongLesson.text()).not.toContain(prompt);
+      const literal = await institute.get(path + "?" + new URLSearchParams({ search: "%" }));
+      expect(literal.status()).toBe(200);
+      expect(await literal.text()).not.toContain(prompt);
+      expect((await institute.get(path + "?courseId=invalid")).status()).toBe(404);
+      expect((await institute.get(path + "?search=a&search=b")).status()).toBe(404);
+      expect((await student.get(path)).status()).toBe(404);
+      expect((await provider.get(path)).status()).toBe(404);
+    } finally { await institute.dispose(); await student.dispose(); await provider.dispose(); }
+  });
+
   test("AI tutor enforces student access, blocks both exam types, and uses its starter corpus", async () => {
     const student = await client("student");
     const otherStudent = await client("other");
@@ -399,16 +577,176 @@ test.describe("student learning assessment lifecycle", () => {
     await student.dispose();
   });
 
-  test("student home surfaces published institute and Dena exams", async () => {
+  test("student home follows the Figma dashboard hierarchy and surfaces published exams", async () => {
     const student = await client("student");
     const home = await student.get("/student");
     expect(home.status()).toBe(200);
     const html = await home.text();
-    expect(html).toContain("آزمون‌های من");
+    expect(html).toContain("سلام،");
+    expect(html).toContain("معلم هوشمند");
+    expect(html).toContain("دوره‌های من");
+    expect(html).toContain("تمرین‌ها و آزمون‌ها");
     expect(html).toContain("آزمون هماهنگ دنا");
     expect(html).toContain("آزمون مؤسسه");
+    expect(html).toContain("مسیر رشد من");
+    expect(html).toContain("باشگاه نخبگان");
     expect(html).toContain("/student/assessments");
     await student.dispose();
+  });
+
+  test("student home remains usable at a narrow mobile viewport", async ({ page }) => {
+    const cookie = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const pair = cookie.split(";")[0];
+    const separator = pair.indexOf("=");
+    await page.context().addCookies([{
+      name: pair.slice(0, separator), value: pair.slice(separator + 1),
+      domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    await page.setViewportSize({ width: 1440, height: 1517 });
+    await page.goto("http://localhost:3000/student");
+    await expect(page.getByRole("heading", { name: "معلم هوشمند" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "دوره‌های من" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "تمرین‌ها و آزمون‌ها" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "مسیر رشد من" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "باشگاه نخبگان" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "نمای کلی یادگیری" })).toBeVisible();
+    const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "منوی دانش‌آموز" }) });
+    const desktopLogo = sidebar.getByRole("img", { name: "دنا", exact: true });
+    const sidebarBox = await sidebar.boundingBox();
+    const desktopLogoBox = await desktopLogo.boundingBox();
+    expect(sidebarBox).not.toBeNull();
+    expect(desktopLogoBox).not.toBeNull();
+    expect(Math.abs(desktopLogoBox!.x + desktopLogoBox!.width / 2 - sidebarBox!.x - sidebarBox!.width / 2)).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: test.info().outputPath("student-home-desktop.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const header = page.locator("header");
+    const mobileLogo = header.getByRole("img", { name: "دنا", exact: true });
+    await expect(mobileLogo).toHaveCSS("width", "88px");
+    const mobileNav = page.getByRole("navigation", { name: "منوی پایین دانش‌آموز" });
+    await expect(mobileNav).toBeVisible();
+    const navLinks = mobileNav.getByRole("link");
+    await expect(navLinks).toHaveCount(5);
+    await expect(navLinks.first()).toHaveAttribute("aria-current", "page");
+    const navBoxes = await navLinks.evaluateAll((links) => links.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x, width: box.width, height: box.height };
+    }));
+    for (const [index, box] of navBoxes.entries()) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.x + box.width / 2 - (390 - 12 - (index + 0.5) * 366 / 5))).toBeLessThanOrEqual(1);
+    }
+    await expect(navLinks.first().locator("svg")).toHaveCSS("width", "24px");
+    const main = page.locator("main");
+    const featured = main.locator('section[aria-labelledby="student-continue-course"]');
+    const next = main.locator('section[aria-labelledby="student-next-step"]');
+    const courseRow = main.locator('section[aria-labelledby="student-courses"] li').first();
+    await expect(featured).toBeVisible();
+    await expect(courseRow).toBeVisible();
+    await expect(courseRow).toHaveCSS("flex-direction", "row");
+    for (const section of [featured, next]) {
+      const action = section.getByRole("link").first();
+      await expect(action).toBeVisible();
+      const fillsActionRow = await action.evaluate((el) =>
+        Math.abs(el.getBoundingClientRect().width - el.parentElement!.getBoundingClientRect().width) <= 1);
+      expect(fillsActionRow).toBe(true);
+    }
+    const tutor = main.locator('section[aria-labelledby="student-ai-tutor"]');
+    const tutorAction = tutor.getByRole("link");
+    const tutorBody = tutor.locator("p").first();
+    await expect(tutorBody).toHaveCSS("line-height", "22px");
+    const tutorActionBox = await tutorAction.boundingBox();
+    const tutorActionRowBox = await tutorAction.locator("..").boundingBox();
+    expect(tutorActionBox).not.toBeNull();
+    expect(tutorActionRowBox).not.toBeNull();
+    expect(tutorActionBox!.width).toBeGreaterThanOrEqual(192);
+    expect(Math.abs(tutorActionBox!.x + tutorActionBox!.width - tutorActionRowBox!.x - tutorActionRowBox!.width)).toBeLessThanOrEqual(1);
+    const greeting = main.locator('section[aria-labelledby="student-home-greeting"]');
+    const greetingBox = await greeting.boundingBox();
+    const tutorBox = await tutor.boundingBox();
+    expect(greetingBox).not.toBeNull();
+    expect(tutorBox).not.toBeNull();
+    expect(Math.abs(tutorBox!.y - greetingBox!.y - greetingBox!.height - 16)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-home-mobile.png"),
+      fullPage: true, animations: "disabled",
+    });
+  });
+
+  test("elite club preserves unavailable membership and responsive support layout", async ({ page }) => {
+    const cookie = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const pair = cookie.split(";")[0];
+    const separator = pair.indexOf("=");
+    await page.context().addCookies([{
+      name: pair.slice(0, separator), value: pair.slice(separator + 1),
+      url: "http://localhost:3000",
+    }]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("http://localhost:3000/student/elite-club");
+    const main = page.locator("main");
+    const membership = main.locator('section[aria-labelledby="elite-membership-heading"]');
+    const support = main.locator('section[aria-labelledby="elite-support-heading"]');
+    const about = main.locator('section[aria-labelledby="elite-about-heading"]');
+    const cards = support.locator("section");
+    await expect(membership.getByText("وضعیت نامشخص", { exact: true })).toBeVisible();
+    await expect(membership.getByText("دسترسی عملیاتی باشگاه هنوز فعال نشده است")).toBeVisible();
+    await expect(main.getByText("عضو باشگاه", { exact: true })).toHaveCount(0);
+    await expect(cards).toHaveCount(4);
+    await expect(support.getByText("هنوز فعال نشده", { exact: true })).toHaveCount(4);
+    await expect(support.getByText("فعال", { exact: true })).toHaveCount(0);
+    for (const [index, slug] of ["educational-support", "teaching-support", "welfare-support", "business-support"].entries()) {
+      await expect(cards.nth(index).getByRole("link")).toHaveAttribute("href", "/student/elite-club/" + slug);
+    }
+    const desktopMembership = await membership.boundingBox();
+    const desktopAbout = await about.boundingBox();
+    expect(desktopMembership).not.toBeNull();
+    expect(desktopAbout).not.toBeNull();
+    expect(Math.abs(desktopMembership!.y - desktopAbout!.y)).toBeLessThanOrEqual(1);
+    expect(desktopMembership!.x).toBeGreaterThan(desktopAbout!.x);
+    const desktopGrid = await cards.nth(1).boundingBox();
+    const first = await cards.first().boundingBox();
+    expect(desktopGrid).not.toBeNull();
+    expect(first).not.toBeNull();
+    expect(Math.abs(first!.y - desktopGrid!.y)).toBeLessThanOrEqual(1);
+    expect(first!.x).toBeGreaterThan(desktopGrid!.x);
+    await page.screenshot({ path: test.info().outputPath("student-elite-desktop.png"), animations: "disabled" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileMembership = await membership.boundingBox();
+    const mobileSupport = await support.boundingBox();
+    const mobileAbout = await about.boundingBox();
+    expect(mobileMembership).not.toBeNull();
+    expect(mobileSupport).not.toBeNull();
+    expect(mobileAbout).not.toBeNull();
+    expect(Math.abs(mobileSupport!.y - mobileMembership!.y - mobileMembership!.height - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(mobileAbout!.y - mobileSupport!.y - mobileSupport!.height - 16)).toBeLessThanOrEqual(1);
+    const firstMobile = await cards.first().boundingBox();
+    const secondMobile = await cards.nth(1).boundingBox();
+    expect(firstMobile).not.toBeNull();
+    expect(secondMobile).not.toBeNull();
+    expect(Math.abs(firstMobile!.x - secondMobile!.x)).toBeLessThanOrEqual(1);
+    expect(secondMobile!.y).toBeGreaterThanOrEqual(firstMobile!.y + firstMobile!.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390.png"), animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390-full.png"), fullPage: true, animations: "disabled" });
   });
 
   test("student can start, answer, and submit an exam through the browser", async ({ page }) => {
@@ -422,12 +760,36 @@ test.describe("student learning assessment lifecycle", () => {
       url: "http://localhost:3000",
     }]);
 
-    await page.goto("http://localhost:3000/student/assessments");
+    await page.goto(`http://localhost:3000/student/assessments?courseId=${courseId}`);
+    await expect(page.getByRole("heading", { name: "آزمون مؤسسه" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "آزمون رابط کاربری" })).toHaveCount(0);
+    await page.getByLabel("دوره", { exact: true }).selectOption("");
+    await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
-    await card.getByRole("button", { name: "شروع آزمون" }).click();
+    await card.getByRole("link", { name: "مشاهده جزئیات و شروع آزمون" }).click();
+    await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}$`));
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await expect(page.getByRole("heading", { name: "راهنمای آزمون" })).toBeVisible();
+    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+      .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
+    expect(await attemptsForExam()).toHaveLength(0);
+    await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    const confirmation = page.getByRole("dialog", { name: "آماده‌ای آزمون را شروع کنی؟" });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole("button", { name: "بازگشت" }).click();
+    await expect(confirmation).not.toBeVisible();
+    expect(await attemptsForExam()).toHaveLength(0);
+    await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    const started = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/student/exams/${uiExamId}/attempts`) && response.request().method() === "POST");
+    await confirmation.getByRole("button", { name: "شروع آزمون", exact: true }).click();
+    expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
+    expect(await attemptsForExam()).toHaveLength(1);
     await expect(page.getByText("زمان باقی‌مانده:")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
 
     await page.getByRole("radio").first().click();
@@ -435,6 +797,25 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    const resultUrl = page.url();
+    await page.goto(`http://localhost:3000/student/exams/${uiExamId}`);
+    await expect(page.getByText("نتیجهٔ آخرین تلاش", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "دیدن نتیجه" }).click();
+    await expect(page).toHaveURL(resultUrl);
+    await page.goto("http://localhost:3000/student/assessments?status=done");
+    await page.locator("article").filter({ hasText: "آزمون رابط کاربری" }).getByRole("link", { name: "مشاهده نتیجهٔ آخرین تلاش" }).click();
+    await expect(page).toHaveURL(resultUrl);
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    await page.goto("http://localhost:3000/student/growth");
+    await page.getByRole("region", { name: "نتایج آزمون‌های برنامه‌ریزی‌شده" }).getByRole("link", { name: "مشاهده نتیجهٔ آزمون" }).click();
+    await expect(page).toHaveURL(resultUrl);
+    const other = await client("other");
+    expect((await other.get(`/student/assessments?courseId=${courseId}`)).status()).toBe(404);
+    expect((await other.get(`/student/exams/${instituteExamId}`)).status()).toBe(404);
+    expect((await other.get(new URL(resultUrl).pathname)).status()).toBe(404);
+    await other.dispose();
   });
 
   test("student completes a learning assessment and lesson review through the browser", async ({ page }) => {
@@ -604,10 +985,21 @@ test.describe("student learning assessment lifecycle", () => {
     const details = await other.get(attemptPath);
     expect(details.status()).toBe(200);
     const question = (await details.json()).questions[0] as { id: string };
+    const institute = await client("institute");
+    const rejectedEdit = await institute.put("/api/institute/exams/" + instituteExamId, {
+      data: { courseId, title: "تغییر غیرمجاز آزمون", instructions: "تغییر",
+        startsAt: new Date(Date.now() + 3_600_000).toISOString(), endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+        durationMinutes: 30, attemptLimit: 1, questionIds: [instituteExamQuestionId] },
+      headers: { Origin: "http://localhost:3000" },
+    });
+    expect(rejectedEdit.status()).toBe(409);
+    expect((await db.select({ id: assessmentExamQuestions.id }).from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, instituteExamId)))[0].id).toBe(question.id);
+    await institute.dispose();
 
     expect((await post(other, `/api/student/courses/${courseId}/cancel`, {})).status())
       .toBe(200);
     expect((await other.get(attemptPath)).status()).toBe(404);
+    expect((await other.get(`/student/exams/${instituteExamId}`)).status()).toBe(404);
     const save = await other.patch(`${attemptPath}/answers`, {
       data: { answers: [{ questionId: question.id, selectedOption: 0 }] },
       headers: { Origin: "http://localhost:3000" },
@@ -617,6 +1009,43 @@ test.describe("student learning assessment lifecycle", () => {
     const submit = await post(other, attemptPath, {});
     expect(submit.status()).toBe(409);
     expect(await submit.json()).toMatchObject({ error: "not_enrolled" });
+
+    // The existing independent-exam report policy is unchanged. Check
+    // consistent scoped reading and literal search for both report surfaces.
+    const report = await getExamReport(users.institute, "institute", instituteExamId);
+    expect(report?.attempts.some(row => row.id === attemptId)).toBe(true);
+    const literalReport = await getExamReport(users.institute, "institute", instituteExamId, { search: "%" });
+    expect(literalReport?.attempts).toEqual([]);
+    expect(literalReport?.summary).toEqual(report?.summary);
+    expect(await getExamReport(users.student, "institute", instituteExamId)).toBeNull();
+    expect(await getExamReport(users.institute, "institute", denaExamId)).toBeNull();
+    expect(await getExamReport(users.admin, "admin", instituteExamId)).toBeNull();
+    expect(await getExamReport(users.admin, "admin", denaExamId)).not.toBeNull();
+    expect(await getExamReport(users.institute, "institute", instituteExamId, {}, { pageSize: NaN })).toBeNull();
+    const reportClient = await client("institute");
+    const reportPath = "/institute/exams/" + instituteExamId;
+    const csvPath = "/api" + reportPath + "/report.csv";
+    try {
+      expect((await reportClient.get(reportPath)).status()).toBe(200);
+      const csv = await reportClient.get(csvPath);
+      expect(csv.status()).toBe(200);
+      expect(csv.headers()["cache-control"]).toContain("no-store");
+      const literalCsv = await reportClient.get(csvPath + "?search=%25");
+      expect(literalCsv.status()).toBe(200);
+      expect((await literalCsv.text()).trim().split(/\r?\n/)).toHaveLength(1);
+      await db.update(memberships).set({ status: "suspended" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      expect(await getExamReport(users.institute, "institute", instituteExamId)).toBeNull();
+      expect([401, 404]).toContain((await reportClient.get(csvPath)).status());
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+        eq(memberships.instituteId, instituteId),
+      ));
+      await reportClient.dispose();
+    }
     await db.delete(studentEnrollments).where(and(
       eq(studentEnrollments.studentUserId, users.other),
       eq(studentEnrollments.courseId, courseId),
@@ -975,7 +1404,13 @@ test.describe("student learning assessment lifecycle", () => {
         "این ارزیابی را با موفقیت تکمیل کرده‌اید. کلید پاسخ نمایش داده نمی‌شود.",
       )).toBeVisible();
       await expect(persistedCard.getByRole("radio")).toHaveCount(0);
-      await page.goto("http://localhost:3000/student/growth");
+      await expect(persistedCard.getByRole("link", { name: "بازگشت به دوره" })).toHaveAttribute("href", `/student/courses/${uiCourseId}`);
+      await persistedCard.getByRole("link", { name: "مشاهده مسیر رشد" }).click();
+      await expect(page).toHaveURL(/\/student\/growth$/);
+      const courseProgress = page.getByRole("region", { name: "پیشرفت دوره‌های من" });
+      await expect(courseProgress.getByRole("heading", { name: "دورهٔ مرورگر ارائه‌دهنده" })).toBeVisible();
+      await expect(courseProgress.getByRole("progressbar", { name: /دورهٔ مرورگر ارائه‌دهنده/ })).toHaveAttribute("aria-valuenow", "0");
+      await expect(courseProgress).toContainText("زمان تماشا، یادگیری یا نمرهٔ رسمی را اثبات نمی‌کند");
       const growthSeries = page.locator('section[aria-label="روندهای ارزیابی"]')
         .filter({ hasText: title });
       await expect(growthSeries.getByRole("heading", { name: title })).toBeVisible();
@@ -1129,7 +1564,11 @@ test.describe("student learning assessment lifecycle", () => {
         value: educatorCookie.split(";")[0].split("=").slice(1).join("="),
         domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
       }]);
+      const educatorViewport = page.viewportSize();
+      await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(`http://localhost:3000/account/independent-educator/courses/${independentCourseId}/assessments`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+      if (educatorViewport) await page.setViewportSize(educatorViewport);
       await expect(page.getByRole("heading", { name: "ساخت ارزیابی تازه" })).toBeVisible();
       await page.getByLabel("عنوان ارزیابی").fill("ارزیابی مرورگر همکار مستقل");
       await page.getByLabel("دستورالعمل").fill("پرسش را با توجه به محتوای درس پاسخ دهید.");
@@ -1440,6 +1879,33 @@ test.describe("student learning assessment lifecycle", () => {
     expect(otherGrowth.status()).toBe(200);
     expect(await otherGrowth.text()).not.toContain("ارزیابی فصل");
 
+    // A real submitted attempt must not be projected into either institute
+    // enrollment view, even as a bare ID, title or submission timestamp.
+    const [enrollment] = await db.select({ id: studentEnrollments.id })
+      .from(studentEnrollments).where(and(
+        eq(studentEnrollments.courseId, courseId),
+        eq(studentEnrollments.studentUserId, users.student),
+      ));
+    const [storedAttempt] = await db.select({ status: studentLearningAssessmentAttempts.status })
+      .from(studentLearningAssessmentAttempts).where(eq(studentLearningAssessmentAttempts.id, attemptId));
+    expect(storedAttempt.status).toBe("submitted");
+    const profile = await getInstituteEnrollmentProfile(users.institute, [instituteId], enrollment.id);
+    expect(profile?.growth).toBeTruthy();
+    expect(profile?.growth?.activities.every((activity) => activity.kind === "video")).toBe(true);
+    expect(JSON.stringify(profile)).not.toContain(attemptId);
+    expect(JSON.stringify(profile)).not.toContain("ارزیابی فصل");
+    for (const path of [
+      "/institute/students/enrollments/" + enrollment.id,
+      "/institute/learning?enrollmentId=" + enrollment.id,
+    ]) {
+      const response = await institute.get(path);
+      expect(response.status()).toBe(200);
+      const html = await response.text();
+      expect(html).not.toContain(attemptId);
+      expect(html).not.toContain("ارزیابی فصل");
+      expect(html).not.toContain("ارسال ارزیابی یادگیری");
+    }
+
     const submittedAttempt = (await (await student.get(
       `${basePath}/attempts/${attemptId}`)).json()).attempt;
     expect(submittedAttempt.missedLessonAssetIds).toHaveLength(2);
@@ -1505,7 +1971,9 @@ test.describe("student learning assessment lifecycle", () => {
     expect((await other.get(`${basePath}/attempts/${attemptId}`)).status()).toBe(404);
     const growthAfterCancellation = await other.get("/student/growth");
     expect(growthAfterCancellation.status()).toBe(200);
-    expect(await growthAfterCancellation.text()).not.toContain("ارزیابی فصل");
+    const cancelledGrowthHtml = await growthAfterCancellation.text();
+    expect(cancelledGrowthHtml).not.toContain("ارزیابی فصل");
+    expect(cancelledGrowthHtml).not.toContain(`/student/courses/${courseId}`);
     await other.dispose();
   });
 });

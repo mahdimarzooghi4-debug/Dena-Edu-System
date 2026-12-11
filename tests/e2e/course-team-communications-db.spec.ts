@@ -4,6 +4,10 @@ import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
 import {
+  assignInstituteCourseTeamMember, deactivateInstituteCourseTeamMember,
+  getInstituteCourseTeam, setInstituteCourseTeamSessionRequestPolicy,
+} from "../../src/server/institute/course-team";
+import {
   courseConversationMessages,
   courseConversations,
   courseTeamMembers,
@@ -212,15 +216,42 @@ test.describe("course team communication and problem-solving stay course-scoped"
       },
     )).status()).toBe(403);
 
-    const supporter = await institute.post(
+    const assignSupporter = () => institute.post(
       `/api/institute/courses/${courseId}/team`,
       {
         data: { memberUserId: users.supporter, role: "academic_supporter" },
         headers: origin,
       },
     );
-    expect(supporter.status()).toBe(201);
+    const [supporter, replay] = await Promise.all([assignSupporter(), assignSupporter()]);
+    expect([supporter.status(), replay.status()].sort()).toEqual([200, 201]);
     supporterTeamMemberId = (await supporter.json()).teamMemberId;
+    expect((await replay.json()).teamMemberId).toBe(supporterTeamMemberId);
+    expect(await db.select().from(courseTeamMembers).where(and(
+      eq(courseTeamMembers.courseId, courseId),
+      eq(courseTeamMembers.memberUserId, users.supporter),
+      eq(courseTeamMembers.role, "academic_supporter"),
+    ))).toHaveLength(1);
+
+    // Check the service boundary independently of HTTP session filtering.
+    await db.update(memberships).set({ status: "suspended" }).where(and(
+      eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+    ));
+    try {
+      expect(await getInstituteCourseTeam(users.institute, courseId)).toBeNull();
+      expect(await assignInstituteCourseTeamMember(users.institute, courseId, {
+        memberUserId: users.supporter, role: "academic_supporter",
+      })).toBeNull();
+      expect(await deactivateInstituteCourseTeamMember(users.institute, courseId, supporterTeamMemberId)).toBeNull();
+      expect(await setInstituteCourseTeamSessionRequestPolicy(users.institute, courseId, supporterTeamMemberId, true)).toBeNull();
+      const [unchanged] = await db.select().from(courseTeamMembers)
+        .where(eq(courseTeamMembers.id, supporterTeamMemberId));
+      expect(unchanged).toMatchObject({ status: "active", studentSessionRequestsEnabled: false });
+    } finally {
+      await db.update(memberships).set({ status: "active" }).where(and(
+        eq(memberships.userId, users.institute), eq(memberships.role, "institute"),
+      ));
+    }
 
     const otherSupporter = await institute.post(
       `/api/institute/courses/${courseId}/team`,
@@ -260,6 +291,36 @@ test.describe("course team communication and problem-solving stay course-scoped"
     ]);
     expect(supporterMemberships).toHaveLength(0);
     expect(counselorMemberships).toHaveLength(0);
+    const teachers = await institute.get("/institute/instructors?" + new URLSearchParams({ query: "مدرس آزمون", status: "active" }));
+    expect(teachers.status()).toBe(200);
+    const teacherHtml = await teachers.text();
+    expect(teacherHtml).toContain("مدرس آزمون");
+    expect(teacherHtml).toContain(`/institute/courses/${courseId}#institute-course-team`);
+    expect(teacherHtml).not.toContain("پشتیبان آزمون");
+    expect(teacherHtml).not.toContain(users.teacher + "@example.test");
+    const instructorPath = "/institute/instructors/" + teacherTeamMemberId;
+    expect(teacherHtml).toContain(instructorPath);
+    const instructorDetail = await institute.get(instructorPath);
+    expect(instructorDetail.status()).toBe(200);
+    const instructorHtml = await instructorDetail.text();
+    expect(instructorHtml).toContain("مدرس آزمون");
+    expect(instructorHtml).toContain("جزئیات انتساب مدرس");
+    expect(instructorHtml).toContain("انتساب فعال");
+    expect(instructorHtml).not.toContain(users.teacher + "@example.test");
+    expect(instructorHtml).not.toContain("پشتیبان آزمون");
+    expect((await institute.get("/institute/instructors/" + supporterTeamMemberId)).status()).toBe(404);
+    expect((await institute.get("/institute/instructors/" + randomUUID())).status()).toBe(404);
+    expect((await provider.get(instructorPath)).status()).toBe(404);
+    const supporters = await institute.get("/institute/academic-supporters");
+    expect(supporters.status()).toBe(200);
+    const supporterHtml = await supporters.text();
+    expect(supporterHtml).toContain("پشتیبان آزمون");
+    expect(supporterHtml).not.toContain("مدرس آزمون");
+    expect(supporterHtml).not.toContain(users.supporter + "@example.test");
+    expect((await provider.get("/institute/instructors")).status()).toBe(404);
+    expect((await provider.get("/institute/academic-supporters")).status()).toBe(404);
+    expect((await institute.get("/institute/instructors?status=active&status=inactive")).status()).toBe(404);
+    expect((await institute.get("/institute/academic-supporters?cursor=invalid")).status()).toBe(404);
 
     await provider.dispose();
     await institute.dispose();
@@ -398,6 +459,17 @@ test.describe("course team communication and problem-solving stay course-scoped"
     expect(studentPayload).toContain("پیامت را دریافت کردم.");
     expect(studentPayload).not.toContain(users.supporter);
     expect(studentPayload).not.toContain(`${users.supporter}@example.test`);
+    const listPage = "/student/courses/" + courseId + "/conversations";
+    const threadPage = "/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/conversation";
+    const listHtml = await student.get(listPage);
+    expect(listHtml.status()).toBe(200);
+    expect(await listHtml.text()).toContain("دوره آزمون ارتباط تیم آموزشی");
+    expect((await otherStudent.get(listPage)).status()).toBe(404);
+    const threadHtml = await student.get(threadPage);
+    expect(threadHtml.status()).toBe(200);
+    expect(await threadHtml.text()).toContain("دوره آزمون ارتباط تیم آموزشی");
+    expect((await otherStudent.get(threadPage)).status()).toBe(404);
+    expect((await student.get(threadPage.replace(supporterTeamMemberId, teacherTeamMemberId))).status()).toBe(404);
 
     await student.dispose();
     await otherStudent.dispose();
@@ -422,7 +494,11 @@ test.describe("course team communication and problem-solving stay course-scoped"
 
     await page.goto(`http://localhost:3000/student/courses/${courseId}`);
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await page.getByRole("link", { name: "مشاهده گفت‌وگو" }).click();
+    await expect(page.getByRole("region", { name: "پیام‌های گفت‌وگو" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
 
     const message = "برای ادامهٔ درس از رابط دانش‌آموز پیام می‌فرستم.";
     await page.getByLabel("پیام خود را بنویسید").fill(message);
@@ -439,6 +515,11 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await supporter.dispose();
 
     await page.reload();
+    await expect(page.getByText(reply)).toBeVisible();
+    await page.getByRole("link", { name: "همه گفت‌وگوهای همین دوره" }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await expect(page.getByText("دوره آزمون ارتباط تیم آموزشی", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
     await expect(page.getByText(reply)).toBeVisible();
   });
 
@@ -547,6 +628,10 @@ test.describe("course team communication and problem-solving stay course-scoped"
     });
     expect(held.status()).toBe(200);
     expect((await held.json()).status).toBe("held");
+    const detailPath = "/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId;
+    expect((await student.get(detailPath)).status()).toBe(200);
+    expect((await otherStudent.get(detailPath)).status()).toBe(404);
+    expect((await student.get(detailPath.replace(supporterTeamMemberId, counselorTeamMemberId))).status()).toBe(404);
 
     await student.dispose();
     await otherStudent.dispose();
@@ -574,12 +659,17 @@ test.describe("course team communication and problem-solving stay course-scoped"
     await page.goto(`http://localhost:3000/student/courses/${courseId}`);
     await page.getByRole("link", { name: /پشتیبان آزمون/ }).click();
 
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("link", { name: "درخواست رفع اشکال" }).click();
+    await expect(page.getByRole("heading", { name: "درخواست جلسه رفع اشکال", exact: true, level: 2 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const subject = "پیگیری رفع اشکال از رابط دانش‌آموز";
     const description = "برای حل تمرین‌های پایانی راهنمایی می‌خواهم.";
     await page.getByLabel("موضوع درخواست").fill(subject);
     await page.getByLabel("توضیح کوتاه").fill(description);
     await page.getByRole("button", { name: "ثبت درخواست" }).click();
     await expect(page.getByText("درخواست جلسه ثبت شد.")).toBeVisible();
+    await page.getByRole("link", { name: "بازگشت به جلسات رفع اشکال" }).click();
     const requestCard = page.locator("li").filter({ hasText: subject });
     await expect(requestCard).toContainText(description);
     await expect(requestCard).toContainText("ثبت‌شده");
@@ -628,6 +718,11 @@ test.describe("course team communication and problem-solving stay course-scoped"
     const studentCards = page.locator("li").filter({ hasText: subject });
     await expect(studentCards.nth(0)).toContainText("تعیین جلسه");
     await expect(studentCards.nth(1)).toContainText("برگزارش‌شده");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await studentCards.nth(1).getByRole("link", { name: subject }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+    await expect(page.getByText("برگزارش‌شده", { exact: true })).toBeVisible();
   });
 
   test("deactivation immediately closes both messaging and session capability", async () => {
@@ -640,10 +735,12 @@ test.describe("course team communication and problem-solving stay course-scoped"
       { headers: origin },
     );
     expect(removed.status()).toBe(200);
+    expect((await student.get("/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId)).status()).toBe(404);
 
     const studentConversation =
       `/api/student/courses/${courseId}/team/${supporterTeamMemberId}/conversation`;
     expect((await student.get(studentConversation)).status()).toBe(404);
+    expect((await student.get(studentConversation.replace("/api", ""))).status()).toBe(404);
     expect((await student.post(studentConversation, {
       data: { body: "نباید بعد از پایان assignment ارسال شود" },
       headers: origin,
@@ -708,6 +805,7 @@ test.describe("course team communication and problem-solving stay course-scoped"
     expect([201, 404]).toContain(messageDuringCancellation.status());
     expect([201, 404]).toContain(requestDuringCancellation.status());
     expect(cancelled.status()).toBe(200);
+    expect((await student.get("/student/courses/" + courseId + "/team/" + supporterTeamMemberId + "/problem-solving/sessions/" + problemSessionId)).status()).toBe(404);
     const messagesAfterCancellation = await db.select({ id: courseConversationMessages.id })
       .from(courseConversationMessages).innerJoin(courseConversations,
         eq(courseConversations.id, courseConversationMessages.conversationId))

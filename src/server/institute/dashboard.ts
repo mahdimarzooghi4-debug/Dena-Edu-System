@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "../../db";
 import {
   courseLearningAssessments, coursePracticeQuestions, courses,
-  independentEducatorProfiles, privateMediaAssets,
+  independentEducatorProfiles, memberships, privateMediaAssets,
   providerInstituteCollaborations, studentEnrollments, supervisionGrants,
   verifiedEntities,
 } from "../../db/schema";
@@ -43,7 +43,8 @@ export function decodeInstituteCourseCursor(token: string) {
 
 /** A limited overview, not an approval grant or access to student identities. */
 export async function getInstituteDashboardCourses(
-  instituteIds: readonly string[], cursorToken?: string,
+  actorUserId: string, instituteIds: readonly string[], cursorToken?: string,
+  filters: { query?: string; status?: "draft" | "published" | "archived" } = {},
 ) {
   if (!instituteIds.length) {
     return { courses: [], hasMore: false, nextCursor: null, invalidCursor: false };
@@ -52,118 +53,129 @@ export async function getInstituteDashboardCourses(
   if (cursorToken && !cursor) {
     return { courses: [], hasMore: false, nextCursor: null, invalidCursor: true };
   }
-  const db = getDb();
-  const rows = await db.select({
-    courseId: courses.id,
-    title: courses.title,
-    ownerType: courses.ownerType,
-    providerName: instituteDashboardProvider.name,
-    independentEducatorName: independentEducatorProfiles.displayName,
-    instituteName: instituteDashboardInstitute.name,
-    providerCollaborationApproved: sql<boolean>`exists (
-      select 1 from ${providerInstituteCollaborations}
-      where ${providerInstituteCollaborations.providerId} = ${courses.providerId}
-        and ${providerInstituteCollaborations.instituteId} = ${courses.responsibleInstituteId}
-        and ${providerInstituteCollaborations.status} = 'approved'
-    )`,
-    supervisionStatus: supervisionGrants.status,
-    publicationStatus: courses.publicationStatus,
-    requestedAt: supervisionGrants.requestedAt,
-  }).from(supervisionGrants).innerJoin(courses, and(
-    eq(courses.id, supervisionGrants.courseId),
-    eq(courses.ownerType, supervisionGrants.ownerType),
-    eq(courses.responsibleInstituteId, supervisionGrants.instituteId),
-  )).leftJoin(instituteDashboardProvider, and(
-    eq(instituteDashboardProvider.id, courses.providerId),
-    eq(instituteDashboardProvider.role, "provider"),
-  )).leftJoin(independentEducatorProfiles, eq(
-    independentEducatorProfiles.id, courses.independentEducatorProfileId,
-  )).innerJoin(instituteDashboardInstitute, and(
-    eq(instituteDashboardInstitute.id, courses.responsibleInstituteId),
-    eq(instituteDashboardInstitute.role, "institute"),
-  )).where(and(
-    inArray(supervisionGrants.instituteId, [...instituteIds]),
-    ...(cursor ? [or(
-      lt(supervisionGrants.requestedAt, cursor.requestedAt),
-      and(
-        eq(supervisionGrants.requestedAt, cursor.requestedAt),
-        gt(courses.id, cursor.courseId),
+  return getDb().transaction(async (db) => {
+    const rows = await db.select({
+      courseId: courses.id,
+      title: courses.title,
+      ownerType: courses.ownerType,
+      providerName: instituteDashboardProvider.name,
+      independentEducatorName: independentEducatorProfiles.displayName,
+      instituteName: instituteDashboardInstitute.name,
+      providerCollaborationApproved: sql<boolean>`exists (
+        select 1 from ${providerInstituteCollaborations}
+        where ${providerInstituteCollaborations.providerId} = ${courses.providerId}
+          and ${providerInstituteCollaborations.instituteId} = ${courses.responsibleInstituteId}
+          and ${providerInstituteCollaborations.status} = 'approved'
+      )`,
+      supervisionStatus: supervisionGrants.status,
+      publicationStatus: courses.publicationStatus,
+      requestedAt: supervisionGrants.requestedAt,
+    }).from(supervisionGrants).innerJoin(courses, and(
+      eq(courses.id, supervisionGrants.courseId),
+      eq(courses.ownerType, supervisionGrants.ownerType),
+      eq(courses.responsibleInstituteId, supervisionGrants.instituteId),
+    )).leftJoin(instituteDashboardProvider, and(
+      eq(instituteDashboardProvider.id, courses.providerId),
+      eq(instituteDashboardProvider.role, "provider"),
+    )).leftJoin(independentEducatorProfiles, eq(
+      independentEducatorProfiles.id, courses.independentEducatorProfileId,
+    )).innerJoin(instituteDashboardInstitute, and(
+      eq(instituteDashboardInstitute.id, courses.responsibleInstituteId),
+      eq(instituteDashboardInstitute.role, "institute"),
+    )).where(and(
+      inArray(supervisionGrants.instituteId, [...instituteIds]),
+      sql<boolean>`exists (select 1 from ${memberships}
+        where ${memberships.userId} = ${actorUserId}
+          and ${memberships.role} = 'institute'
+          and ${memberships.status} = 'active'
+          and ${memberships.instituteId} = ${supervisionGrants.instituteId})`,
+      ...(filters.query ? [sql<boolean>`strpos(lower(${courses.title}), lower(${filters.query})) > 0`] : []),
+      ...(filters.status ? [eq(courses.publicationStatus, filters.status)] : []),
+      ...(cursor ? [or(
+        lt(supervisionGrants.requestedAt, cursor.requestedAt),
+        and(
+          eq(supervisionGrants.requestedAt, cursor.requestedAt),
+          gt(courses.id, cursor.courseId),
+        ),
+      )!] : []),
+    ))
+      .orderBy(desc(supervisionGrants.requestedAt), asc(courses.id))
+      .limit(21);
+    const visible = rows.slice(0, 20);
+    if (!visible.length) {
+      return { courses: [], hasMore: false, nextCursor: null, invalidCursor: false };
+    }
+    const courseIds = visible.map((course) => course.courseId);
+    const approvedCourseIds = visible.filter((course) => course.supervisionStatus === "approved")
+      .map((course) => course.courseId);
+    // Query only course IDs already validated against the live institute scope.
+    // Keep counts separate from question rows to prevent multiplication.
+    // Student attempts, notes, question text/answer and storage keys are absent.
+    const [assetRows, questionRows, assessmentRows, enrollmentRows] = await Promise.all([
+      db.select({
+        courseId: privateMediaAssets.courseId,
+        readyVideos: count(privateMediaAssets.id),
+      }).from(privateMediaAssets).where(and(
+        inArray(privateMediaAssets.courseId, courseIds),
+        eq(privateMediaAssets.status, "ready"),
+      )).groupBy(privateMediaAssets.courseId),
+      db.select({
+        courseId: coursePracticeQuestions.courseId,
+        reviewStatus: coursePracticeQuestions.reviewStatus,
+      }).from(coursePracticeQuestions).where(
+        inArray(coursePracticeQuestions.courseId, courseIds),
       ),
-    )!] : []),
-  ))
-    .orderBy(desc(supervisionGrants.requestedAt), asc(courses.id))
-    .limit(21);
-  const visible = rows.slice(0, 20);
-  if (!visible.length) {
-    return { courses: [], hasMore: false, nextCursor: null, invalidCursor: false };
-  }
-  const courseIds = visible.map((course) => course.courseId);
-  // Query only course IDs already validated against the live institute scope.
-  // Keep counts separate from question rows to prevent multiplication.
-  // Student attempts, notes, question text/answer and storage keys are absent.
-  const [assetRows, questionRows, assessmentRows, enrollmentRows] = await Promise.all([
-    db.select({
-      courseId: privateMediaAssets.courseId,
-      readyVideos: count(privateMediaAssets.id),
-    }).from(privateMediaAssets).where(and(
-      inArray(privateMediaAssets.courseId, courseIds),
-      eq(privateMediaAssets.status, "ready"),
-    )).groupBy(privateMediaAssets.courseId),
-    db.select({
-      courseId: coursePracticeQuestions.courseId,
-      reviewStatus: coursePracticeQuestions.reviewStatus,
-    }).from(coursePracticeQuestions).where(
-      inArray(coursePracticeQuestions.courseId, courseIds),
-    ),
-    db.select({
-      courseId: courseLearningAssessments.courseId,
-      reviewStatus: courseLearningAssessments.reviewStatus,
-      total: count(),
-    }).from(courseLearningAssessments).where(
-      inArray(courseLearningAssessments.courseId, courseIds),
-    ).groupBy(courseLearningAssessments.courseId,
-      courseLearningAssessments.reviewStatus),
-    db.select({
-      courseId: studentEnrollments.courseId,
-      activeEnrollmentCount: count(studentEnrollments.id),
-    }).from(studentEnrollments).where(and(
-      inArray(studentEnrollments.courseId, courseIds),
-      eq(studentEnrollments.status, "active"),
-    )).groupBy(studentEnrollments.courseId),
-  ]);
-  const readyByCourse = new Map(assetRows.map((row) =>
-    [row.courseId, row.readyVideos] as const));
-  const enrollmentCountByCourse = new Map(enrollmentRows.map((row) =>
-    [row.courseId, row.activeEnrollmentCount] as const));
-  const reviewByCourse = new Map(questionRows.map((row) =>
-    [row.courseId, row.reviewStatus] as const));
-  const assessmentsByCourse = new Map<string, {
-    pending: number;
-    approved: number;
-    rejected: number;
-  }>();
-  for (const row of assessmentRows) {
-    const counts = assessmentsByCourse.get(row.courseId) ?? {
-      pending: 0, approved: 0, rejected: 0,
-    };
-    counts[row.reviewStatus] = row.total;
-    assessmentsByCourse.set(row.courseId, counts);
-  }
-  return {
-    courses: visible.map((course) => ({
-      ...course,
-      readyVideos: readyByCourse.get(course.courseId) ?? 0,
-      activeEnrollmentCount: enrollmentCountByCourse.get(course.courseId) ?? 0,
-      practiceReviewStatus: reviewByCourse.get(course.courseId) ??
-        ("not_created" as const),
-      learningAssessmentReviews: assessmentsByCourse.get(course.courseId) ?? {
+      db.select({
+        courseId: courseLearningAssessments.courseId,
+        reviewStatus: courseLearningAssessments.reviewStatus,
+        total: count(),
+      }).from(courseLearningAssessments).where(
+        inArray(courseLearningAssessments.courseId, courseIds),
+      ).groupBy(courseLearningAssessments.courseId,
+        courseLearningAssessments.reviewStatus),
+      approvedCourseIds.length ? db.select({
+        courseId: studentEnrollments.courseId,
+        activeEnrollmentCount: count(studentEnrollments.id),
+      }).from(studentEnrollments).where(and(
+        inArray(studentEnrollments.courseId, approvedCourseIds),
+        eq(studentEnrollments.status, "active"),
+      )).groupBy(studentEnrollments.courseId) : Promise.resolve([]),
+    ]);
+    const readyByCourse = new Map(assetRows.map((row) =>
+      [row.courseId, row.readyVideos] as const));
+    const enrollmentCountByCourse = new Map(enrollmentRows.map((row) =>
+      [row.courseId, row.activeEnrollmentCount] as const));
+    const reviewByCourse = new Map(questionRows.map((row) =>
+      [row.courseId, row.reviewStatus] as const));
+    const assessmentsByCourse = new Map<string, {
+      pending: number;
+      approved: number;
+      rejected: number;
+    }>();
+    for (const row of assessmentRows) {
+      const counts = assessmentsByCourse.get(row.courseId) ?? {
         pending: 0, approved: 0, rejected: 0,
-      },
-    })),
-    hasMore: rows.length > 20,
-    nextCursor: rows.length > 20
-      ? encodeInstituteCourseCursor(visible[visible.length - 1]!)
-      : null,
-    invalidCursor: false,
-  };
+      };
+      counts[row.reviewStatus] = row.total;
+      assessmentsByCourse.set(row.courseId, counts);
+    }
+    return {
+      courses: visible.map((course) => ({
+        ...course,
+        readyVideos: readyByCourse.get(course.courseId) ?? 0,
+        activeEnrollmentCount: course.supervisionStatus === "approved"
+          ? enrollmentCountByCourse.get(course.courseId) ?? 0 : null,
+        practiceReviewStatus: reviewByCourse.get(course.courseId) ??
+          ("not_created" as const),
+        learningAssessmentReviews: assessmentsByCourse.get(course.courseId) ?? {
+          pending: 0, approved: 0, rejected: 0,
+        },
+      })),
+      hasMore: rows.length > 20,
+      nextCursor: rows.length > 20
+        ? encodeInstituteCourseCursor(visible[visible.length - 1]!)
+        : null,
+      invalidCursor: false,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

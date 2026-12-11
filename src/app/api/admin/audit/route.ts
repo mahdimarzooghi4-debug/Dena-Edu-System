@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
   }
 
   const cursor = new URL(request.url).searchParams.get("cursor") ?? undefined;
-  const result = await getRecentAuditLogs(cursor);
+  const result = await getRecentAuditLogs(actor.userId, cursor);
+  if (!result) return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
   if (result.invalidCursor) return NextResponse.json({ error: "Invalid cursor" }, {
     status: 400, headers: noStore,
   });

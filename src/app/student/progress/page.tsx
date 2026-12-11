@@ -30,9 +30,9 @@ export default async function StudentProgressPage() {
 
       <section className="rounded-[20px] bg-dena-lavender px-6 py-7 md:px-8">
         <p className="text-sm font-bold text-dena-brand">پیگیری شخصی یادگیری</p>
-        <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
+        <h2 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
           ویدئوهایی که خودت انجام‌شده علامت زده‌ای
-        </h1>
+        </h2>
         <p className="mt-2 max-w-3xl text-sm leading-8">
           این شمارش از علامت‌های واقعی حساب تو می‌آید و فقط ویدئوهای آمادهٔ
           دوره‌هایی را شامل می‌شود که در حال حاضر به آن‌ها دسترسی داری.
@@ -45,7 +45,8 @@ export default async function StudentProgressPage() {
           note="فقط دوره‌های نمایش‌داده‌شده در همین صفحه">
           نمای کلی علامت‌های شخصی
         </SectionHeading>
-        <Card className="max-w-md">
+        <div className="grid gap-4 md:grid-cols-2">
+        <Card className="min-w-0 rounded-[20px]">
           <p className="text-sm text-dena-muted">
             ویدئوهای علامت‌خورده از ویدئوهای آمادهٔ قابل دسترس
           </p>
@@ -71,6 +72,7 @@ export default async function StudentProgressPage() {
             این شمار نمرهٔ رسمی یا گواهی آموزشی نیست.
           </p>
         </Card>
+        </div>
       </section>
 
       <section aria-labelledby="my-progress-courses" className="space-y-4">
@@ -94,7 +96,7 @@ export default async function StudentProgressPage() {
           <ul className="grid gap-4 md:grid-cols-2">
             {overview.courses.map((course) => (
               <li key={course.courseId}
-                className="space-y-4 rounded-2xl border border-dena-border bg-white p-6">
+                className="min-w-0 space-y-4 break-words rounded-2xl border border-dena-border bg-white p-5">
                 <h2 className="text-lg font-extrabold leading-8">
                   {course.title}
                 </h2>

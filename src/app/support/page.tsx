@@ -7,6 +7,7 @@ import { TicketCreateForm } from "../../components/support/ticket-create-form";
 import { SupportNotifications } from "../../components/support/support-notifications";
 import { getServerAccessContext } from "../../server/access/actor";
 import { listRequesterTechnicalSupportTickets } from "../../server/support/tickets";
+import { StudentShell } from "../../components/student/student-shell";
 import { DenaPublicLayout } from "../../components/marketing/dena-site-shell";
 
 export const runtime = "nodejs";
@@ -30,12 +31,12 @@ export default async function SupportPage({
   if (result.invalidCursor) redirect("/support");
   const { tickets } = result;
 
-  return (
-    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">
+  const studentView = actor.memberships.some((membership) => membership.role === "student");
+  const content = (
       <div className="mx-auto max-w-4xl space-y-7">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-dena-deep">پشتیبانی فنی دنا</h1>
+            {studentView ? <h2 className="text-2xl font-extrabold text-dena-deep">پشتیبانی فنی دنا</h2> : <h1 className="text-2xl font-extrabold text-dena-deep">پشتیبانی فنی دنا</h1>}
             <p className="mt-2 text-sm leading-7 text-dena-muted">درخواست‌های فنی این حساب در یک گفت‌وگوی خصوصی پیگیری می‌شوند.</p>
           </div>
           <Link href="/account" className={buttonClassName("secondary")}>
@@ -52,12 +53,12 @@ export default async function SupportPage({
           {tickets.length === 0 ? (
             <Card><p className="text-sm leading-7 text-dena-muted">هنوز درخواستی ثبت نشده است.</p></Card>
           ) : tickets.map((ticket) => (
-            <Card key={ticket.id}>
+            <Card key={ticket.id} className="min-w-0 break-words rounded-[20px] p-4 md:p-5">
               <Link href={`/support/${ticket.id}`} className="font-bold text-dena-brand underline-offset-4 hover:underline">
                 {ticket.subject}
               </Link>
               <p className="mt-2 text-xs text-dena-muted">
-                {statusLabels[ticket.status] ?? "نامشخص"} · آخرین به‌روزرسانی: {ticket.updatedAt.toLocaleString("fa-IR")}
+                {statusLabels[ticket.status] ?? "نامشخص"} · آخرین به‌روزرسانی: {ticket.updatedAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
               </p>
               <p className="mt-1 text-xs text-dena-muted">
                 مهلت پاسخ: {ticket.firstRespondedAt ? "پاسخ داده شده" : ticket.firstResponseDueAt.toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })}
@@ -80,8 +81,9 @@ export default async function SupportPage({
           </nav>
         </section>
       </div>
-    </main>
   );
+  return studentView ? <StudentShell active="support" title="پشتیبانی آنلاین">{content}</StudentShell> :
+    <main id="main-content" className="min-h-screen bg-dena-bg px-5 py-8 md:px-8">{content}</main>;
 }
 
 function PublicSupportPage() {

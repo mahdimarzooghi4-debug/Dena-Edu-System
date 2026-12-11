@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../db";
 import {
@@ -68,8 +68,13 @@ export class ExamManagementError extends Error {
     "attempt_limit" | "attempt_unavailable" | "attempt_closed") { super(kind); }
 }
 
-export async function getInstituteExams(userId: string) {
-  const scopes = await getDb().select({ id: verifiedEntities.id })
+export type InstituteExamListStatus = "all" | "draft" | "published" | "completed" | "cancelled";
+
+export async function getInstituteExams(userId: string, filters: {
+  search?: string; status?: InstituteExamListStatus; nationalId?: string; asOf?: Date;
+} = {}) {
+  const db = getDb();
+  const scopes = await db.select({ id: verifiedEntities.id })
     .from(memberships).innerJoin(verifiedEntities, and(
       eq(verifiedEntities.id, memberships.instituteId),
       eq(verifiedEntities.role, "institute"),
@@ -79,32 +84,48 @@ export async function getInstituteExams(userId: string) {
     ));
   const ids = scopes.map((scope) => scope.id);
   if (!ids.length) return { exams: [], denaExams: [] };
+  const now = filters.asOf ?? new Date();
+  const status = filters.status;
+  const statusCondition = status === "completed" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} <= ${now.toISOString()}::timestamptz`)
+    : status === "published" ? and(eq(assessmentExams.status, "published"), sql`${assessmentExams.endsAt} > ${now.toISOString()}::timestamptz`)
+    : status === "draft" || status === "cancelled" ? eq(assessmentExams.status, status) : undefined;
+  const questionCount = sql<number>`count(${assessmentExamQuestions.id})`.mapWith(Number);
   const [exams, denaExams] = await Promise.all([
-    getDb().select({
+    db.select({
       id: assessmentExams.id, title: assessmentExams.title,
       startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
       durationMinutes: assessmentExams.durationMinutes,
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
-      courseTitle: courses.title,
-      questionCount: assessmentExamQuestions.id,
+      courseTitle: courses.title, questionCount,
     }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
       .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "institute_planned"),
-        inArray(assessmentExams.ownerId, ids)))
+        inArray(assessmentExams.ownerId, ids),
+        sql<boolean>`exists (select 1 from ${memberships}
+          where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+            and ${memberships.status} = 'active' and ${memberships.instituteId} = ${assessmentExams.ownerId})`,
+        filters.search ? sql<boolean>`strpos(lower(${assessmentExams.title}), lower(${filters.search})) > 0` : undefined,
+        statusCondition))
+      .groupBy(assessmentExams.id, courses.title)
       .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(200),
-    getDb().select({
+    db.select({
       id: assessmentExams.id, title: assessmentExams.title,
       startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
       durationMinutes: assessmentExams.durationMinutes, status: assessmentExams.status,
-      questionCount: assessmentExamQuestions.id,
+      questionCount,
     }).from(assessmentExams)
       .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
       .where(and(eq(assessmentExams.examType, "dena_coordinated"),
         eq(assessmentExams.ownerId, DENA_ASSESSMENT_OWNER_ID),
-        eq(assessmentExams.status, "published")))
-      .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(100),
+        eq(assessmentExams.status, "published"),
+        filters.nationalId ? eq(assessmentExams.id, filters.nationalId) : undefined,
+        sql<boolean>`exists (select 1 from ${memberships}
+          where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+            and ${memberships.status} = 'active')`))
+      .groupBy(assessmentExams.id)
+      .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(filters.nationalId ? 1 : 100),
   ]);
-  return { exams: collapseCount(exams), denaExams: collapseCount(denaExams) };
+  return { exams, denaExams };
 }
 
 export async function getDenaExams(userId: string) {
@@ -117,134 +138,143 @@ export async function getDenaExams(userId: string) {
     startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
     durationMinutes: assessmentExams.durationMinutes,
     attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
-    questionCount: assessmentExamQuestions.id,
+    questionCount: sql<number>`count(${assessmentExamQuestions.id})`.mapWith(Number),
   }).from(assessmentExams)
     .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
     .where(and(eq(assessmentExams.examType, "dena_coordinated"),
       eq(assessmentExams.ownerId, DENA_ASSESSMENT_OWNER_ID)))
+    .groupBy(assessmentExams.id)
     .orderBy(desc(assessmentExams.startsAt), asc(assessmentExams.id)).limit(200);
-  return { exams: collapseCount(exams) };
+  return { exams };
 }
 
 export async function getExamReport(
   userId: string, role: "admin" | "institute", examId: string,
   query: ExamReportQuery = {}, options: { pageSize?: number } = {},
 ) {
-  const db = getDb();
-  let exam: {
-    id: string; title: string; examType: "institute_planned" | "dena_coordinated";
-    status: "draft" | "published" | "cancelled"; startsAt: Date; endsAt: Date;
-    durationMinutes: number; attemptLimit: number; courseTitle: string | null;
-  } | undefined;
-  if (role === "admin") {
-    const [admin] = await db.select({ id: memberships.id }).from(memberships)
-      .where(and(eq(memberships.userId, userId), eq(memberships.role, "admin"),
-        eq(memberships.status, "active"))).limit(1);
-    if (!admin) return null;
-    const [row] = await db.select({
-      id: assessmentExams.id, title: assessmentExams.title,
-      examType: assessmentExams.examType, status: assessmentExams.status,
-      startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
-      durationMinutes: assessmentExams.durationMinutes,
-      attemptLimit: assessmentExams.attemptLimit, courseTitle: sql.raw("NULL").mapWith({
-        mapFromDriverValue: (value) => value === null ? null : String(value),
-      }),
-    }).from(assessmentExams).where(and(
-      eq(assessmentExams.id, examId),
-      eq(assessmentExams.examType, "dena_coordinated"),
-    )).limit(1);
-    exam = row;
-  } else {
-    const rows = await db.select({
-      id: assessmentExams.id, title: assessmentExams.title,
-      examType: assessmentExams.examType, status: assessmentExams.status,
-      startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
-      durationMinutes: assessmentExams.durationMinutes,
-      attemptLimit: assessmentExams.attemptLimit, courseTitle: courses.title,
-    }).from(assessmentExams).innerJoin(memberships, and(
-      eq(memberships.instituteId, assessmentExams.ownerId),
-      eq(memberships.userId, userId),
-      eq(memberships.role, "institute"),
-      eq(memberships.status, "active"),
-    )).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
-      .where(and(eq(assessmentExams.id, examId),
-        eq(assessmentExams.examType, "institute_planned"),
+  if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(examId).success ||
+      (role !== "admin" && role !== "institute")) return null;
+  return getDb().transaction(async (db) => {
+    let exam: {
+      id: string; title: string; examType: "institute_planned" | "dena_coordinated";
+      status: "draft" | "published" | "cancelled"; startsAt: Date; endsAt: Date;
+      durationMinutes: number; attemptLimit: number; courseTitle: string | null;
+    } | undefined;
+    if (role === "admin") {
+      const [admin] = await db.select({ id: memberships.id }).from(memberships)
+        .where(and(eq(memberships.userId, userId), eq(memberships.role, "admin"),
+          eq(memberships.status, "active"))).limit(1);
+      if (!admin) return null;
+      const [row] = await db.select({
+        id: assessmentExams.id, title: assessmentExams.title,
+        examType: assessmentExams.examType, status: assessmentExams.status,
+        startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
+        durationMinutes: assessmentExams.durationMinutes,
+        attemptLimit: assessmentExams.attemptLimit, courseTitle: sql.raw("NULL").mapWith({
+          mapFromDriverValue: (value) => value === null ? null : String(value),
+        }),
+      }).from(assessmentExams).where(and(
+        eq(assessmentExams.id, examId),
+        eq(assessmentExams.examType, "dena_coordinated"),
       )).limit(1);
-    exam = rows[0];
-  }
-  if (!exam) return null;
+      exam = row;
+    } else {
+      const rows = await db.select({
+        id: assessmentExams.id, title: assessmentExams.title,
+        examType: assessmentExams.examType, status: assessmentExams.status,
+        startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
+        durationMinutes: assessmentExams.durationMinutes,
+        attemptLimit: assessmentExams.attemptLimit, courseTitle: courses.title,
+      }).from(assessmentExams).innerJoin(memberships, and(
+        eq(memberships.instituteId, assessmentExams.ownerId),
+        eq(memberships.userId, userId),
+        eq(memberships.role, "institute"),
+        eq(memberships.status, "active"),
+      )).innerJoin(verifiedEntities, and(
+        eq(verifiedEntities.id, memberships.instituteId),
+        eq(verifiedEntities.role, "institute"),
+      )).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
+        .where(and(eq(assessmentExams.id, examId),
+          eq(assessmentExams.examType, "institute_planned"),
+        )).limit(1);
+      exam = rows[0];
+    }
+    if (!exam) return null;
 
-  const cursor = decodeReportCursor(query.cursor);
-  if (cursor === null) return null;
-  const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 10001);
-  const attemptConditions = [eq(assessmentExamAttempts.examId, examId)];
-  if (query.status) attemptConditions.push(eq(assessmentExamAttempts.status, query.status));
-  if (query.search) attemptConditions.push(ilike(user.name, `%${query.search}%`));
-  if (cursor) attemptConditions.push(or(
-    sql`${assessmentExamAttempts.startedAt} < ${cursor.startedAt}::timestamptz`,
-    and(sql`${assessmentExamAttempts.startedAt} = ${cursor.startedAt}::timestamptz`, lt(assessmentExamAttempts.id, cursor.id)),
-  )!);
-  const [questionCount, summary, attemptRows] = await Promise.all([
-    db.select({ value: sql.raw("count(*)").mapWith(Number) })
-      .from(assessmentExamQuestions)
-      .where(eq(assessmentExamQuestions.examId, examId)),
-    db.select({
-      participants: sql.raw("count(DISTINCT student_user_id)").mapWith(Number),
-      totalAttempts: sql.raw("count(*)").mapWith(Number),
-      inProgress: sql.raw("count(*) FILTER (WHERE status = 'in_progress')").mapWith(Number),
-      submitted: sql.raw("count(*) FILTER (WHERE status = 'submitted')").mapWith(Number),
-      expired: sql.raw("count(*) FILTER (WHERE status = 'expired')").mapWith(Number),
-      averageScorePercent: sql.raw(
-        "coalesce(avg(earned_points::numeric * 100 / NULLIF(total_points, 0)) " +
-        "FILTER (WHERE status IN ('submitted', 'expired')), 0)",
-      ).mapWith(Number),
-    }).from(assessmentExamAttempts).where(eq(assessmentExamAttempts.examId, examId)),
-    db.select({
-      id: assessmentExamAttempts.id,
-      studentName: user.name, attemptNumber: assessmentExamAttempts.attemptNumber,
-      status: assessmentExamAttempts.status, startedAt: assessmentExamAttempts.startedAt,
-      cursorStartedAt: sql<string>`to_char(${assessmentExamAttempts.startedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-      submittedAt: assessmentExamAttempts.submittedAt,
-      correctCount: assessmentExamAttempts.correctCount,
-      totalPoints: assessmentExamAttempts.totalPoints,
-      earnedPoints: assessmentExamAttempts.earnedPoints,
-    }).from(assessmentExamAttempts)
-      .innerJoin(user, eq(user.id, assessmentExamAttempts.studentUserId))
-      .where(and(...attemptConditions))
-      .orderBy(desc(assessmentExamAttempts.startedAt), desc(assessmentExamAttempts.id))
-      .limit(pageSize + 1),
-  ]);
-  const hasMore = attemptRows.length > pageSize;
-  const rows = hasMore ? attemptRows.slice(0, pageSize) : attemptRows;
-  const last = rows.at(-1);
-  const totals = summary[0]!;
-  return {
-    exam: { ...exam, questionCount: questionCount[0]?.value ?? 0 },
-    summary: {
-      participants: totals.participants,
-      totalAttempts: totals.totalAttempts,
-      inProgress: totals.inProgress,
-      submitted: totals.submitted,
-      expired: totals.expired,
-      averageScorePercent: Math.round(totals.averageScorePercent * 10) / 10,
-    },
-    filters: { status: query.status ?? "", search: query.search ?? "" },
-    attempts: rows.map((attempt) => ({
-      id: attempt.id,
-      studentName: attempt.studentName,
-      attemptNumber: attempt.attemptNumber,
-      status: attempt.status,
-      startedAt: attempt.startedAt,
-      submittedAt: attempt.submittedAt,
-      correctCount: attempt.correctCount,
-      totalPoints: attempt.totalPoints,
-      earnedPoints: attempt.earnedPoints,
-      scorePercent: attempt.totalPoints && attempt.earnedPoints !== null
-        ? Math.round(attempt.earnedPoints / attempt.totalPoints * 1000) / 10
-        : null,
-    })),
-    nextCursor: hasMore && last ? encodeReportCursor(last.cursorStartedAt, last.id) : null,
-  };
+    const cursor = decodeReportCursor(query.cursor);
+    if (cursor === null) return null;
+    const requestedSize = options.pageSize ?? 50;
+    if (!Number.isSafeInteger(requestedSize) || requestedSize < 1) return null;
+    const pageSize = Math.min(requestedSize, 10001);
+    const attemptConditions = [eq(assessmentExamAttempts.examId, examId)];
+    if (query.status) attemptConditions.push(eq(assessmentExamAttempts.status, query.status));
+    if (query.search) attemptConditions.push(sql<boolean>`strpos(lower(${user.name}), lower(${query.search})) > 0`);
+    if (cursor) attemptConditions.push(or(
+      sql`${assessmentExamAttempts.startedAt} < ${cursor.startedAt}::timestamptz`,
+      and(sql`${assessmentExamAttempts.startedAt} = ${cursor.startedAt}::timestamptz`, lt(assessmentExamAttempts.id, cursor.id)),
+    )!);
+    const [questionCount, summary, attemptRows] = await Promise.all([
+      db.select({ value: sql.raw("count(*)").mapWith(Number) })
+        .from(assessmentExamQuestions)
+        .where(eq(assessmentExamQuestions.examId, examId)),
+      db.select({
+        participants: sql.raw("count(DISTINCT student_user_id)").mapWith(Number),
+        totalAttempts: sql.raw("count(*)").mapWith(Number),
+        inProgress: sql.raw("count(*) FILTER (WHERE status = 'in_progress')").mapWith(Number),
+        submitted: sql.raw("count(*) FILTER (WHERE status = 'submitted')").mapWith(Number),
+        expired: sql.raw("count(*) FILTER (WHERE status = 'expired')").mapWith(Number),
+        averageScorePercent: sql.raw(
+          "coalesce(avg(earned_points::numeric * 100 / NULLIF(total_points, 0)) " +
+          "FILTER (WHERE status IN ('submitted', 'expired')), 0)",
+        ).mapWith(Number),
+      }).from(assessmentExamAttempts).where(eq(assessmentExamAttempts.examId, examId)),
+      db.select({
+        id: assessmentExamAttempts.id,
+        studentName: user.name, attemptNumber: assessmentExamAttempts.attemptNumber,
+        status: assessmentExamAttempts.status, startedAt: assessmentExamAttempts.startedAt,
+        cursorStartedAt: sql<string>`to_char(${assessmentExamAttempts.startedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        submittedAt: assessmentExamAttempts.submittedAt,
+        correctCount: assessmentExamAttempts.correctCount,
+        totalPoints: assessmentExamAttempts.totalPoints,
+        earnedPoints: assessmentExamAttempts.earnedPoints,
+      }).from(assessmentExamAttempts)
+        .innerJoin(user, eq(user.id, assessmentExamAttempts.studentUserId))
+        .where(and(...attemptConditions))
+        .orderBy(desc(assessmentExamAttempts.startedAt), desc(assessmentExamAttempts.id))
+        .limit(pageSize + 1),
+    ]);
+    const hasMore = attemptRows.length > pageSize;
+    const rows = hasMore ? attemptRows.slice(0, pageSize) : attemptRows;
+    const last = rows.at(-1);
+    const totals = summary[0]!;
+    return {
+      exam: { ...exam, questionCount: questionCount[0]?.value ?? 0 },
+      summary: {
+        participants: totals.participants,
+        totalAttempts: totals.totalAttempts,
+        inProgress: totals.inProgress,
+        submitted: totals.submitted,
+        expired: totals.expired,
+        averageScorePercent: Math.round(totals.averageScorePercent * 10) / 10,
+      },
+      filters: { status: query.status ?? "", search: query.search ?? "" },
+      attempts: rows.map((attempt) => ({
+        id: attempt.id,
+        studentName: attempt.studentName,
+        attemptNumber: attempt.attemptNumber,
+        status: attempt.status,
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt,
+        correctCount: attempt.correctCount,
+        totalPoints: attempt.totalPoints,
+        earnedPoints: attempt.earnedPoints,
+        scorePercent: attempt.totalPoints && attempt.earnedPoints !== null
+          ? Math.round(attempt.earnedPoints / attempt.totalPoints * 1000) / 10
+          : null,
+      })),
+      nextCursor: hasMore && last ? encodeReportCursor(last.cursorStartedAt, last.id) : null,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 type CountRow = { id: string; questionCount: string | null };
@@ -432,6 +462,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
       endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
       questionCount: assessmentExamQuestions.id,
+      courseId: assessmentExams.courseId,
       courseTitle: sql.raw("NULL").mapWith({
         mapFromDriverValue: (value) => value === null ? null : String(value),
       }),
@@ -450,7 +481,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
         instructions: assessmentExams.instructions, startsAt: assessmentExams.startsAt,
         endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
         attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
-        questionCount: assessmentExamQuestions.id, courseTitle: courses.title,
+        questionCount: assessmentExamQuestions.id, courseId: assessmentExams.courseId, courseTitle: courses.title,
       }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
         .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
         .where(and(
@@ -474,17 +505,21 @@ export async function getStudentExamCatalog(studentUserId: string) {
   return { exams: all.map((exam) => {
     const attempt = latestAttempt.get(exam.id);
     const inProgress = attempt?.status === "in_progress";
+    const eligible = exam.courseId === null || enrollmentCourseIds.includes(exam.courseId);
     return {
       id: exam.id, title: exam.title, instructions: exam.instructions,
       startsAt: exam.startsAt, endsAt: exam.endsAt,
       durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
       status: exam.status,
       examType: exam.courseTitle ? "institute_planned" as const : "dena_coordinated" as const,
-      courseTitle: exam.courseTitle, questionCount: exam.questionCount,
+      courseId: exam.courseId, courseTitle: exam.courseTitle, questionCount: exam.questionCount,
       attemptNumber: attempt?.attemptNumber ?? null, attemptStatus: attempt?.status ?? null,
-      attemptId: inProgress ? attempt.id : null, correctCount: attempt?.correctCount ?? null,
+      attemptId: inProgress && eligible ? attempt.id : null,
+      latestAttemptId: eligible ? attempt?.id ?? null : null,
+      correctCount: attempt?.correctCount ?? null,
       totalPoints: attempt?.totalPoints ?? null, earnedPoints: attempt?.earnedPoints ?? null,
-      canStart: exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
+      eligible,
+      canStart: eligible && exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
         (inProgress || (attempt?.attemptNumber ?? 0) < exam.attemptLimit),
     };
   }) };
@@ -739,4 +774,160 @@ async function saveQuestions(
       correctOption: question.correctOption, points: 1,
     };
   }));
+}
+
+export async function updateInstituteExam(
+  userId: string, examId: string, input: InstituteExamInput,
+) {
+  input = instituteExamInput.parse(input);
+  return getDb().transaction(async (tx) => {
+    // Same exam-row lock as startStudentExam and changeExamStatus.
+    const [current] = await tx.select({
+      id: assessmentExams.id,
+      ownerId: assessmentExams.ownerId,
+      bankId: assessmentExams.bankId,
+      status: assessmentExams.status,
+      startsAt: assessmentExams.startsAt,
+    }).from(assessmentExams).where(and(
+      eq(assessmentExams.id, examId),
+      eq(assessmentExams.examType, "institute_planned"),
+      eq(assessmentExams.ownerType, "institute"),
+      sql<boolean>`exists (select 1 from ${memberships}
+        where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
+          and ${memberships.status} = 'active' and ${memberships.instituteId} = ${assessmentExams.ownerId})`,
+    )).limit(1).for("update");
+    if (!current) throw new ExamManagementError("exam_unavailable");
+    const [scope] = await tx.select({ id: memberships.id })
+      .from(memberships).innerJoin(verifiedEntities, and(
+        eq(verifiedEntities.id, memberships.instituteId),
+        eq(verifiedEntities.role, "institute"),
+      )).where(and(
+        eq(memberships.userId, userId), eq(memberships.role, "institute"),
+        eq(memberships.status, "active"), eq(memberships.instituteId, current.ownerId),
+      )).limit(1).for("share");
+    if (!scope) throw new ExamManagementError("exam_unavailable");
+
+    const [attempt] = await tx.select({ id: assessmentExamAttempts.id })
+      .from(assessmentExamAttempts)
+      .where(eq(assessmentExamAttempts.examId, examId)).limit(1);
+    const canEdit = current.status === "draft" ||
+      (current.status === "published" && current.startsAt > new Date());
+    if (!canEdit || attempt) throw new ExamManagementError("exam_unavailable");
+
+    const [course] = await tx.select({
+      id: courses.id,
+      instituteId: courses.responsibleInstituteId,
+    }).from(courses).innerJoin(supervisionGrants, and(
+      eq(supervisionGrants.courseId, courses.id),
+      eq(supervisionGrants.providerId, courses.providerId),
+      eq(supervisionGrants.instituteId, courses.responsibleInstituteId),
+      eq(supervisionGrants.status, "approved"),
+    )).where(and(
+      eq(courses.id, input.courseId),
+      eq(courses.responsibleInstituteId, current.ownerId),
+    )).limit(1).for("share");
+    if (!course) throw new ExamManagementError("course_unavailable");
+
+    const [bank] = await tx.select({ id: assessmentQuestionBanks.id })
+      .from(assessmentQuestionBanks).where(and(
+        eq(assessmentQuestionBanks.id, current.bankId),
+        eq(assessmentQuestionBanks.ownerType, "institute"),
+        eq(assessmentQuestionBanks.ownerId, current.ownerId),
+      )).limit(1).for("share");
+    if (!bank) throw new ExamManagementError("questions_unavailable");
+    const questions = await tx.select().from(assessmentQuestionBankQuestions).where(and(
+      eq(assessmentQuestionBankQuestions.bankId, bank.id),
+      eq(assessmentQuestionBankQuestions.ownerType, "institute"),
+      eq(assessmentQuestionBankQuestions.ownerId, current.ownerId),
+      eq(assessmentQuestionBankQuestions.courseId, input.courseId),
+      inArray(assessmentQuestionBankQuestions.id, input.questionIds),
+    )).for("share");
+    if (questions.length !== input.questionIds.length) {
+      throw new ExamManagementError("questions_unavailable");
+    }
+
+    // Recheck the time boundary after waiting for course/bank/question locks.
+    const now = new Date();
+    if (current.status === "published" &&
+        (current.startsAt <= now || new Date(input.startsAt) <= now)) {
+      throw new ExamManagementError("exam_unavailable");
+    }
+    const [updated] = await tx.update(assessmentExams).set({
+      courseId: input.courseId,
+      bankId: bank.id,
+      title: input.title,
+      instructions: input.instructions,
+      startsAt: new Date(input.startsAt),
+      endsAt: new Date(input.endsAt),
+      durationMinutes: input.durationMinutes,
+      attemptLimit: input.attemptLimit,
+      updatedAt: new Date(),
+    }).where(eq(assessmentExams.id, examId))
+      .returning({ id: assessmentExams.id });
+    if (!updated) throw new ExamManagementError("exam_unavailable");
+    await tx.delete(assessmentExamQuestions)
+      .where(eq(assessmentExamQuestions.examId, examId));
+    await saveQuestions(tx, examId, bank.id, "institute", current.ownerId,
+      questions, input.questionIds);
+    await tx.insert(auditLogs).values(auditLogRecord({
+      actorId: userId,
+      actorRole: "institute",
+      action: "institute.exam.updated",
+      entityType: "ASSESSMENT_EXAM",
+      entityId: examId,
+    }));
+    return updated;
+  });
+}
+
+/** Consistent pre-attempt editor projection. Existing selections are loaded
+ * independently of the recent-bank limit, and only from this exam's bank. */
+export async function getInstituteExamEdit(userId: string, examId: string) {
+  return getDb().transaction(async (tx) => {
+    const [exam] = await tx.select({
+      id: assessmentExams.id, ownerId: assessmentExams.ownerId, bankId: assessmentExams.bankId,
+      title: assessmentExams.title, instructions: assessmentExams.instructions,
+      status: assessmentExams.status, startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
+      durationMinutes: assessmentExams.durationMinutes, attemptLimit: assessmentExams.attemptLimit,
+      courseId: courses.id, courseTitle: courses.title,
+    }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
+      .innerJoin(memberships, and(
+        eq(memberships.instituteId, assessmentExams.ownerId), eq(memberships.userId, userId),
+        eq(memberships.role, "institute"), eq(memberships.status, "active"),
+      )).innerJoin(verifiedEntities, and(eq(verifiedEntities.id, memberships.instituteId),
+        eq(verifiedEntities.role, "institute")))
+      .where(and(eq(assessmentExams.id, examId), eq(assessmentExams.examType, "institute_planned"),
+        eq(assessmentExams.ownerType, "institute"))).limit(1);
+    if (!exam || (exam.status !== "draft" && !(exam.status === "published" && exam.startsAt > new Date()))) return null;
+    const [attempt] = await tx.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+      .where(eq(assessmentExamAttempts.examId, examId)).limit(1);
+    if (attempt) return null;
+    const snapshots = await tx.select({ id: assessmentExamQuestions.bankQuestionId })
+      .from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, examId))
+      .orderBy(asc(assessmentExamQuestions.position));
+    const selectedIds = snapshots.map((row) => row.id);
+    const candidates = () => tx.select({
+      id: assessmentQuestionBankQuestions.id, prompt: assessmentQuestionBankQuestions.prompt,
+      option0: assessmentQuestionBankQuestions.option0, option1: assessmentQuestionBankQuestions.option1,
+      option2: assessmentQuestionBankQuestions.option2, option3: assessmentQuestionBankQuestions.option3,
+      correctOption: assessmentQuestionBankQuestions.correctOption, courseId: courses.id, courseTitle: courses.title,
+    }).from(assessmentQuestionBankQuestions).innerJoin(courses, and(
+      eq(courses.id, assessmentQuestionBankQuestions.courseId),
+      eq(courses.responsibleInstituteId, exam.ownerId),
+    )).innerJoin(supervisionGrants, and(
+      eq(supervisionGrants.courseId, courses.id), eq(supervisionGrants.providerId, courses.providerId),
+      eq(supervisionGrants.instituteId, courses.responsibleInstituteId), eq(supervisionGrants.status, "approved"),
+    ));
+    const scope = and(eq(assessmentQuestionBankQuestions.bankId, exam.bankId),
+      eq(assessmentQuestionBankQuestions.ownerId, exam.ownerId), eq(assessmentQuestionBankQuestions.ownerType, "institute"));
+    const recent = await candidates().where(scope)
+      .orderBy(desc(assessmentQuestionBankQuestions.createdAt), desc(assessmentQuestionBankQuestions.id)).limit(100);
+    const existing = selectedIds.length ? await candidates().where(and(scope,
+      inArray(assessmentQuestionBankQuestions.id, selectedIds))) : [];
+    const questions = [...new Map([...recent, ...existing].map((row) => [row.id, row])).values()];
+    return { exam: { id: exam.id, title: exam.title, instructions: exam.instructions, status: exam.status,
+      startsAt: exam.startsAt.toISOString(), endsAt: exam.endsAt.toISOString(),
+      durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
+      courseId: exam.courseId, courseTitle: exam.courseTitle }, selectedIds, questions };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

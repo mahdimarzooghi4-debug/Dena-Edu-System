@@ -80,7 +80,7 @@ export async function getInstituteServices(userId: string) {
 
 /** Public student-facing metadata for explicitly active services. Internal
  * creator IDs and institute account details are intentionally not returned. */
-export async function getStudentServiceCatalog() {
+export async function getStudentServiceCatalog(serviceId?: string) {
   const rows = await getDb().select({
     id: instituteServiceCatalog.id,
     instituteName: verifiedEntities.name,
@@ -95,8 +95,9 @@ export async function getStudentServiceCatalog() {
   }).from(instituteServiceCatalog).innerJoin(verifiedEntities, and(
     eq(verifiedEntities.id, instituteServiceCatalog.instituteId),
     eq(verifiedEntities.role, "institute"),
-  )).where(eq(instituteServiceCatalog.status, "active"))
-    .orderBy(verifiedEntities.name, instituteServiceCatalog.title).limit(100);
+  )).where(and(eq(instituteServiceCatalog.status, "active"),
+    serviceId ? eq(instituteServiceCatalog.id, serviceId) : undefined,
+  )).orderBy(verifiedEntities.name, instituteServiceCatalog.title, instituteServiceCatalog.id).limit(serviceId ? 1 : 100);
   return { services: rows };
 }
 

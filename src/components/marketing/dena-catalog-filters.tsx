@@ -2,6 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
+
+// Native select changes require the hydrated React auto-submit handler.
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 export type DenaCatalogFilters = {
   q?: string;
@@ -13,6 +19,7 @@ export type DenaCatalogFilters = {
 
 /** GET-only filters for sample course cards; no server-side commerce actions. */
 export function DenaCatalogFilterBar({ filters }: { filters: DenaCatalogFilters }) {
+  const hydrated = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   return (
     <form key={JSON.stringify(filters)} className="dena-catalog-filters" method="get" action="/courses"
       role="search" aria-label="جست‌وجو و پالایش دوره‌های نمایشی"
@@ -33,7 +40,7 @@ export function DenaCatalogFilterBar({ filters }: { filters: DenaCatalogFilters 
         <div className="dena-catalog-filters__selects">
           <label className="dena-catalog-filters__select">
             <span className="sr-only">پایه تحصیلی</span>
-            <select name="grade" defaultValue={filters.grade ?? ""} aria-label="پایه تحصیلی">
+            <select name="grade" disabled={!hydrated} defaultValue={filters.grade ?? ""} aria-label="پایه تحصیلی">
               <option value="">پایه تحصیلی</option>
               <option value="10">دهم</option>
               <option value="11">یازدهم</option>
@@ -43,7 +50,7 @@ export function DenaCatalogFilterBar({ filters }: { filters: DenaCatalogFilters 
           </label>
           <label className="dena-catalog-filters__select">
             <span className="sr-only">درس</span>
-            <select name="subject" defaultValue={filters.subject ?? ""} aria-label="درس">
+            <select name="subject" disabled={!hydrated} defaultValue={filters.subject ?? ""} aria-label="درس">
               <option value="">درس</option>
               <option value="math">ریاضی</option>
               <option value="physics">فیزیک</option>
@@ -56,7 +63,7 @@ export function DenaCatalogFilterBar({ filters }: { filters: DenaCatalogFilters 
           </label>
           <label className="dena-catalog-filters__select">
             <span className="sr-only">وضعیت ارائه‌دهنده</span>
-            <select name="provider" defaultValue={filters.provider ?? ""} aria-label="وضعیت ارائه‌دهنده">
+            <select name="provider" disabled={!hydrated} defaultValue={filters.provider ?? ""} aria-label="وضعیت ارائه‌دهنده">
               <option value="">وضعیت ارائه‌دهنده</option>
               <option value="licensed">مؤسسه دارای مجوز</option>
               <option value="supervised">ارائه‌دهنده تحت نظارت</option>
@@ -65,7 +72,7 @@ export function DenaCatalogFilterBar({ filters }: { filters: DenaCatalogFilters 
           </label>
           <label className="dena-catalog-filters__select">
             <span className="sr-only">محدوده قیمت</span>
-            <select name="price" defaultValue={filters.price ?? ""} aria-label="محدوده قیمت">
+            <select name="price" disabled={!hydrated} defaultValue={filters.price ?? ""} aria-label="محدوده قیمت">
               <option value="">محدوده قیمت</option>
               <option value="under3">کمتر از ۳ میلیون تومان</option>
               <option value="3to5">۳ تا ۵ میلیون تومان</option>

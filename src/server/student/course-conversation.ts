@@ -5,6 +5,7 @@ import {
   courseConversationMessages,
   courseConversations,
   courseTeamMembers,
+  courses,
   studentEnrollments,
   user,
 } from "../../db/schema";
@@ -35,6 +36,14 @@ async function activeMember(courseId: string, teamMemberId: string) {
   return member ?? null;
 }
 
+export async function getStudentCourseConversationCourseTitle(studentUserId: string, courseId: string) {
+  if (!await hasStudentEntitlement(studentUserId, courseId)) return null;
+  const [course] = await getDb().select({ title: courses.title }).from(courses)
+    .where(eq(courses.id, courseId)).limit(1);
+  if (!course || !await hasStudentEntitlement(studentUserId, courseId)) return null;
+  return course.title;
+}
+
 /**
  * Returns only the current student's conversation with one active member of
  * the same course team. Internal user IDs never leave this module.
@@ -45,7 +54,7 @@ export async function getStudentCourseConversationList(
 ) {
   if (!await hasStudentEntitlement(studentUserId, courseId)) return null;
 
-  return getDb().select({
+  const rows = await getDb().select({
     conversationId: courseConversations.id,
     teamMemberId: courseTeamMembers.id,
     memberName: user.name,
@@ -63,8 +72,10 @@ export async function getStudentCourseConversationList(
       eq(courseConversations.courseId, courseId),
       eq(courseConversations.studentUserId, studentUserId),
     ))
-    .orderBy(desc(courseConversations.lastMessageAt))
+    .orderBy(desc(courseConversations.lastMessageAt), desc(courseConversations.id))
     .limit(100);
+  if (!await hasStudentEntitlement(studentUserId, courseId)) return null;
+  return rows;
 }
 
 export async function getStudentCourseConversation(
@@ -85,6 +96,7 @@ export async function getStudentCourseConversation(
   )).limit(1);
 
   if (!conversation) {
+    if (!await hasStudentEntitlement(studentUserId, courseId) || !await activeMember(courseId, teamMemberId)) return null;
     return {
       conversationId: null,
       member: {
@@ -109,9 +121,10 @@ export async function getStudentCourseConversation(
         eq(courseConversationMessages.senderUserId, member.memberUserId),
       ),
     ))
-    .orderBy(desc(courseConversationMessages.createdAt))
+    .orderBy(desc(courseConversationMessages.createdAt), desc(courseConversationMessages.id))
     .limit(100);
 
+  if (!await hasStudentEntitlement(studentUserId, courseId) || !await activeMember(courseId, teamMemberId)) return null;
   return {
     conversationId: conversation.id,
     member: {

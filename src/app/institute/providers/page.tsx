@@ -21,13 +21,18 @@ export default async function InstituteProvidersPage() {
     item.role === "institute" ? [item.instituteId] : []))];
   if (!ids.length) notFound();
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl px-5 py-8 md:py-14">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+        <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">درخواست‌های دوره‌های ارائه‌دهندگان</h1>
+        <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">داشبورد مؤسسه</Link>
+      </header>
+      <div className="min-w-0 space-y-6 p-5 md:p-8">
       <Link href="/account" className="text-sm font-bold text-dena-brand hover:underline">
         بازگشت به حساب من
       </Link>
-      <Card className="mt-6 rounded-[24px] p-6 md:p-10">
+      <Card className="rounded-xl p-5 md:p-6">
         <p className="text-sm font-bold text-dena-brand">مؤسسه ناظر دنا</p>
-        <h1 className="mt-3 text-2xl font-extrabold">درخواست‌های دوره‌های ارائه‌دهندگان</h1>
+        
         <p className="mb-7 mt-3 text-sm leading-8 text-dena-muted">
           فقط دوره‌های مربوط به مؤسسه‌های تحت اختیار شما نمایش داده می‌شوند.
           تأیید یا لغو برای هر دوره جداگانه و همراه با دلیل ثبت می‌شود.
@@ -35,6 +40,7 @@ export default async function InstituteProvidersPage() {
         </p>
         <SupervisionQueue instituteIds={ids} />
       </Card>
+    </div>
     </main>
   );
 }

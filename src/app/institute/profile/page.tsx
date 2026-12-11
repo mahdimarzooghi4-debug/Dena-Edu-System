@@ -26,21 +26,24 @@ export default async function InstituteProfilePage() {
   if (!entities.length) notFound();
 
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-8 px-5 py-8 md:px-10 md:py-12">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
+        <h1 className="min-w-0 break-words text-xl font-extrabold text-dena-deep">پروفایل مؤسسه</h1>
+        <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">داشبورد مؤسسه</Link>
+      </header>
+      <div className="min-w-0 space-y-6 p-5 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/institute" className="text-sm font-bold text-dena-brand hover:underline">
           بازگشت به خانهٔ مؤسسه
         </Link>
         <Link href="/account" className={buttonClassName("secondary")}>
           حساب من
         </Link>
-      </header>
+      </div>
 
-      <section className="rounded-[20px] bg-dena-lavender px-6 py-7 md:px-8">
+      <section className="rounded-xl border border-dena-border bg-white p-5 md:p-6">
         <p className="text-sm font-bold text-dena-brand">مشخصات تأییدشده</p>
-        <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
-          پروفایل مؤسسه
-        </h1>
+        
         <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">
           این صفحه نام و زمان تأیید داخلی دامنه‌های مؤسسهٔ متصل به حساب شما را نشان می‌دهد.
         </p>
@@ -70,6 +73,7 @@ export default async function InstituteProfilePage() {
           این نسخه تغییر نام، جابه‌جایی دامنه یا مدیریت نمایندگان را پشتیبانی نمی‌کند.
         </p>
       </Card>
+    </div>
     </main>
   );
 }

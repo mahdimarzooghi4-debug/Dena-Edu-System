@@ -10,3 +10,8 @@ export function secureServiceCallQuotaWorkerToken(authorization: string | null) 
   const expected = Buffer.from(token);
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
+
+/** Strict UUID syntax for the internal keyset cursor. */
+export function isQuotaSweepCursor(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}

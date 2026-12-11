@@ -352,7 +352,9 @@ test.describe("independent educator institute affiliations", () => {
       name: "better-auth.session_token", value: cookieValue,
       domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
     }]);
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("http://localhost:3000/account/independent-educator");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: "همکاری با مؤسسه‌های تأییدشده" })).toBeVisible();
     await expect(page.getByText("همکار مستقل · نشان نارنجی")).toBeVisible();
     await expect(page.getByRole("heading", {
@@ -419,11 +421,14 @@ test.describe("independent educator institute affiliations", () => {
       independentEducatorProfileId: null, instituteId: institutes.a,
       status: "approved",
     });
-    const instituteCourses = await getInstituteDashboardCourses([institutes.a]);
+    const instituteCourses = await getInstituteDashboardCourses(users.instituteA, [institutes.a]);
+    expect(instituteCourses.courses.find((course) => course.courseId === ownedCourseId)).toMatchObject({
+      supervisionStatus: "approved", activeEnrollmentCount: 1,
+    });
     expect(instituteCourses.courses.some((course) =>
       course.courseId === ownedCourseId && course.ownerType === "institute" &&
       course.providerName === null && course.independentEducatorName === null)).toBe(true);
-    expect(await getInstituteCourseDetail([institutes.a], ownedCourseId)).toMatchObject({
+    expect(await getInstituteCourseDetail(users.instituteA, [institutes.a], ownedCourseId)).toMatchObject({
       courseId: ownedCourseId, ownerType: "institute", providerName: null,
       independentEducatorName: null, supervisionStatus: "approved",
     });

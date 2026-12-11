@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "../../../components/ui/card";
@@ -25,8 +26,9 @@ export default async function IndependentEducatorPage() {
     getIndependentEducatorCourses(actor.userId),
   ]);
   return (
-    <main id="main-content" className="mx-auto min-h-screen max-w-4xl space-y-6 px-5 py-8 md:px-10 md:py-12">
-      <header className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+    <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
+      <Link href="/account" className="inline-flex text-sm font-bold text-dena-brand hover:underline">بازگشت به حساب من</Link>
+      <header className="rounded-xl border border-dena-border bg-white px-5 py-6 md:px-8">
         <p className="text-sm font-bold text-dena-brand">مسیر همکاری مستقل</p>
         <h1 className="mt-2 text-2xl font-extrabold text-dena-deep">
           همکاری با مؤسسه‌های تأییدشده
@@ -36,7 +38,7 @@ export default async function IndependentEducatorPage() {
           پذیرش همکاری اجازهٔ ثبت پیش‌نویس می‌دهد؛ هر دوره برای نظارت و انتشار بررسی جداگانه می‌شود.
         </p>
       </header>
-      <Card className="rounded-[24px] p-6 md:p-8">
+      <Card className="min-w-0 rounded-xl p-3 md:p-6">
         <IndependentEducatorWorkspace
           institutes={data.institutes}
           initialDisplayName={data.profile?.displayName ?? ""}

@@ -68,7 +68,7 @@ export default async function StudentAiTutorPage() {
       <div className="space-y-7">
         <section
           aria-labelledby="ai-tutor-title"
-          className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8"
+          className="rounded-[22px] border border-dena-border bg-[#f0edff] px-5 py-6 md:px-8"
         >
           <p className="text-sm font-bold text-dena-brand">همراه یادگیری دنا</p>
           <h2
@@ -114,9 +114,9 @@ export default async function StudentAiTutorPage() {
           <ol className="grid gap-4 lg:grid-cols-3">
             {learningStages.map((stage) => (
               <li key={stage.number}>
-                <Card className="h-full space-y-4 p-[22px]">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-9 place-items-center rounded-full bg-dena-lavender text-sm font-extrabold text-dena-brand">
+                <Card className="h-full min-w-0 space-y-4 rounded-[20px] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-dena-lavender text-sm font-extrabold text-dena-brand">
                       {stage.number}
                     </span>
                     <span className="rounded-full bg-dena-bg px-3 py-1.5 text-xs font-semibold text-dena-muted">

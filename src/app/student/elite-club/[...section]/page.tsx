@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Card } from "@/components/ui/card";
+import { StudentShell } from "@/components/student/student-shell";
+import { getServerAccessContext } from "@/server/access/actor";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "معرفی بخش‌های باشگاه نخبگان | دنا", robots: { index: false, follow: false } };
+
+// Compatibility for the known PR #44 preview routes. No route segment is
+// evidence of membership, eligibility, an application, or a real opportunity.
+const sections = {
+  register: { title: "ثبت‌نام در باشگاه", detail: "گردش‌کار ثبت درخواست عضویت هنوز فعال نیست." },
+  evaluation: { title: "ارزیابی باشگاه", detail: "پرسش‌ها، معیارها، ثبت پاسخ و نتیجهٔ ارزیابی نیازمند قرارداد عملیاتی هستند." },
+  member: { title: "عضویت در باشگاه", detail: "وضعیت عضویت حساب قابل تعیین نیست." },
+  "educational-support": { title: "حمایت آموزشی", detail: "فهرست واقعی فرصت‌ها و شرایط دریافت حمایت آموزشی هنوز در دسترس نیست." },
+  "teaching-support": { title: "حمایت تدریس", detail: "فرصت‌های واقعی همکاری آموزشی و فرایند پذیرش هنوز در دسترس نیست." },
+  "welfare-support": { title: "حمایت رفاهی", detail: "فهرست واقعی خدمات رفاهی و شرایط دریافت آن‌ها هنوز در دسترس نیست." },
+  "business-support": { title: "حمایت کسب‌وکار", detail: "فرصت‌ها و شرایط حمایت کسب‌وکار هنوز در دسترس نیست." },
+} as const;
+
+const legacyDetails: Record<string, { id: string; states: readonly string[] }> = {
+  "educational-support": { id: "communication-skills", states: ["active", "not-eligible", "pending", "request-submitted"] },
+  "teaching-support": { id: "alborz-math-10", states: ["interest-submitted"] },
+  "welfare-support": { id: "sample-one", states: ["active", "ended", "not-eligible", "pending", "request-submitted"] },
+  "business-support": { id: "sample-one", states: ["active", "ended", "interest-submitted", "not-eligible", "pending", "request-submitted"] },
+};
+
+function knownPath(path: string[]) {
+  const [section, second, third] = path;
+  if (!Object.hasOwn(sections, section) || path.length > 3) return false;
+  if (path.length === 1) return true;
+  if (section === "evaluation") {
+    return (path.length === 2 && second === "question") ||
+      (path.length === 3 && second === "status" && ["submitted", "pending", "completed", "result", "member-result"].includes(third));
+  }
+  if (!Object.hasOwn(legacyDetails, section)) return false;
+  const legacy = legacyDetails[section];
+  return second === legacy.id && (path.length === 2 || (path.length === 3 && legacy.states.includes(third)));
+}
+
+export default async function StudentEliteClubSection({ params }: { params: Promise<{ section: string[] }> }) {
+  if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
+  const actor = await getServerAccessContext();
+  if (!actor) redirect("/login");
+  if (!actor.memberships.some((membership) => membership.role === "student")) notFound();
+  const { section } = await params;
+  if (!knownPath(section)) notFound();
+  const content = sections[section[0] as keyof typeof sections];
+  return <StudentShell active="elite" title="باشگاه نخبگان">
+    <Card className="mx-auto min-w-0 max-w-2xl space-y-5 break-words rounded-[22px] p-5 md:p-6">
+      <Link href="/student/elite-club" className="text-sm font-bold text-dena-brand">بازگشت به باشگاه نخبگان</Link>
+      <h2 className="text-xl font-extrabold">{content.title}</h2>
+      <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-7 text-amber-950">دسترسی عملیاتی این بخش فعال نیست.</p>
+      <p className="text-sm leading-7 text-dena-muted">{content.detail} هیچ وضعیت واقعی از نشانی این صفحه استنباط نمی‌شود.</p>
+      <p className="text-sm leading-7 text-dena-muted">در نسخه نمایشی، همه اطلاعات نمونه‌اند و هیچ درخواست، پاسخ، عضویت یا حمایت واقعی ثبت نمی‌شود.</p>
+      <Link href="/student-demo/elite-club" className="inline-flex min-h-11 items-center rounded-xl border border-dena-brand px-4 py-3 text-sm font-bold text-dena-brand">ورود به پیش‌نمایش جداگانه باشگاه</Link>
+    </Card>
+  </StudentShell>;
+}
