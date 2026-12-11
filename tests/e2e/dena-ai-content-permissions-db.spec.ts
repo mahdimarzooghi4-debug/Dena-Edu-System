@@ -249,6 +249,19 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       ...grant, rightsReviewRef: "different-review-record",
     })).status()).toBe(409);
 
+    const permissionAfterGrant = await institute.get(permissionPath);
+    expect(permissionAfterGrant.status()).toBe(200);
+    const grantedList = await permissionAfterGrant.json();
+    const grantedAsset = grantedList.assets.find((entry: { assetId: string }) =>
+      entry.assetId === assetIds.ready);
+    expect(grantedAsset).toMatchObject({
+      assetId: assetIds.ready, permissionDecision: "granted", mediaStatus: "ready",
+      changedAt: expect.any(String),
+    });
+    expect(Number.isFinite(Date.parse(grantedAsset.changedAt))).toBe(true);
+    expect(grantedList.assets).toContainEqual(expect.objectContaining({
+      assetId: assetIds.withdrawn, permissionDecision: null, changedAt: null,
+    }));
     const sourcesAfterGrant = await student.get(studentSourcesPath);
     expect((await sourcesAfterGrant.json()).sources).toEqual([
       { assetId: assetIds.ready, title: "درس اول" },
@@ -335,6 +348,19 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       reason: "مجوز بازبینی پس گرفته شد",
     });
     expect(revoke.status()).toBe(201);
+    const permissionAfterRevoke = await institute.get(permissionPath);
+    expect(permissionAfterRevoke.status()).toBe(200);
+    const revokedList = await permissionAfterRevoke.json();
+    const revokedAsset = revokedList.assets.find((entry: { assetId: string }) =>
+      entry.assetId === assetIds.ready);
+    expect(revokedAsset).toMatchObject({
+      assetId: assetIds.ready, permissionDecision: "revoked",
+      changedAt: expect.any(String),
+    });
+    expect(Date.parse(revokedAsset.changedAt)).toBeGreaterThanOrEqual(Date.parse(grantedAsset.changedAt));
+    expect(revokedList.assets).toContainEqual(expect.objectContaining({
+      assetId: assetIds.withdrawn, permissionDecision: null, changedAt: null,
+    }));
     expect((await (await student.get(studentSourcesPath)).json()).sources).toEqual([]);
     const retainedTranscript = await db.select({ id: denaAiVideoTranscriptChunks.id })
       .from(denaAiVideoTranscriptChunks)
@@ -855,10 +881,10 @@ test.describe("Dena AI video permission authorization and revocation", () => {
           assetId, readyDraftJobId: job.id, chunkCount: 0,
         }));
         expect(JSON.stringify(browserSummary)).not.toContain(transcript);
-        const assetCard = page.locator("section").filter({
-          has: page.locator(":scope > div > div > h3").filter({ hasText: /^صف پردازش$/u }),
-        });
-        // The card itself is a section; avoid matching its ancestor section.
+        const assetCard = page.getByRole("heading", {
+          name: "صف پردازش", exact: true,
+        }).locator("xpath=ancestor::section[1]");
+        // Scope to the exact video's card rather than an ancestor container.
         const open = assetCard.getByRole("button", { name: "مشاهدهٔ پیش‌نویس", exact: true });
         await expect(page.getByRole("heading", { name: "صف پردازش", exact: true })).toBeVisible();
         await expect(page.getByRole("alert")).toHaveCount(0);
