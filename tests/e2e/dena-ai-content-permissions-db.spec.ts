@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import { getDb } from "../../src/db";
 import { prepareInstituteVideoTranscriptDraft } from "../../src/server/ai-tutor/transcription-draft";
+import { processNextTranscriptionJob, retryFailedTranscriptionJob } from "../../src/server/ai-tutor/transcription-jobs";
 import {
-  courses, coursePracticeQuestions, denaAiContentPermissionEvents, denaAiVideoTranscriptChunks,
+  courses, coursePracticeQuestions, denaAiContentPermissionEvents, denaAiTranscriptionJobs, denaAiVideoTranscriptChunks,
   educatorInstituteAffiliations, independentEducatorProfiles,
   memberships, privateMediaAssets, studentAiTutorVideoFeedback,
   session, studentEnrollments, supervisionGrants, user, verifiedEntities,
@@ -32,7 +33,7 @@ test.describe("Dena AI video permission authorization and revocation", () => {
   const assetIds = {
     ready: randomUUID(), withdrawn: randomUUID(), providerOwned: randomUUID(),
     educatorReady: randomUUID(), educatorFollowup: randomUUID(),
-    bulkFirst: randomUUID(), bulkLast: randomUUID(), processing: randomUUID(),
+    bulkFirst: randomUUID(), bulkLast: randomUUID(), processing: randomUUID(), queued: randomUUID(),
   };
   const permissionPath = `/api/institute/courses/${courseId}/ai-permissions`;
   const studentSourcesPath = `/api/student/ai-tutor/sources?courseId=${courseId}`;
@@ -724,6 +725,87 @@ test.describe("Dena AI video permission authorization and revocation", () => {
         reason: "کنترل ترتیب مجوز",
       })).status()).toBe(201);
       expect(await prepareInstituteVideoTranscriptDraft(scope, adapter)).toEqual({ status: "unavailable" });
+    } finally { await institute.dispose(); }
+  });
+
+  test("durable transcription jobs are grant-bound, fenced, retryable and purged on revoke", async () => {
+    const institute = await client("institute");
+    const assetId = assetIds.queued;
+    const limits = { leaseMs: 60000, maxAttempts: 3 };
+    const transcript = "در یک درس آزمایشی، فرایند تبدیل گفتار به متن بررسی می‌شود تا رونوشت فقط پس از بازبینی در دسترس دانش‌آموز قرار گیرد.";
+    const grant = { decision: "granted", assetId, requestId: randomUUID(),
+      rightsReviewRef: "durable-processing-test" };
+    const findJobs = () => db.select().from(denaAiTranscriptionJobs)
+      .innerJoin(denaAiContentPermissionEvents,
+        eq(denaAiContentPermissionEvents.id, denaAiTranscriptionJobs.permissionEventId))
+      .where(eq(denaAiContentPermissionEvents.assetId, assetId));
+    try {
+      await db.insert(privateMediaAssets).values({
+        id: assetId, courseId, title: "صف پردازش",
+        objectKey: `${courseId}/${assetId}.mp4`,
+      });
+      expect(await findJobs()).toEqual([]);
+      expect((await post(institute, permissionPath, grant)).status()).toBe(201);
+      expect((await post(institute, permissionPath, grant)).status()).toBe(200);
+      const initial = await findJobs();
+      expect(initial).toHaveLength(1);
+      const job = initial[0].dena_ai_transcription_jobs;
+      expect(job).toMatchObject({ status: "queued", attemptCount: 0, draftText: null });
+      expect(await processNextTranscriptionJob(limits, {
+        transcribe: async () => { throw new Error("private error"); },
+      }, job.id)).toEqual({ status: "failed", jobId: job.id });
+      expect(await retryFailedTranscriptionJob(job.id, limits)).toBe(true);
+      expect(await retryFailedTranscriptionJob(job.id, limits)).toBe(false);
+
+      let entered!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>(resolve => { entered = resolve; });
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const slow = processNextTranscriptionJob(limits, {
+        transcribe: async () => { entered(); await gate; return transcript; },
+      }, job.id);
+      // Ensure unexpected early worker termination cannot hang the test.
+      const first = await Promise.race([started.then(() => "started"), slow.then(() => "finished")]);
+      expect(first).toBe("started");
+      try {
+        expect(await processNextTranscriptionJob(limits, {
+          transcribe: async () => { throw new Error("duplicate claim"); },
+        }, job.id)).toEqual({ status: "empty" });
+        await db.update(denaAiTranscriptionJobs).set({
+          leaseExpiresAt: sql`clock_timestamp() - interval '1 second'`,
+        }).where(eq(denaAiTranscriptionJobs.id, job.id));
+        const latest = await processNextTranscriptionJob(limits, {
+          transcribe: async () => transcript,
+        }, job.id);
+        expect(latest).toEqual({ status: "draft_ready", jobId: job.id });
+      } finally { release(); }
+      expect(await slow).toEqual({ status: "stale", jobId: job.id });
+      const ready = (await findJobs())[0].dena_ai_transcription_jobs;
+      expect(ready).toMatchObject({ status: "draft_ready", attemptCount: 3,
+        draftText: transcript, draftSha256: createHash("sha256").update(transcript).digest("hex"),
+        chunkCount: 1, claimToken: null, leaseExpiresAt: null });
+      expect(await db.select({ id: denaAiVideoTranscriptChunks.id })
+        .from(denaAiVideoTranscriptChunks)
+        .where(eq(denaAiVideoTranscriptChunks.assetId, assetId))).toEqual([]);
+      expect((await post(institute, permissionPath, {
+        decision: "revoked", assetId, requestId: randomUUID(), reason: "لغو مجوز پردازش",
+      })).status()).toBe(201);
+      expect((await findJobs())[0].dena_ai_transcription_jobs).toMatchObject({
+        status: "cancelled", draftText: null, draftSha256: null, chunkCount: null,
+      });
+      expect((await post(institute, permissionPath, { ...grant, requestId: randomUUID() })).status()).toBe(201);
+      const queued = (await findJobs()).find(row => row.dena_ai_transcription_jobs.status === "queued")!;
+      const revokedDuringRun = await processNextTranscriptionJob(limits, {
+        transcribe: async () => {
+          expect((await post(institute, permissionPath, {
+            decision: "revoked", assetId, requestId: randomUUID(), reason: "لغو حین پردازش",
+          })).status()).toBe(201);
+          return transcript;
+        },
+      }, queued.dena_ai_transcription_jobs.id);
+      expect(revokedDuringRun.status).toBe("stale");
+      expect((await findJobs()).every(row => row.dena_ai_transcription_jobs.status === "cancelled"
+        && row.dena_ai_transcription_jobs.draftText === null)).toBe(true);
     } finally { await institute.dispose(); }
   });
 
