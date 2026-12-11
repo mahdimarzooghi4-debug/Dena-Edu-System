@@ -705,6 +705,7 @@ test.describe("student learning assessment lifecycle", () => {
     const main = page.locator("main");
     const membership = main.locator('section[aria-labelledby="elite-membership-heading"]');
     const support = main.locator('section[aria-labelledby="elite-support-heading"]');
+    const about = main.locator('section[aria-labelledby="elite-about-heading"]');
     const cards = support.locator("section");
     await expect(membership.getByText("وضعیت نامشخص", { exact: true })).toBeVisible();
     await expect(membership.getByText("دسترسی عملیاتی باشگاه هنوز فعال نشده است")).toBeVisible();
@@ -715,6 +716,12 @@ test.describe("student learning assessment lifecycle", () => {
     for (const [index, slug] of ["educational-support", "teaching-support", "welfare-support", "business-support"].entries()) {
       await expect(cards.nth(index).getByRole("link")).toHaveAttribute("href", "/student/elite-club/" + slug);
     }
+    const desktopMembership = await membership.boundingBox();
+    const desktopAbout = await about.boundingBox();
+    expect(desktopMembership).not.toBeNull();
+    expect(desktopAbout).not.toBeNull();
+    expect(Math.abs(desktopMembership!.y - desktopAbout!.y)).toBeLessThanOrEqual(1);
+    expect(desktopMembership!.x).toBeGreaterThan(desktopAbout!.x);
     const desktopGrid = await cards.nth(1).boundingBox();
     const first = await cards.first().boundingBox();
     expect(desktopGrid).not.toBeNull();
@@ -723,6 +730,14 @@ test.describe("student learning assessment lifecycle", () => {
     expect(first!.x).toBeGreaterThan(desktopGrid!.x);
     await page.screenshot({ path: test.info().outputPath("student-elite-desktop.png"), animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
+    const mobileMembership = await membership.boundingBox();
+    const mobileSupport = await support.boundingBox();
+    const mobileAbout = await about.boundingBox();
+    expect(mobileMembership).not.toBeNull();
+    expect(mobileSupport).not.toBeNull();
+    expect(mobileAbout).not.toBeNull();
+    expect(Math.abs(mobileSupport!.y - mobileMembership!.y - mobileMembership!.height - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(mobileAbout!.y - mobileSupport!.y - mobileSupport!.height - 16)).toBeLessThanOrEqual(1);
     const firstMobile = await cards.first().boundingBox();
     const secondMobile = await cards.nth(1).boundingBox();
     expect(firstMobile).not.toBeNull();

@@ -28,43 +28,40 @@ export default async function StudentEliteClubPage() {
           <p className="text-[13px] leading-5 text-dena-muted md:text-base md:leading-7">فضایی ویژه برای فرصت‌ها و مسیرهای رشد بیشتر در دنا.</p>
         </section>
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-6">
-          <Card aria-labelledby="elite-membership-heading" className="space-y-3 rounded-[16px] p-4 md:space-y-5 md:rounded-[20px] md:p-6">
+        <div className="grid items-start gap-4 md:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-x-6">
+          <Card aria-labelledby="elite-membership-heading" className="space-y-3 rounded-[16px] p-4 md:space-y-5 md:rounded-[20px] md:p-6 lg:col-start-1 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="elite-membership-heading" className="font-sans text-[15px] font-bold md:text-lg">وضعیت من در باشگاه</h2>
               <span className="rounded-full bg-dena-bg px-3 py-1 text-[11px] font-bold text-dena-muted md:px-4 md:py-2 md:text-[13px]">وضعیت نامشخص</span>
             </div>
-            <p className="text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">
-              دسترسی عملیاتی باشگاه هنوز فعال نشده است
-            </p>
-            <p className="text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">
-              وضعیت عضویت فقط پس از اتصال به سامانه رسمی باشگاه قابل نمایش است.
-            </p>
+            <div className="space-y-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">
+              <p>دسترسی عملیاتی باشگاه هنوز فعال نشده است</p>
+              <p>وضعیت عضویت فقط پس از اتصال به سامانه رسمی باشگاه قابل نمایش است.</p>
+            </div>
           </Card>
-          <Card aria-labelledby="elite-about-heading" className="space-y-4 rounded-[20px] p-6 max-lg:order-last">
+          <section aria-labelledby="elite-support-heading" className="space-y-3 md:space-y-6 lg:col-span-2 lg:row-start-2">
+            <h2 id="elite-support-heading" className="font-sans text-lg font-bold">حمایت‌های باشگاه</h2>
+            <div className="grid gap-3 md:grid-cols-2 md:gap-5">
+              {[
+                ["educational-support", "حمایت آموزشی", "آموزش‌ها و فرصت‌های غیردرسی برای رشد و توسعه اعضای باشگاه."],
+                ["teaching-support", "حمایت تدریس", "فرصت‌های فعالیت اعضای باشگاه به‌عنوان پشتیبان تحصیلی در آموزشگاه‌ها."],
+                ["welfare-support", "حمایت رفاهی", "حمایت‌ها و خدمات رفاهی تعریف‌شده برای اعضای باشگاه."],
+                ["business-support", "حمایت کسب‌وکار", "فرصت‌ها و حمایت‌های مرتبط با مسیرهای کسب‌وکار اعضای باشگاه."],
+              ].map(([slug, title, description]) => (
+                <Card key={slug} className="flex min-w-0 flex-col gap-3 rounded-xl p-4 md:rounded-2xl md:p-6">
+                  <h3 className="flex min-h-10 items-center font-sans text-base font-bold md:text-lg">{title}</h3>
+                  <p className="flex-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">{description}</p>
+                  <p className="self-end text-xs font-semibold text-dena-muted md:text-[13px]">هنوز فعال نشده</p>
+                  <Link href={"/student/elite-club/" + slug} className="inline-flex min-h-11 items-center self-start text-[13px] font-semibold text-dena-brand hover:underline md:text-sm">آشنایی با {title}</Link>
+                </Card>
+              ))}
+            </div>
+          </section>
+          <Card aria-labelledby="elite-about-heading" className="space-y-3 rounded-[16px] p-4 md:space-y-4 md:rounded-[20px] md:p-6 lg:col-start-2 lg:row-start-1">
             <h2 id="elite-about-heading" className="font-sans text-lg font-bold">باشگاه نخبگان چه فضایی است؟</h2>
             <p className="text-sm leading-6 text-dena-muted">رشد استعدادها، ارتباط و هم‌افزایی و نگاه نوآفرینانه، چارچوب تجربه باشگاه را تشکیل می‌دهند.</p>
           </Card>
         </div>
-
-        <section aria-labelledby="elite-support-heading" className="space-y-3 md:space-y-6">
-          <h2 id="elite-support-heading" className="font-sans text-lg font-bold">حمایت‌های باشگاه</h2>
-          <div className="grid gap-3 md:grid-cols-2 md:gap-5">
-            {[
-              ["educational-support", "حمایت آموزشی", "آموزش‌ها و فرصت‌های غیردرسی برای رشد و توسعه اعضای باشگاه."],
-              ["teaching-support", "حمایت تدریس", "فرصت‌های فعالیت اعضای باشگاه به‌عنوان پشتیبان تحصیلی در آموزشگاه‌ها."],
-              ["welfare-support", "حمایت رفاهی", "حمایت‌ها و خدمات رفاهی تعریف‌شده برای اعضای باشگاه."],
-              ["business-support", "حمایت کسب‌وکار", "فرصت‌ها و حمایت‌های مرتبط با مسیرهای کسب‌وکار اعضای باشگاه."],
-            ].map(([slug, title, description]) => (
-              <Card key={slug} className="flex min-w-0 flex-col gap-3 rounded-xl p-4 md:gap-4 md:rounded-2xl md:p-6">
-                <h3 className="flex min-h-10 items-center font-sans text-base font-bold md:text-lg">{title}</h3>
-                <p className="flex-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">{description}</p>
-                <p className="self-end text-xs font-semibold text-dena-muted md:text-[13px]">هنوز فعال نشده</p>
-                <Link href={"/student/elite-club/" + slug} className="inline-flex min-h-11 items-center self-start text-[13px] font-semibold text-dena-brand hover:underline md:text-sm">آشنایی با {title}</Link>
-              </Card>
-            ))}
-          </div>
-        </section>
 
         <Card className="space-y-4 rounded-[16px] p-4 md:p-6">
           <h2 className="font-sans text-lg font-bold">آشنایی با بخش‌های باشگاه</h2>
