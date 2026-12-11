@@ -60,12 +60,12 @@ export async function processNextTranscriptionJob(
     assetId: job.assetId, expectedPermissionEventId: job.permissionEventId,
   };
   const draft = await prepareInstituteVideoTranscriptDraft(scope, transcriber);
-  return db.transaction(async tx => {
+  return db.transaction<{ status: "cancelled" | "draft_ready" | "failed" | "stale"; jobId: string }>(async tx => {
     // Same lock order as grant/revoke: asset first, then job update.
     await tx.execute(sql`SELECT id FROM dena_private_media_assets
       WHERE id = ${job.assetId} AND course_id = ${job.courseId} FOR UPDATE`);
     const current = await readAuthorizedInstituteVideoSource(scope, tx);
-    const status = !current || draft.status === "unavailable" ? "cancelled" :
+    const status: "cancelled" | "draft_ready" | "failed" = !current || draft.status === "unavailable" ? "cancelled" :
       draft.status === "draft" ? "draft_ready" : "failed";
     const ready = status === "draft_ready" && draft.status === "draft";
     const [saved] = await tx.update(queue).set({
