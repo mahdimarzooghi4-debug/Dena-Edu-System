@@ -1253,6 +1253,21 @@ test.describe("free enrollment and private video access must stay course-scoped"
       path: test.info().outputPath("student-courses-mobile-390-full.png"),
       fullPage: true, animations: "disabled",
     });
+    await page.goto(`http://localhost:3000/student/courses/${ids.live}`);
+    await expect(page.getByRole("heading", {
+      name: "دوره رایگان با محتوای خصوصی", exact: true, level: 2,
+    })).toBeVisible();
+    await expect(page.getByRole("link", {
+      name: "ادامه یادگیری", exact: true,
+    })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-course-detail-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-course-detail-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
       await page.goto("http://localhost:3000" + route);
