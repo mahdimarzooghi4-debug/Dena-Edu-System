@@ -74,9 +74,9 @@ export default async function StudentAssessmentsPage({
     (!courseId || exam.courseId === courseId) &&
     (status === "all" || examState(exam) === status));
   const priorityAssessment = visibleAssessments.find(({ assessment }) =>
-    assessmentState(assessment) === "ready" || assessmentState(assessment) === "pending");
+    assessmentState(assessment) === "ready");
   const priorityExam = visibleExams.find((exam) =>
-    examState(exam) === "ready" || examState(exam) === "pending");
+    examState(exam) === "ready");
   const priorityPractice = visiblePractices.find((course) =>
     course.practice.state === "not_attempted");
   const statusHref = (nextStatus: typeof allowedStatuses[number]) => {
