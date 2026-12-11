@@ -16,6 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "ai:textbooks:ingest": "node scripts/ingest-dena-textbooks.mjs",
+    "ai:dataset:build": "node scripts/build-dena-ai-candidate.mjs",
+    "test:ai:dataset": "node --test scripts/build-dena-ai-candidate.test.mjs",
     "check:release-config": "node scripts/release-preflight.mjs",
     "worker:livekit-quota": "node scripts/livekit-quota-worker.mjs",
     "test:e2e": "playwright test",

@@ -180,6 +180,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       decision: input.decision,
       rightsReviewRef: input.decision === "granted" ? input.rightsReviewRef : null,
       reason: input.decision === "revoked" ? input.reason : null,
+      // Transaction-start now() can precede a grant committed while this
+      // transaction waits for the asset lock. Keep per-asset event order
+      // strictly increasing under the same lock used by transcript writes.
+      createdAt: sql`GREATEST(clock_timestamp(), COALESCE((SELECT max(created_at) + interval '1 microsecond' FROM dena_ai_content_permission_events WHERE asset_id = ${input.assetId} AND course_id = ${courseId}), '-infinity'::timestamptz))`,
     }).onConflictDoNothing().returning({ id: denaAiContentPermissionEvents.id });
     if (inserted) {
       if (input.decision === "revoked") {
