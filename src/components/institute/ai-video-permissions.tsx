@@ -10,6 +10,13 @@ type TranscriptFeedback = {
   needsGuidanceResponses: number | null;
 };
 
+type ReviewedDraft = {
+  jobId: string;
+  assetId: string;
+  transcript: string;
+  reviewedSha256: string;
+};
+
 type VideoAsset = {
   assetId: string;
   title: string;
@@ -29,12 +36,16 @@ export function AiVideoPermissions({
   const [transcriptChunkCounts, setTranscriptChunkCounts] = useState<Record<string, number>>({});
   const [transcriptConceptIds, setTranscriptConceptIds] = useState<Record<string, string>>({});
   const [transcriptFeedback, setTranscriptFeedback] = useState<Record<string, TranscriptFeedback>>({});
+  const [readyDraftJobs, setReadyDraftJobs] = useState<Record<string, string>>({});
+  const [reviewDraft, setReviewDraft] = useState<ReviewedDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingAsset, setSavingAsset] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
+    setReviewDraft(null);
+    setReadyDraftJobs({});
     try {
       const response = await fetch(
         `/api/institute/courses/${courseId}/ai-permissions`,
@@ -53,8 +64,12 @@ export function AiVideoPermissions({
           assetId: string;
           chunkCount: number;
           conceptId: string | null;
+          readyDraftJobId: string | null;
         } & TranscriptFeedback>;
       };
+      setReadyDraftJobs(Object.fromEntries(transcriptBody.assets.flatMap((item) =>
+        item.readyDraftJobId ? [[item.assetId, item.readyDraftJobId] as const] : [],
+      )));
       setTranscriptChunkCounts(Object.fromEntries(
         transcriptBody.assets.map((item) => [item.assetId, item.chunkCount]),
       ));
@@ -78,6 +93,65 @@ export function AiVideoPermissions({
   useEffect(() => {
     void Promise.resolve().then(refresh);
   }, [refresh]);
+
+  async function openReview(asset: VideoAsset, jobId: string) {
+    setSavingAsset(asset.assetId);
+    setReviewDraft(null);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/institute/courses/${courseId}/ai-transcripts?jobId=${encodeURIComponent(jobId)}`,
+        { cache: "no-store" },
+      );
+      if (!response.ok) throw new Error("پیش‌نویس یا مجوز فعلی در دسترس نیست.");
+      const draft = await response.json() as ReviewedDraft;
+      if (draft.jobId !== jobId || draft.assetId !== asset.assetId ||
+        typeof draft.transcript !== "string" || !/^[0-9a-f]{64}$/u.test(draft.reviewedSha256)) {
+        throw new Error("پیش‌نویس دریافت‌شده معتبر نیست.");
+      }
+      setReviewDraft(draft);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "دریافت پیش‌نویس انجام نشد.");
+    } finally {
+      setSavingAsset(null);
+    }
+  }
+
+  async function publishReview(event: FormEvent<HTMLFormElement>, draft: ReviewedDraft) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (form.get("reviewed") !== "yes") return;
+    setSavingAsset(draft.assetId);
+    setMessage("");
+    setError("");
+    try {
+      const response = await fetch(`/api/institute/courses/${courseId}/ai-transcripts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "publishReviewedDraft",
+          assetId: draft.assetId,
+          jobId: draft.jobId,
+          reviewedSha256: draft.reviewedSha256,
+          conceptId: String(form.get("conceptId") ?? ""),
+        }),
+      });
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 409) {
+          await refresh();
+          throw new Error("پیش‌نویس یا مجوز تغییر کرده است. دوباره بررسی کنید.");
+        }
+        throw new Error("انتشار رونوشت انجام نشد.");
+      }
+      setMessage("رونوشت بازبینی‌شده برای معلم هوشمند همین دوره منتشر شد.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "انتشار رونوشت انجام نشد.");
+    } finally {
+      setSavingAsset(null);
+    }
+  }
 
   async function submitTranscript(
     event: FormEvent<HTMLFormElement>,
@@ -192,6 +266,8 @@ export function AiVideoPermissions({
           {assets.map((asset) => {
             const granted = asset.permissionDecision === "granted";
             const saving = savingAsset === asset.assetId;
+            const pendingJob = readyDraftJobs[asset.assetId];
+            const draft = reviewDraft?.jobId === pendingJob ? reviewDraft : null;
             return (
               <Card key={asset.assetId} className="space-y-4 rounded-2xl p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -244,13 +320,58 @@ export function AiVideoPermissions({
                   </form>
                 )}
 
+                {granted && asset.mediaStatus === "ready" && pendingJob && (
+                  <div className="space-y-3 rounded-xl border border-dena-border p-4">
+                    <h4 className="font-bold">پیش‌نویس رونوشت ویدئو</h4>
+                    {!draft ? (
+                      <button type="button" disabled={savingAsset !== null}
+                        onClick={() => void openReview(asset, pendingJob)}
+                        className="min-h-10 rounded-lg border border-dena-border px-4 text-sm font-bold disabled:opacity-60">
+                        مشاهدهٔ پیش‌نویس
+                      </button>
+                    ) : (
+                      <form key={draft.jobId} onSubmit={(event) => void publishReview(event, draft)}
+                        className="space-y-3">
+                        <p className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-dena-bg p-3 text-sm leading-7">
+                          {draft.transcript}
+                        </p>
+                        <label className="block text-xs font-bold text-dena-muted">
+                          مبحث پیش‌نویس
+                          <select name="conceptId" required defaultValue={transcriptConceptIds[asset.assetId] ?? ""}
+                            className="mt-2 block min-h-11 w-full rounded-lg border border-dena-border bg-white px-3 text-sm">
+                            <option value="" disabled>مبحث را انتخاب کنید</option>
+                            {DENA_LEARNING_CONCEPTS.map((concept) => <option key={concept.id} value={concept.id}>{concept.label}</option>)}
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" name="reviewed" value="yes" required />
+                          متن را خواندم و برای معلم همین دوره تأیید می‌کنم.
+                        </label>
+                        {Boolean(transcriptChunkCounts[asset.assetId]) && (
+                          <p className="text-sm text-dena-muted">رونوشت منتشرشدهٔ فعلی جایگزین می‌شود.</p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <button disabled={savingAsset !== null}
+                            className="min-h-10 rounded-lg bg-dena-brand px-4 text-sm font-bold text-white disabled:opacity-60">
+                            انتشار رونوشت بازبینی‌شده
+                          </button>
+                          <button type="button" onClick={() => setReviewDraft(null)}
+                            className="min-h-10 rounded-lg border border-dena-border px-4 text-sm">
+                            بستن پیش‌نویس
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
                 {granted && asset.mediaStatus === "ready" && (
                   <form onSubmit={(event) => void submitTranscript(event, asset)}
                     className="space-y-3 rounded-xl bg-dena-bg p-4">
                     <div>
                       <h4 className="font-bold">رونوشت آموزشی ویدئو</h4>
                       <p className="mt-1 text-xs leading-6 text-dena-muted">
-                        متن را از منبع مجاز وارد کنید. دنا فعلاً گفتار را خودکار پیاده نمی‌کند؛ متن در پاسخ‌ها به صورت نقل‌قول قابل جست‌وجو می‌شود.
+                        متن را از منبع مجاز وارد کنید. رونوشت منتشرشده در پاسخ‌ها به صورت نقل‌قول قابل جست‌وجو می‌شود.
                         {transcriptChunkCounts[asset.assetId]
                           ? ` ${transcriptChunkCounts[asset.assetId]} بخش ثبت‌شده · ${DENA_LEARNING_CONCEPTS.find((concept) => concept.id === transcriptConceptIds[asset.assetId])?.label ?? "مبحث نامشخص"}.`
                           : " هنوز رونوشت ثبت نشده است."}

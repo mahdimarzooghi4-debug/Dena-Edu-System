@@ -67,6 +67,9 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
   }
 
+  // Explicitly qualify outer columns in correlated scalar subqueries.
+  // Drizzle single-table projection rendering can remove qualifiers from
+  // interpolated columns, binding id/course_id to the inner event instead.
   const assets = await getDb().select({
     assetId: privateMediaAssets.id,
     title: privateMediaAssets.title,
@@ -74,16 +77,16 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
     permissionDecision: sql<string | null>`(
       SELECT event.decision
       FROM dena_ai_content_permission_events AS event
-      WHERE event.asset_id = ${privateMediaAssets.id}
-        AND event.course_id = ${privateMediaAssets.courseId}
+      WHERE event.asset_id = "dena_private_media_assets"."id"
+        AND event.course_id = "dena_private_media_assets"."course_id"
       ORDER BY event.created_at DESC, event.id DESC
       LIMIT 1
     )`,
     changedAt: sql<Date | null>`(
       SELECT event.created_at
       FROM dena_ai_content_permission_events AS event
-      WHERE event.asset_id = ${privateMediaAssets.id}
-        AND event.course_id = ${privateMediaAssets.courseId}
+      WHERE event.asset_id = "dena_private_media_assets"."id"
+        AND event.course_id = "dena_private_media_assets"."course_id"
       ORDER BY event.created_at DESC, event.id DESC
       LIMIT 1
     )`,

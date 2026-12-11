@@ -249,6 +249,19 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       ...grant, rightsReviewRef: "different-review-record",
     })).status()).toBe(409);
 
+    const permissionAfterGrant = await institute.get(permissionPath);
+    expect(permissionAfterGrant.status()).toBe(200);
+    const grantedList = await permissionAfterGrant.json();
+    const grantedAsset = grantedList.assets.find((entry: { assetId: string }) =>
+      entry.assetId === assetIds.ready);
+    expect(grantedAsset).toMatchObject({
+      assetId: assetIds.ready, permissionDecision: "granted", mediaStatus: "ready",
+      changedAt: expect.any(String),
+    });
+    expect(Number.isFinite(Date.parse(grantedAsset.changedAt))).toBe(true);
+    expect(grantedList.assets).toContainEqual(expect.objectContaining({
+      assetId: assetIds.withdrawn, permissionDecision: null, changedAt: null,
+    }));
     const sourcesAfterGrant = await student.get(studentSourcesPath);
     expect((await sourcesAfterGrant.json()).sources).toEqual([
       { assetId: assetIds.ready, title: "درس اول" },
@@ -335,6 +348,19 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       reason: "مجوز بازبینی پس گرفته شد",
     });
     expect(revoke.status()).toBe(201);
+    const permissionAfterRevoke = await institute.get(permissionPath);
+    expect(permissionAfterRevoke.status()).toBe(200);
+    const revokedList = await permissionAfterRevoke.json();
+    const revokedAsset = revokedList.assets.find((entry: { assetId: string }) =>
+      entry.assetId === assetIds.ready);
+    expect(revokedAsset).toMatchObject({
+      assetId: assetIds.ready, permissionDecision: "revoked",
+      changedAt: expect.any(String),
+    });
+    expect(Date.parse(revokedAsset.changedAt)).toBeGreaterThanOrEqual(Date.parse(grantedAsset.changedAt));
+    expect(revokedList.assets).toContainEqual(expect.objectContaining({
+      assetId: assetIds.withdrawn, permissionDecision: null, changedAt: null,
+    }));
     expect((await (await student.get(studentSourcesPath)).json()).sources).toEqual([]);
     const retainedTranscript = await db.select({ id: denaAiVideoTranscriptChunks.id })
       .from(denaAiVideoTranscriptChunks)
@@ -728,7 +754,7 @@ test.describe("Dena AI video permission authorization and revocation", () => {
     } finally { await institute.dispose(); }
   });
 
-  test("durable transcription jobs are grant-bound, fenced, retryable and purged on revoke", async () => {
+  test("durable transcription jobs are grant-bound, fenced, retryable and purged on revoke", async ({ page }) => {
     const institute = await client("institute");
     const assetId = assetIds.queued;
     const limits = { leaseMs: 60000, maxAttempts: 3 };
@@ -809,7 +835,74 @@ test.describe("Dena AI video permission authorization and revocation", () => {
         expect(await draft.json()).toEqual({
           jobId: job.id, assetId, transcript, reviewedSha256: decision.reviewedSha256,
         });
-        expect((await post(institute, transcriptPath, decision)).status()).toBe(201);
+        const status = await institute.get(transcriptPath);
+        const summary = await status.json();
+        expect(summary.assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: job.id, chunkCount: 0,
+        }));
+        expect(JSON.stringify(summary)).not.toContain(transcript);
+        const sessionCookie = await serializeSignedCookie(
+          "better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!,
+        );
+        const cookiePair = sessionCookie.split(";")[0];
+        const cookieSeparator = cookiePair.indexOf("=");
+        await page.context().clearCookies();
+        await page.context().addCookies([{
+          name: cookiePair.slice(0, cookieSeparator),
+          value: cookiePair.slice(cookieSeparator + 1),
+          url: "http://localhost:3000",
+          httpOnly: true,
+          sameSite: "Lax",
+        }]);
+        const courseUrl = `http://localhost:3000/institute/courses/${courseId}`;
+        // Distinguish an unauthenticated page from a failed client-side read.
+        // Observe the actual browser fetches, not mocks or a separate API context.
+        const permissionRead = page.waitForResponse(response =>
+          new URL(response.url()).pathname === permissionPath &&
+          response.request().method() === "GET", { timeout: 15000 });
+        const transcriptRead = page.waitForResponse(response =>
+          new URL(response.url()).pathname === transcriptPath &&
+          response.request().method() === "GET", { timeout: 15000 });
+        const [navigation, browserPermissions, browserTranscripts] = await Promise.all([
+          page.goto(courseUrl), permissionRead, transcriptRead,
+        ]);
+        expect(navigation?.status(), "course page HTTP status").toBe(200);
+        await expect(page).toHaveURL(courseUrl);
+        await expect(page.getByRole("heading", {
+          name: "مجوز استفاده از ویدئو برای معلم هوشمند",
+        })).toBeVisible();
+        expect(browserPermissions.status(), "browser permission read").toBe(200);
+        expect((await browserPermissions.json()).assets).toContainEqual(
+          expect.objectContaining({ assetId, permissionDecision: "granted", mediaStatus: "ready" }),
+        );
+        expect(browserTranscripts.status(), "browser transcript status read").toBe(200);
+        const browserSummary = await browserTranscripts.json();
+        expect(browserSummary.assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: job.id, chunkCount: 0,
+        }));
+        expect(JSON.stringify(browserSummary)).not.toContain(transcript);
+        const assetCard = page.getByRole("heading", {
+          name: "صف پردازش", exact: true,
+        }).locator("xpath=ancestor::section[1]");
+        // Scope to the exact video's card rather than an ancestor container.
+        const open = assetCard.getByRole("button", { name: "مشاهدهٔ پیش‌نویس", exact: true });
+        await expect(page.getByRole("heading", { name: "صف پردازش", exact: true })).toBeVisible();
+        // Next.js also mounts a global route-announcer with role="alert".
+        // Assert only the actual AI panel error, not unrelated page announcements.
+        const aiPanel = page.locator('section[aria-labelledby="ai-video-permission-title"]');
+        await expect(aiPanel.getByRole("alert")).toHaveCount(0);
+        await expect(open).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText(transcript, { exact: true })).toHaveCount(0);
+        await open.click();
+        await expect(page.getByText(transcript, { exact: true })).toBeVisible();
+        await page.getByLabel("مبحث پیش‌نویس").selectOption("science.light.v1");
+        await page.getByRole("checkbox", { name: "متن را خواندم و برای معلم همین دوره تأیید می‌کنم." }).check();
+        await page.getByRole("button", { name: "انتشار رونوشت بازبینی‌شده" }).click();
+        await expect(page.getByText("رونوشت بازبینی‌شده برای معلم هوشمند همین دوره منتشر شد.")).toBeVisible();
+        const refreshed = await institute.get(transcriptPath);
+        expect((await refreshed.json()).assets).toContainEqual(expect.objectContaining({
+          assetId, readyDraftJobId: null, chunkCount: 1,
+        }));
         const question = { courseId, message: "فرایند تبدیل گفتار به متن چگونه بررسی می‌شود؟" };
         const answer = await post(studentViewer, "/api/student/ai-tutor", question);
         expect(answer.status()).toBe(200);

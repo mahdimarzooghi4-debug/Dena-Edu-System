@@ -120,6 +120,32 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     assetId: privateMediaAssets.id,
     chunkCount: sql<number>`count(${denaAiVideoTranscriptChunks.id})::int`,
     conceptId: sql<string | null>`max(${denaAiVideoTranscriptChunks.learningConceptId})`,
+    readyDraftJobId: sql<string | null>`(
+      SELECT job.id
+      FROM dena_ai_transcription_jobs AS job
+      JOIN dena_ai_content_permission_events AS grant_event
+        ON grant_event.id = job.permission_event_id
+      JOIN dena_courses AS draft_course ON draft_course.id = grant_event.course_id
+      WHERE job.status = 'draft_ready'
+        AND grant_event.asset_id = ${privateMediaAssets.id}
+        AND grant_event.course_id = ${privateMediaAssets.courseId}
+        AND grant_event.institute_id = draft_course.responsible_institute_id
+        AND grant_event.decision = 'granted'
+        AND ${privateMediaAssets.status} = 'ready'
+        AND NOT EXISTS (
+          SELECT 1 FROM dena_ai_content_permission_events AS newer
+          WHERE newer.asset_id = grant_event.asset_id
+            AND newer.course_id = grant_event.course_id
+            AND (newer.created_at, newer.id) > (grant_event.created_at, grant_event.id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dena_ai_video_transcript_chunks AS published
+          WHERE published.asset_id = grant_event.asset_id
+            AND published.course_id = grant_event.course_id
+            AND published.source_sha256 = job.draft_sha256
+        )
+      LIMIT 1
+    )`,
     feedbackResponses: sql<number | null>`CASE
       WHEN ${privateMediaAssets.status} = 'ready'
         AND ${permissionGranted} IS TRUE
