@@ -1309,7 +1309,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     ]) {
       await page.goto("http://localhost:3000" + route);
       const target = route === "/student/assessments"
-        ? page.getByText(heading, { exact: true })
+        ? page.getByText(heading, { exact: true }).last()
         : page.getByRole("heading", { name: heading, exact: true });
       await expect(target).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
