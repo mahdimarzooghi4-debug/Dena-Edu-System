@@ -763,7 +763,7 @@ test.describe("student learning assessment lifecycle", () => {
     await page.goto(`http://localhost:3000/student/assessments?courseId=${courseId}`);
     await expect(page.getByRole("heading", { name: "آزمون مؤسسه" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "آزمون رابط کاربری" })).toHaveCount(0);
-    await page.getByLabel("دوره", { exact: true }).selectOption("");
+    await page.locator("#assessment-course-filter").selectOption("");
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
