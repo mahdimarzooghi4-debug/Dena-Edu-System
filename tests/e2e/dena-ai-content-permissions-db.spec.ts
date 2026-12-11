@@ -787,13 +787,53 @@ test.describe("Dena AI video permission authorization and revocation", () => {
       expect(await db.select({ id: denaAiVideoTranscriptChunks.id })
         .from(denaAiVideoTranscriptChunks)
         .where(eq(denaAiVideoTranscriptChunks.assetId, assetId))).toEqual([]);
+      const reviewer = await client("otherInstitute");
+      const studentViewer = await client("student");
+      const stranger = await client("stranger");
+      const draftPath = transcriptPath + "?jobId=" + job.id;
+      const decision = {
+        action: "publishReviewedDraft", assetId, jobId: job.id,
+        reviewedSha256: createHash("sha256").update(transcript).digest("hex"),
+        conceptId: "science.light.v1",
+      };
+      try {
+        expect((await reviewer.get(draftPath)).status()).toBe(404);
+        expect((await studentViewer.get(draftPath)).status()).toBe(404);
+        expect((await post(reviewer, transcriptPath, decision)).status()).toBe(404);
+        expect((await post(institute, transcriptPath, {
+          ...decision, reviewedSha256: "0".repeat(64),
+        })).status()).toBe(409);
+        const draft = await institute.get(draftPath);
+        expect(draft.status()).toBe(200);
+        expect(draft.headers()["cache-control"]).toContain("no-store");
+        expect(await draft.json()).toEqual({
+          jobId: job.id, assetId, transcript, reviewedSha256: decision.reviewedSha256,
+        });
+        expect((await post(institute, transcriptPath, decision)).status()).toBe(201);
+        const question = { courseId, message: "فرایند تبدیل گفتار به متن چگونه بررسی می‌شود؟" };
+        const answer = await post(studentViewer, "/api/student/ai-tutor", question);
+        expect(answer.status()).toBe(200);
+        expect(await answer.json()).toMatchObject({
+          source: { id: assetId, kind: "video" }, answer: expect.stringContaining("رونوشت"),
+        });
+        const outside = await post(stranger, "/api/student/ai-tutor", question);
+        expect(await outside.text()).not.toContain(transcript);
+      } finally {
+        await Promise.all([reviewer.dispose(), studentViewer.dispose(), stranger.dispose()]);
+      }
       expect((await post(institute, permissionPath, {
         decision: "revoked", assetId, requestId: randomUUID(), reason: "لغو مجوز پردازش",
       })).status()).toBe(201);
       expect((await findJobs())[0].dena_ai_transcription_jobs).toMatchObject({
         status: "cancelled", draftText: null, draftSha256: null, chunkCount: null,
       });
+      expect((await institute.get(draftPath)).status()).toBe(404);
+      expect((await post(institute, transcriptPath, decision)).status()).toBe(404);
+      expect(await db.select({ id: denaAiVideoTranscriptChunks.id })
+        .from(denaAiVideoTranscriptChunks)
+        .where(eq(denaAiVideoTranscriptChunks.assetId, assetId))).toEqual([]);
       expect((await post(institute, permissionPath, { ...grant, requestId: randomUUID() })).status()).toBe(201);
+      expect((await post(institute, transcriptPath, decision)).status()).toBe(404);
       const queued = (await findJobs()).find(row => row.dena_ai_transcription_jobs.status === "queued")!;
       const revokedDuringRun = await processNextTranscriptionJob(limits, {
         transcribe: async () => {
