@@ -690,6 +690,50 @@ test.describe("student learning assessment lifecycle", () => {
     });
   });
 
+  test("elite club preserves unavailable membership and responsive support layout", async ({ page }) => {
+    const cookie = await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    );
+    const pair = cookie.split(";")[0];
+    const separator = pair.indexOf("=");
+    await page.context().addCookies([{
+      name: pair.slice(0, separator), value: pair.slice(separator + 1),
+      url: "http://localhost:3000",
+    }]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("http://localhost:3000/student/elite-club");
+    const main = page.locator("main");
+    const membership = main.locator('section[aria-labelledby="elite-membership-heading"]');
+    const support = main.locator('section[aria-labelledby="elite-support-heading"]');
+    const cards = support.locator("section");
+    await expect(membership.getByText("وضعیت نامشخص", { exact: true })).toBeVisible();
+    await expect(membership.getByText("دسترسی عملیاتی باشگاه هنوز فعال نشده است")).toBeVisible();
+    await expect(main.getByText("عضو باشگاه", { exact: true })).toHaveCount(0);
+    await expect(cards).toHaveCount(4);
+    await expect(support.getByText("هنوز فعال نشده", { exact: true })).toHaveCount(4);
+    await expect(support.getByText("فعال", { exact: true })).toHaveCount(0);
+    for (const [index, slug] of ["educational-support", "teaching-support", "welfare-support", "business-support"].entries()) {
+      await expect(cards.nth(index).getByRole("link")).toHaveAttribute("href", "/student/elite-club/" + slug);
+    }
+    const desktopGrid = await cards.nth(1).boundingBox();
+    const first = await cards.first().boundingBox();
+    expect(desktopGrid).not.toBeNull();
+    expect(first).not.toBeNull();
+    expect(Math.abs(first!.y - desktopGrid!.y)).toBeLessThanOrEqual(1);
+    expect(first!.x).toBeGreaterThan(desktopGrid!.x);
+    await page.screenshot({ path: test.info().outputPath("student-elite-desktop.png"), animations: "disabled" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const firstMobile = await cards.first().boundingBox();
+    const secondMobile = await cards.nth(1).boundingBox();
+    expect(firstMobile).not.toBeNull();
+    expect(secondMobile).not.toBeNull();
+    expect(Math.abs(firstMobile!.x - secondMobile!.x)).toBeLessThanOrEqual(1);
+    expect(secondMobile!.y).toBeGreaterThanOrEqual(firstMobile!.y + firstMobile!.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
+    await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390.png"), animations: "disabled" });
+    await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390-full.png"), fullPage: true, animations: "disabled" });
+  });
+
   test("student can start, answer, and submit an exam through the browser", async ({ page }) => {
     const cookie = await serializeSignedCookie(
       "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
