@@ -208,6 +208,7 @@ jobs:
           path: |
             test-results/**/student-home-*.png
             test-results/**/student-courses-*.png
+            test-results/**/student-course-detail-*.png
             test-results/**/student-elite-*.png
           if-no-files-found: error
           retention-days: 7
