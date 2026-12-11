@@ -92,7 +92,7 @@ export default async function StudentCoursesPage({
                           <div className="h-full rounded-full bg-dena-mint" style={{ width: `${percent}%` }} />
                         </div>
                       </div>
-                      <Link href={`/student/courses/${course.courseId}`} className="inline-flex min-h-8 items-center justify-center rounded-full bg-dena-brand px-3 text-xs font-bold text-white transition-colors hover:bg-dena-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dena-brand md:mt-auto md:self-end">
+                      <Link href={`/student/courses/${course.courseId}`} className="inline-flex min-h-8 items-center justify-center rounded-full bg-dena-brand px-3 text-xs font-bold text-white transition-colors hover:bg-dena-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dena-brand self-start md:mt-auto">
                         {complete ? "مشاهده دوره" : "ادامه یادگیری"}
                       </Link>
                     </div>
