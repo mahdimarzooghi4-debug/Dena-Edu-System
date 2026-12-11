@@ -11,3 +11,8 @@ Baseline main 3753cd20c118f7e58df8ea0ea7adf2ce02d5466a, post-merge CI 4877320053
 ## Remaining work
 
 Recover the exact previously selected model and its revision from the owner-approved contract; do not substitute a different model. Educational and rights review, versioned approved datasets, independent evaluation data, internal ASR/transcription and video processing job lifecycle, artifact provenance, training/execution and admin model management remain separate work. Existing per-video permission is scoped to the entitled student context; it does not authorize shared model training. No student text, institute transcripts or private corpus added to shared candidate builder. The candidate builder is offline and invoked explicitly; it is not an automatic production Dataset Builder or actual learning run. No deployment until new-head checks and review.
+
+
+## Model selection follow-up
+
+Owner delegated selection; the initial baseline is now recorded in [dena-ai-model-baseline.md](dena-ai-model-baseline.md). Prior unresolved model references above are historical. The selected model is not yet trained, evaluated or activated.
