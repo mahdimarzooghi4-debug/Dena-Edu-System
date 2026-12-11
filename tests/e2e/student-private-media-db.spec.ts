@@ -1255,10 +1255,27 @@ test.describe("free enrollment and private video access must stay course-scoped"
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
     await page.goto("http://localhost:3000/student/elite-club");
-    await expect(page.getByRole("heading", { name: "دسترسی عملیاتی باشگاه هنوز فعال نشده است" })).toBeVisible();
+    const membership = page.getByRole("region", { name: "وضعیت من در باشگاه" });
+    await expect(membership.getByRole("heading", { name: "وضعیت من در باشگاه" })).toBeVisible();
+    await expect(membership.getByText("دسترسی عملیاتی باشگاه هنوز فعال نشده است", { exact: true })).toBeVisible();
+    await expect(membership.getByText("وضعیت نامشخص", { exact: true })).toBeVisible();
     await expect(page.locator("main form")).toHaveCount(0);
     const clubNav = page.getByRole("navigation", { name: "معرفی بخش‌های باشگاه" });
-    await expect(clubNav.getByRole("link")).toHaveCount(6);
+    await expect(clubNav.getByRole("link")).toHaveCount(2);
+    await expect(clubNav.getByRole("link", { name: "آشنایی با ثبت‌نام" })).toHaveAttribute("href", "/student/elite-club/register");
+    await expect(clubNav.getByRole("link", { name: "آشنایی با ارزیابی" })).toHaveAttribute("href", "/student/elite-club/evaluation");
+    const support = page.getByRole("region", { name: "حمایت‌های باشگاه" });
+    await expect(support.getByRole("link")).toHaveCount(4);
+    await expect(support.getByText("هنوز فعال نشده", { exact: true })).toHaveCount(4);
+    await expect(support.getByText("فعال", { exact: true })).toHaveCount(0);
+    for (const [label, slug] of [
+      ["حمایت آموزشی", "educational-support"],
+      ["حمایت تدریس", "teaching-support"],
+      ["حمایت رفاهی", "welfare-support"],
+      ["حمایت کسب‌وکار", "business-support"],
+    ]) {
+      await expect(support.getByRole("link", { name: "آشنایی با " + label, exact: true })).toHaveAttribute("href", "/student/elite-club/" + slug);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await clubNav.getByRole("link", { name: "آشنایی با ثبت‌نام" }).click();
     await expect(page.getByRole("status").filter({ hasText: "دسترسی عملیاتی این بخش فعال نیست." })).toBeVisible();
