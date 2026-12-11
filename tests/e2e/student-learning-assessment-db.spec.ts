@@ -799,7 +799,10 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
-    await page.goto(`http://localhost:3000/student/exams/${uiExamId}`);
+    await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
+    await expect(page.getByRole("link", { name: "رفتن به مسیر رشد" })).toHaveAttribute("href", "/student/growth");
+    await page.getByRole("link", { name: "بازگشت به جزئیات آزمون" }).click();
+    await expect(page).toHaveURL(new RegExp("/student/exams/" + uiExamId + "$"));
     await expect(page.getByText("نتیجهٔ آخرین تلاش", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "دیدن نتیجه" }).click();
