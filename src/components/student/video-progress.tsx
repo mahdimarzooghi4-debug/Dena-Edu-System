@@ -19,6 +19,7 @@ export function VideoProgress({
   initialVideoId?: string;
 }) {
   const [items, setItems] = useState(videos);
+  const [mobileTab, setMobileTab] = useState<"sessions" | "notes">("sessions");
   const [selectedId, setSelectedId] = useState(initialVideoId && videos.some((video) => video.assetId === initialVideoId) ? initialVideoId : (videos.find((video) => !video.completed) ?? videos[0])?.assetId ?? "");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -62,7 +63,7 @@ export function VideoProgress({
 
   return (
     <div className="space-y-4">
-      <p className="rounded-xl bg-dena-bg p-4 text-sm leading-8 text-dena-deep">
+      <p className="hidden rounded-xl bg-dena-bg p-4 text-sm leading-8 text-dena-deep md:block">
         ویدئوهای علامت‌گذاری‌شده به انتخاب خودت: {marked.toLocaleString("fa-IR")} از {items.length.toLocaleString("fa-IR")} ویدئوی نمایش‌داده‌شده. این علامت نمره یا اثبات تماشای کامل نیست.
       </p>
       <div role="status" aria-live="polite" className="text-sm leading-7">
@@ -115,7 +116,20 @@ export function VideoProgress({
                   </div>
                 </Card>
               </div>
-              <Card className="rounded-[18px] p-5 md:p-6">
+              <div role="tablist" aria-label="بخش‌های یادگیری ویدئو" className="grid grid-cols-2 rounded-full bg-dena-lavender/60 p-1 md:hidden">
+                <button id="student-video-notes-tab" type="button" role="tab" aria-selected={mobileTab === "notes"} aria-controls="student-video-notes-panel"
+                  onClick={() => setMobileTab("notes")}
+                  className={mobileTab === "notes" ? "rounded-full bg-white px-3 py-2 text-sm font-extrabold text-dena-ink shadow-sm" : "rounded-full px-3 py-2 text-sm font-medium text-dena-muted"}>
+                  یادداشت من
+                </button>
+                <button id="student-video-sessions-tab" type="button" role="tab" aria-selected={mobileTab === "sessions"} aria-controls="student-video-sessions-panel"
+                  onClick={() => setMobileTab("sessions")}
+                  className={mobileTab === "sessions" ? "rounded-full bg-white px-3 py-2 text-sm font-extrabold text-dena-ink shadow-sm" : "rounded-full px-3 py-2 text-sm font-medium text-dena-muted"}>
+                  جلسات دوره
+                </button>
+              </div>
+              <Card id="student-video-notes-panel" role="tabpanel" aria-labelledby="student-video-notes-tab"
+                className={"rounded-[18px] p-5 md:p-6 " + (mobileTab === "notes" ? "block" : "hidden") + " md:block"}>
                 <h3 className="mb-4 font-extrabold text-dena-deep">یادداشت شخصی من</h3>
                 <p className="mb-3 text-xs text-dena-muted">
                   فقط خودت می‌توانی این یادداشت را ببینی.
@@ -137,7 +151,7 @@ export function VideoProgress({
           )}
         </div>
 
-        <Card className="h-fit space-y-4 rounded-[18px] p-4">
+        <Card id="student-video-sessions-panel" role="tabpanel" aria-labelledby="student-video-sessions-tab" className={"h-fit space-y-4 rounded-[18px] p-4 " + (mobileTab === "sessions" ? "block" : "hidden") + " md:block"}>
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-extrabold text-dena-deep">محتوای این دوره</h2>
             <span className="text-xs text-dena-muted">{items.length.toLocaleString("fa-IR")} جلسه</span>
