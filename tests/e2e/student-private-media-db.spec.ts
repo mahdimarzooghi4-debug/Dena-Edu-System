@@ -1281,6 +1281,19 @@ test.describe("free enrollment and private video access must stay course-scoped"
       path: test.info().outputPath("student-recorded-learning-notes-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
+    await page.goto("http://localhost:3000/student/assessments");
+    await expect(page.getByRole("heading", {
+      name: "تمرین‌ها و آزمون‌ها", exact: true,
+    })).toBeVisible();
+    await expect(page.getByRole("navigation", {
+      name: "فیلتر وضعیت فعالیت",
+    })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
       await page.goto("http://localhost:3000" + route);
