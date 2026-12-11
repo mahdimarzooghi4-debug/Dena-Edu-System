@@ -25,6 +25,8 @@ jobs:
       - run: npm run test:ai:dataset
       - name: Test local ASR contracts without model weights
         run: python3 -m unittest discover -s workers/asr -p 'test_*.py'
+      - name: Test offline Qwen training contracts without model weights
+        run: python3 -m unittest discover -s workers/training -p 'test_*.py'
       - run: npm run typecheck
       - run: npm run build:asr-worker
       - name: Verify ASR worker disabled by default
