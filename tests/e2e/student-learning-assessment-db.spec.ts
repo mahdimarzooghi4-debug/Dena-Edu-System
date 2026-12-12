@@ -807,16 +807,7 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
-    console.log("MOBILE_QUESTION_MAP_TRIGGER", await questionMapTrigger.evaluate((el) => el.outerHTML));
     await questionMapTrigger.click();
-    console.log("MOBILE_QUESTION_MAP_DIAGNOSTIC", await page.evaluate(() => JSON.stringify({
-      url: window.location.href,
-      text: document.body.innerText.slice(-1000),
-      form: document.querySelector("form")?.outerHTML.slice(0, 1400) ?? null,
-      trigger: document.querySelector('[data-testid="mobile-question-map-trigger"]')?.outerHTML ?? null,
-      overlay: document.querySelector('[data-testid="mobile-question-map-overlay"]')?.outerHTML.slice(0, 500) ?? null,
-      dialog: document.querySelector('[role="dialog"]')?.outerHTML.slice(0, 500) ?? null,
-    })));
     const questionMap = page.getByTestId("mobile-question-map-overlay");
     await expect(questionMap).toBeVisible();
     await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
@@ -824,6 +815,13 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
+    const questionMapDialog = questionMap.getByRole("dialog");
+    await page.setViewportSize({ width: 390, height: 320 });
+    await expect(questionMapDialog).toHaveCSS("overflow-y", "auto");
+    expect(await questionMapDialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await questionMapDialog.getByRole("button", { name: "بازگشت به آزمون" }).scrollIntoViewIfNeeded();
+    expect(await questionMapDialog.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 390, height: 844 });
     const firstQuestionMapItem = questionMap.getByTestId("mobile-question-map-item-1");
     await expect(firstQuestionMapItem).toBeVisible();
     await expect(firstQuestionMapItem).toHaveAttribute("aria-label", /پاسخ/);

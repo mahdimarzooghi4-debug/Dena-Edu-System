@@ -175,7 +175,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         {mapOpen && typeof document !== "undefined" && createPortal(<div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
           onClick={(event) => { if (event.target === event.currentTarget) setMapOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
-            className="max-h-[85vh] w-full rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl"
+            className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl"
             onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-dena-border" />
             <div className="flex items-center justify-between border-b border-dena-border pb-4">
