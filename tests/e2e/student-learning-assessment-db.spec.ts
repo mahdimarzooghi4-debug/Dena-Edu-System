@@ -887,6 +887,61 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(completedCard.getByText("کلید پاسخ نمایش داده نمی‌شود.")).toBeVisible();
   });
 
+  test("expired answer is not counted and failed automatic finalization allows a single manual retry", async ({ page }) => {
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", tokens.browserStudent, process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    const separator = cookie.indexOf("=");
+    await page.context().addCookies([{
+      name: cookie.slice(0, separator), value: cookie.slice(separator + 1),
+      url: "http://localhost:3000",
+    }]);
+    const api = await client("browserStudent");
+    const startPath = `/api/student/exams/${denaExamId}/attempts`;
+    const first = await post(api, startPath, {});
+    expect(first.status()).toBe(201);
+    const { attemptId: firstId } = await first.json() as { attemptId: string };
+    await page.goto(`http://localhost:3000/student/exams/${denaExamId}/attempt/${firstId}`);
+    const firstAnswer = page.getByRole("radio").first();
+    await expect(firstAnswer).toBeEnabled();
+    await db.update(assessmentExamAttempts).set({
+      startedAt: new Date(Date.now() - 120_000), deadlineAt: new Date(Date.now() - 60_000),
+    }).where(eq(assessmentExamAttempts.id, firstId));
+
+    const receiptPromise = page.waitForResponse((response) =>
+      response.url().endsWith(`${startPath}/${firstId}/answers`) && response.request().method() === "PATCH");
+    await firstAnswer.click();
+    const receipt = await receiptPromise;
+    expect(receipt.status()).toBe(200);
+    expect(await receipt.json()).toMatchObject({ saved: 0, expired: true });
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    await expect(page.getByText("0 از 2 امتیاز")).toBeVisible();
+
+    const second = await post(api, startPath, {});
+    expect(second.status()).toBe(201);
+    const { attemptId: secondId } = await second.json() as { attemptId: string };
+    const submission = `**${startPath}/${secondId}`;
+    let automaticCalls = 0;
+    await page.route(submission, async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      automaticCalls++;
+      await route.fulfill({ status: 503, json: { error: "test_only_network_unavailable" } });
+    });
+    await page.clock.install();
+    await page.goto(`http://localhost:3000/student/exams/${denaExamId}/attempt/${secondId}`);
+    await expect(page.getByRole("radio").first()).toBeEnabled();
+    await page.clock.fastForward(31 * 60 * 1000);
+    await expect(page.getByText("ثبت نهایی انجام نشد؛ دوباره تلاش کنید.")).toBeVisible();
+    await page.clock.runFor(3000);
+    expect(automaticCalls).toBe(1);
+
+    await page.unroute(submission);
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    expect((await (await api.get(`${startPath}/${secondId}`)).json()).status).toBe("submitted");
+    await api.dispose();
+  });
+
   test("exam attempts serialize starts, protect answer keys, and replay final results", async () => {
     const student = await client("student");
     const other = await client("other");

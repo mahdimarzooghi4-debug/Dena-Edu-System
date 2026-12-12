@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button";
 
 type Question = {
@@ -25,6 +25,9 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const [seconds, setSeconds] = useState(() => Math.max(
     0, Math.floor((new Date(attempt.deadlineAt).getTime() - Date.now()) / 1000),
   ));
+  const [serverExpired, setServerExpired] = useState(false);
+  const automaticSubmitStarted = useRef(false);
+  const timeUp = seconds === 0 || serverExpired;
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -40,13 +43,15 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   }, [attempt.deadlineAt, result]);
 
   useEffect(() => {
-    if (seconds === 0 && !result && !submitting && !saving) void submit(true);
+    if (!timeUp || result || submitting || saving || automaticSubmitStarted.current) return;
+    automaticSubmitStarted.current = true;
+    void submit();
     // The deadline, not local state, is the authority for final submission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seconds, result, submitting, saving]);
+  }, [timeUp, result, submitting, saving]);
 
   async function choose(questionId: string, selectedOption: number) {
-    if (saving || submitting || result || seconds === 0) return;
+    if (saving || submitting || result || timeUp) return;
     setSaving(true); setMessage("");
     const next = { ...answers, [questionId]: selectedOption };
     try {
@@ -61,13 +66,23 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         router.refresh();
         return;
       }
+      const receipt: { saved?: number; expired?: boolean } = await response.json();
+      if (receipt.expired === true) {
+        // The server already finalized this attempt: the current answer was not saved.
+        automaticSubmitStarted.current = true;
+        setServerExpired(true);
+        setMessage("زمان آزمون به پایان رسید؛ این پاسخ ذخیره نشد.");
+        router.refresh();
+        return;
+      }
+      if (receipt.saved !== 1) throw new Error("answer_not_saved");
       setAnswers(next);
     } catch {
       setMessage("پاسخ ذخیره نشد؛ دوباره انتخاب کنید.");
     } finally { setSaving(false); }
   }
 
-  async function submit(expired = false) {
+  async function submit() {
     if (submitting || result) return;
     setSubmitting(true); setMessage("");
     try {
@@ -76,8 +91,12 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         method: "POST", credentials: "same-origin", cache: "no-store",
       });
       if (!response.ok) throw new Error("submit_failed");
+      const receipt: { status?: string } = await response.json();
+      if (receipt.status !== "submitted" && receipt.status !== "expired") {
+        throw new Error("unexpected_exam_status");
+      }
       router.refresh();
-      setMessage(expired ? "زمان آزمون به پایان رسید؛ پاسخ‌های ذخیره‌شده ثبت شدند." : "پاسخ‌ها ثبت شدند.");
+      setMessage(receipt.status === "expired" ? "زمان آزمون به پایان رسید؛ پاسخ‌های ذخیره‌شده ثبت شدند." : "پاسخ‌ها ثبت شدند.");
     } catch {
       setMessage("ثبت نهایی انجام نشد؛ دوباره تلاش کنید.");
       setSubmitting(false);
@@ -113,13 +132,13 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
           className={"flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm leading-6 " +
             (answers[question.id] === optionIndex ? "border-dena-brand bg-dena-lavender" : "border-dena-border")}>
           <input type="radio" name={question.id} checked={answers[question.id] === optionIndex}
-            disabled={saving || submitting || seconds === 0}
+            disabled={saving || submitting || timeUp}
             onChange={() => void choose(question.id, optionIndex)} className="mt-1 accent-dena-brand" />
           <span>{option}</span>
         </label>)}
       </fieldset>;
     })}
-    <Button type="submit" disabled={saving || submitting}>
+    <Button type="submit" disabled={saving || submitting || serverExpired}>
       {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
     </Button>
     {message && <p role="status" className="text-sm text-dena-deep">{message}</p>}
