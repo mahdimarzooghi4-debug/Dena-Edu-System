@@ -42,7 +42,16 @@ test("admin directories execute with masked identities, stable pages and denied 
     expect(JSON.stringify(first)).not.toContain("Sensitive Name");
     expect((await getAdminDirectory(admin,"accounts",{query:"' OR 1=1 --"}))?.total).toBe(0);
     expect((await getAdminDirectory(admin,"courses",{query:"%"}))?.total).toBe(0);
+    const offPage = second!.rows[0].id;
+    const permalink = await getAdminDirectory(admin,"accounts",{item:offPage,query:"no matching records"});
+    expect(permalink?.rows).toHaveLength(0);
+    expect(permalink?.selected).toMatchObject({id:offPage,name:"S•••"});
+    expect(JSON.stringify(permalink)).not.toContain("Sensitive Name");
+    expect((await getAdminDirectory(admin,"institutes",{item:institute}))?.selected?.id).toBe(institute);
+    expect((await getAdminDirectory(admin,"providers",{item:institute}))?.selected).toBeNull();
+    expect((await getAdminDirectory(admin,"accounts",{item:"' OR 1=1 --"}))?.selected).toBeNull();
     await pg.query("UPDATE dena_memberships SET status='suspended'");
+    expect(await getAdminDirectory(admin,"accounts",{item:offPage})).toBeNull();
     expect(await getAdminDirectory(admin,"accounts")).toBeNull();
   } finally { vi.doUnmock("../../db"); await pg.close(); }
 },30_000);

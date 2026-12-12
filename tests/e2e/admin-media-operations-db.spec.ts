@@ -63,6 +63,27 @@ test("media operations aggregate is private and admin-scoped", async () => {
       for (const total of Object.values(section)) expect(total).toEqual(expect.any(Number));
     }
     await admin.dispose();
+
+    // Record links must work after a filter change, without expanding the record projection.
+    const record = `/admin/accounts?q=filtered-out-account&item=${studentId}`;
+    const detailAdmin = await client(adminToken);
+    const detailStudent = await client(studentToken);
+    try {
+      const current = await detailAdmin.get(record);
+      expect(current.status()).toBe(200);
+      const html = await current.text();
+      expect(html).toContain("موردی مطابق جست‌وجو پیدا نشد.");
+      expect(html).toContain('id="directory-detail"');
+      expect(html).toContain("o•••");
+      expect(html).not.toContain("ops student fixture");
+      expect(html).not.toContain(`${studentId}@example.test`);
+      const missing = await detailAdmin.get(`/admin/institutes?item=${studentId}`);
+      expect(await missing.text()).toContain("رکورد در این بخش پیدا نشد.");
+      expect((await detailStudent.get(record)).status()).toBe(404);
+    } finally {
+      await detailAdmin.dispose();
+      await detailStudent.dispose();
+    }
   } finally {
     await db.delete(user).where(eq(user.id, adminId));
     await db.delete(user).where(eq(user.id, studentId));

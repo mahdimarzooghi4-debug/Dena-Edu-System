@@ -61,7 +61,7 @@ function directoryQuery(section: AdminDirectory): SQL {
 
 /** Every entry point rechecks active admin membership before reading a directory.
  * Projections exclude contact data, identity evidence, answers and secret keys. */
-export async function getAdminDirectory(userId: string, section: AdminDirectory, input: { query?: string; page?: number } = {}) {
+export async function getAdminDirectory(userId: string, section: AdminDirectory, input: { query?: string; page?: number; item?: string } = {}) {
   const db = getDb();
   const admins = await db.execute(sql`SELECT id FROM dena_memberships WHERE user_id=${userId}::uuid AND role='admin' AND status='active' LIMIT 1`);
   if (!admins.length) return null;
@@ -75,5 +75,14 @@ export async function getAdminDirectory(userId: string, section: AdminDirectory,
   const page = Math.min(pageCount, Number.isSafeInteger(input.page) && input.page! > 0 ? input.page! : 1);
   const rows = await db.execute(sql`SELECT id,name,status,detail,created_at FROM (${source}) directory WHERE ${where}
     ORDER BY created_at DESC NULLS LAST,id LIMIT 50 OFFSET ${(page - 1) * 50}`);
-  return { rows: Array.from(rows) as DirectoryRow[], total, page, pageCount, query };
+  const pageRows = Array.from(rows) as DirectoryRow[];
+  const item = typeof input.item === "string" && input.item.length > 0 && input.item.length <= 128 ? input.item : null;
+  let selected = item ? pageRows.find((row) => row.id === item) ?? null : null;
+  if (item && !selected) {
+    // Look up only the exact row in this section's existing, privacy-filtered projection.
+    const matches = await db.execute(sql`SELECT id,name,status,detail,created_at FROM (${source}) directory
+      WHERE id = ${item} LIMIT 1`);
+    selected = (matches[0] as DirectoryRow | undefined) ?? null;
+  }
+  return { rows: pageRows, selected, total, page, pageCount, query };
 }
