@@ -801,15 +801,17 @@ test.describe("student learning assessment lifecycle", () => {
       fullPage: false, animations: "disabled",
     });
 
-    await page.getByRole("radio").first().click();
-    await expect(page.getByRole("radio").first()).toBeChecked();
+    const firstAnswer = page.getByRole("radio").first();
+    await firstAnswer.locator("..").click();
+    await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "مشاهدهٔ نقشهٔ پرسش‌ها" }).click();
     const questionMap = page.getByRole("navigation", { name: "نقشهٔ پرسش‌ها" });
     await expect(questionMap.getByRole("button", { name: /رفتن به پرسش ۱، پاسخ ذخیره شده/ })).toBeVisible();
     await questionMap.getByRole("button", { name: "رفتن به پرسش ۲" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
-    await page.getByRole("radio").nth(1).click();
-    await expect(page.getByRole("radio").nth(1)).toBeChecked();
+    const secondQuestionAnswer = page.getByRole("radio").nth(1);
+    await secondQuestionAnswer.locator("..").click();
+    await expect(secondQuestionAnswer).toBeChecked();
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
