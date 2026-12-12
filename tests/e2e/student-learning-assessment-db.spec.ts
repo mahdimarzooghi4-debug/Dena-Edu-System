@@ -114,7 +114,7 @@ test.describe("student learning assessment lifecycle", () => {
         ownerType: "dena", ownerId: denaOwnerId, bankId: denaBankId,
         courseId: null, title: "آزمون رابط کاربری",
         instructions: "پاسخ‌ها را از رابط دانش‌آموز ثبت کنید.",
-        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 30,
+        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 300,
         attemptLimit: 1, status: "published", createdByUserId: users.admin },
     ]);
     await db.insert(assessmentQuestionBankQuestions).values(denaExamQuestionIds.map(
