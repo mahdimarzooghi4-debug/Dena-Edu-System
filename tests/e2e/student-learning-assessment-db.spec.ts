@@ -803,7 +803,11 @@ test.describe("student learning assessment lifecycle", () => {
     });
 
     const firstAnswer = page.getByRole("radio").first();
+    const firstAnswerSaved = page.waitForResponse((response) =>
+      response.url().endsWith(`/api/student/exams/${uiExamId}/attempts/${attemptsForExam ? "" : ""}`) === false &&
+      response.url().endsWith("/answers") && response.request().method() === "PATCH");
     await firstAnswer.locator("..").click();
+    expect((await firstAnswerSaved).status()).toBeLessThan(400);
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
