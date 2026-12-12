@@ -803,7 +803,14 @@ test.describe("student learning assessment lifecycle", () => {
     });
 
     const firstAnswer = page.getByRole("radio").first();
-    await firstAnswer.locator("..").click();
+    const [savedAnswer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/student/exams/${uiExamId}/attempts/`) && response.url().endsWith("/answers")),
+      firstAnswer.locator("..").click(),
+    ]);
+    expect(savedAnswer.status(), "the browser must persist the first answer before opening the map").toBe(200);
+    expect(await savedAnswer.json()).toMatchObject({ saved: 1 });
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
