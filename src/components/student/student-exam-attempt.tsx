@@ -186,6 +186,28 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             <span aria-hidden="true">⌄</span>
           </button>
         </div>
+
+        <div dir="ltr" className="flex items-center justify-between gap-3">
+          {isLastQuestion
+            ? <button type="submit" disabled={saving || submitting}
+                className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
+                {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
+              </button>
+            : <button type="button" disabled={saving || submitting || timeExpired}
+                onClick={() => setCurrentIndex((index) => Math.min(index + 1, attempt.questions.length - 1))}
+                className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
+                سوال بعدی
+              </button>}
+          <button type="button" disabled={currentIndex === 0 || saving || submitting}
+            onClick={() => setCurrentIndex((index) => Math.max(index - 1, 0))}
+            className="flex h-12 w-[calc(50%-6px)] max-w-[130px] items-center justify-center rounded-xl border border-dena-brand/30 bg-dena-lavender px-3 text-[15px] font-extrabold text-dena-brand disabled:opacity-60">
+            سوال قبلی
+          </button>
+        </div>
+      </section>}
+      {message && <p role="status" className="text-sm text-dena-deep">{message}</p>}
+    </div>
+
         {mapOpen && <div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
           <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
             className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl">
@@ -239,27 +261,6 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             </button>
           </section>
         </div>}
-
-        <div dir="ltr" className="flex items-center justify-between gap-3">
-          {isLastQuestion
-            ? <button type="submit" disabled={saving || submitting}
-                className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
-                {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
-              </button>
-            : <button type="button" disabled={saving || submitting || timeExpired}
-                onClick={() => setCurrentIndex((index) => Math.min(index + 1, attempt.questions.length - 1))}
-                className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
-                سوال بعدی
-              </button>}
-          <button type="button" disabled={currentIndex === 0 || saving || submitting}
-            onClick={() => setCurrentIndex((index) => Math.max(index - 1, 0))}
-            className="flex h-12 w-[calc(50%-6px)] max-w-[130px] items-center justify-center rounded-xl border border-dena-brand/30 bg-dena-lavender px-3 text-[15px] font-extrabold text-dena-brand disabled:opacity-60">
-            سوال قبلی
-          </button>
-        </div>
-      </section>}
-      {message && <p role="status" className="text-sm text-dena-deep">{message}</p>}
-    </div>
 
     <div className="hidden space-y-5 md:block">
       <div className="sticky top-[60px] z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white/95 p-4 shadow-sm lg:top-[80px]">
