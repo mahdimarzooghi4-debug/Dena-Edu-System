@@ -815,13 +815,18 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    const questionMapDialog = questionMap.getByRole("dialog");
+    await questionMap.getByRole("button", { name: "بستن نقشهٔ پرسش‌ها" }).click();
+    await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
+    await questionMapTrigger.click();
+    const questionMapDialog = questionMap.locator('[aria-labelledby="mobile-question-map-title"]');
+    await expect(questionMapDialog).toBeVisible();
     await expect(questionMapDialog).toHaveCSS("overflow-y", "auto");
     expect(await questionMapDialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await questionMapDialog.getByRole("button", { name: "بازگشت به آزمون" }).scrollIntoViewIfNeeded();
-    expect(await questionMapDialog.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await questionMapDialog.getByRole("button", { name: "بازگشت به آزمون" }).click();
+    await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
+    await questionMapTrigger.click();
     const firstQuestionMapItem = questionMap.getByTestId("mobile-question-map-item-1");
     await expect(firstQuestionMapItem).toBeVisible();
     await expect(firstQuestionMapItem).toHaveAttribute("aria-label", /پاسخ/);
