@@ -196,7 +196,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
               <h2 id="mobile-question-map-title" className="text-base font-extrabold text-dena-deep">
                 نقشهٔ پرسش‌ها
               </h2>
-              <button type="button" aria-label="بستن نقشهٔ پرسش‌ها" onClick={() => setMapOpen(false)}
+              <button type="button" data-testid="mobile-question-map-close" aria-label="بستن نقشهٔ پرسش‌ها" onClick={() => setMapOpen(false)}
                 className="flex size-8 items-center justify-center rounded-full bg-dena-lavender text-lg font-bold text-dena-muted">
                 ×
               </button>
