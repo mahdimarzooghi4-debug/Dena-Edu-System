@@ -56,7 +56,7 @@ function readAnswer(value: unknown): string | null {
  */
 export async function explainWithLocalQwen(
   { question, excerpt }: LocalQwenInput,
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<Record<string, string | undefined>> = process.env,
   request: typeof fetch = fetch,
   timeout: AbortSignal = AbortSignal.timeout(TIMEOUT_MS),
 ): Promise<string | null | undefined> {
