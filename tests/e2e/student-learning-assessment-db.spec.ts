@@ -806,8 +806,10 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    console.log("EXAM_BEFORE_MAP", page.url(), await page.getByTestId("mobile-exam-countdown").textContent());
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
     await questionMapTrigger.click();
+    console.log("EXAM_AFTER_MAP_CLICK", page.url(), await page.getByTestId("mobile-exam-countdown").textContent().catch(() => "countdown missing"));
     await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     const questionMap = page.getByTestId("mobile-question-map-overlay");
     await expect(questionMap).toBeVisible();
