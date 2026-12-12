@@ -26,7 +26,7 @@ export default async function StudentExamAttemptPage({ params }: Props) {
   }
   return <StudentShell active="assessments" title="آزمون">
     <div className="mx-auto max-w-4xl space-y-5">
-      <header className="min-w-0 space-y-2 break-words rounded-[22px] border border-dena-border bg-white p-4 md:p-5">
+      <header className="hidden min-w-0 space-y-2 break-words rounded-[22px] border border-dena-border bg-white p-4 md:block md:p-5">
         <Link href="/student/assessments" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به آزمون‌ها</Link>
         <p className="text-xs font-bold text-dena-brand">آزمون زمان‌دار</p>
         <h2 className="text-2xl font-extrabold text-dena-deep">{attempt.title}</h2>
