@@ -41,6 +41,8 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d web caddy
 ```
 
+برای بررسی اولیه از بیرون محیط، `node scripts/verify-stage-smoke.mjs https://<DENA_DOMAIN>` را اجرا کنید. نتیجهٔ سبز این مرحله فقط صفحه‌های عمومی، اتصال DB و رد دسترسی ناشناس را تأیید می‌کند؛ ورود واقعی، نقش‌ها و دسترسی به دوره باید جداگانه با حساب آزمایشی بررسی شوند.
+
 بررسی کنید `https://<DENA_DOMAIN>/api/health/live` و `/api/health/ready` سالم باشند؛ سپس ورود، کوکی‌های secure، ثبت‌نام آزمایشی، migration و restart سرور را بررسی کنید. پورت 3000 و 5432 نباید از اینترنت در دسترس باشند. برای Stage نام/دامنه و secret جدا از Production استفاده کنید.
 
 ## انتقال PostgreSQL از Render بدون حذف نسخهٔ مبدأ
