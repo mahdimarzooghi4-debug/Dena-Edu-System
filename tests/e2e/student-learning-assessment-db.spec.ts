@@ -804,10 +804,19 @@ test.describe("student learning assessment lifecycle", () => {
     const firstAnswer = page.getByRole("radio").first();
     await firstAnswer.locator("..").click();
     await expect(firstAnswer).toBeChecked();
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     await page.getByRole("button", { name: "مشاهدهٔ نقشهٔ پرسش‌ها" }).click();
-    const questionMap = page.getByRole("navigation", { name: "نقشهٔ پرسش‌ها" });
-    await expect(questionMap.getByRole("button", { name: /رفتن به پرسش ۱، پاسخ ذخیره شده/ })).toBeVisible();
-    await questionMap.getByRole("button", { name: "رفتن به پرسش ۲" }).click();
+    const questionMap = page.getByRole("dialog", { name: "نقشهٔ پرسش‌ها" });
+    await expect(questionMap).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await expect(questionMap.getByRole("button", { name: "رفتن به پرسش ۱، پاسخ‌داده‌شده" })).toBeVisible();
+    await questionMap.getByRole("button", { name: "رفتن به پرسش ۱، پاسخ‌داده‌شده" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
     await secondQuestionAnswer.locator("..").click();
