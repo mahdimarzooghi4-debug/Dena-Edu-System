@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 
 type Question = {
@@ -19,20 +19,49 @@ type Attempt = {
 
 const fa = (value: number) => value.toLocaleString("fa-IR");
 
+function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
+  deadlineAt: Date; onExpire: () => void; className?: string; testId?: string;
+}) {
+  const [seconds, setSeconds] = useState(() => Math.max(
+    0, Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
+  ));
+  useEffect(() => {
+    let timer: number | undefined;
+    const update = () => {
+      const remaining = Math.max(0,
+        Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
+      );
+      setSeconds(remaining);
+      if (remaining === 0) {
+        onExpire();
+        if (timer !== undefined) window.clearInterval(timer);
+      }
+    };
+    timer = window.setInterval(update, 1000);
+    update();
+    return () => { if (timer !== undefined) window.clearInterval(timer); };
+  }, [deadlineAt, onExpire]);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  const clock = `${fa(minutes).padStart(2, "۰")}:${fa(remainder).padStart(2, "۰")}`;
+  return <span data-testid={testId} className={className}>زمان باقی‌مانده: {clock}</span>;
+}
+
 export function StudentExamAttempt({ examId, attempt }: { examId: string; attempt: Attempt }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, number>>(() =>
     Object.fromEntries(attempt.questions.flatMap((question) =>
       question.selectedOption === null ? [] : [[question.id, question.selectedOption]],
     )));
-  const [seconds, setSeconds] = useState(() => Math.max(
-    0, Math.floor((new Date(attempt.deadlineAt).getTime() - Date.now()) / 1000),
-  ));
   const [currentIndex, setCurrentIndex] = useState(() => {
     const firstUnanswered = attempt.questions.findIndex((question) => question.selectedOption === null);
     return firstUnanswered < 0 ? Math.max(0, attempt.questions.length - 1) : firstUnanswered;
   });
   const [mapOpen, setMapOpen] = useState(false);
+  const [timeExpired, setTimeExpired] = useState(() =>
+    new Date(attempt.deadlineAt).getTime() <= Date.now(),
+  );
+  const markTimeExpired = useCallback(() => setTimeExpired(true), []);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -41,14 +70,6 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const question = attempt.questions[currentIndex];
   const options = question ? [question.option0, question.option1, question.option2, question.option3] : [];
   const isLastQuestion = currentIndex >= attempt.questions.length - 1;
-
-  useEffect(() => {
-    if (result) return;
-    const timer = window.setInterval(() => setSeconds(Math.max(0,
-      Math.floor((new Date(attempt.deadlineAt).getTime() - Date.now()) / 1000),
-    )), 1000);
-    return () => window.clearInterval(timer);
-  }, [attempt.deadlineAt, result]);
 
   useEffect(() => {
     if (!mapOpen) return;
@@ -65,13 +86,13 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   }, [mapOpen]);
 
   useEffect(() => {
-    if (seconds === 0 && !result && !submitting && !saving) void submit(true);
+    if (timeExpired && !result && !submitting && !saving) void submit(true);
     // The deadline, not local state, is the authority for final submission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seconds, result, submitting, saving]);
+  }, [timeExpired, result, submitting, saving]);
 
   async function choose(questionId: string, selectedOption: number) {
-    if (saving || submitting || result || seconds === 0) return;
+    if (saving || submitting || result || timeExpired) return;
     setSaving(true); setMessage("");
     const next = { ...answers, [questionId]: selectedOption };
     try {
@@ -120,9 +141,6 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     </div>
   </section>;
 
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  const clock = `${fa(minutes).padStart(2, "۰")}:${fa(remainder).padStart(2, "۰")}`;
 
   return <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className="space-y-5">
     <div className="space-y-4 md:hidden">
@@ -130,9 +148,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         <p dir="rtl" className="shrink-0 text-sm font-extrabold text-dena-brand">
           پرسش {fa(currentIndex + 1)} از {fa(attempt.questions.length)}
         </p>
-        <p dir="rtl" data-testid="mobile-exam-countdown" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[10px] font-bold text-dena-muted">
-          زمان باقی‌مانده: {clock}
-        </p>
+        <p dir="rtl" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[10px] font-bold text-dena-muted"><ExamCountdown deadlineAt={attempt.deadlineAt} onExpire={markTimeExpired} testId="mobile-exam-countdown" /></p>
         <span dir="rtl" className="shrink-0 rounded-full bg-dena-lavender px-2.5 py-1 text-xs font-extrabold text-dena-brand">
           آزمون یادگیری
         </span>
@@ -143,7 +159,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
           {question.prompt}
         </h2>
         <div className="h-px w-full bg-dena-border" />
-        <fieldset disabled={saving || submitting || seconds === 0}
+        <fieldset disabled={saving || submitting || timeExpired}
           className="min-w-0 space-y-2.5" aria-label={`پاسخ‌های پرسش ${fa(currentIndex + 1)}`}>
           {options.map((option, optionIndex) => {
             const selected = answers[question.id] === optionIndex;
@@ -234,7 +250,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
                 className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
                 {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
               </button>
-            : <button type="button" disabled={saving || submitting || seconds === 0}
+            : <button type="button" disabled={saving || submitting || timeExpired}
                 onClick={() => setCurrentIndex((index) => Math.min(index + 1, attempt.questions.length - 1))}
                 className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
                 سوال بعدی
@@ -251,9 +267,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
     <div className="hidden space-y-5 md:block">
       <div className="sticky top-[60px] z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white/95 p-4 shadow-sm lg:top-[80px]">
-        <p className="font-extrabold text-dena-deep" aria-live="polite">
-          زمان باقی‌مانده: {clock}
-        </p><p className="text-sm text-dena-muted">{fa(answeredCount)} از {fa(attempt.questions.length)} پاسخ ذخیره شد</p>
+        <p className="font-extrabold text-dena-deep" aria-live="polite"><ExamCountdown deadlineAt={attempt.deadlineAt} onExpire={markTimeExpired} /></p><p className="text-sm text-dena-muted">{fa(answeredCount)} از {fa(attempt.questions.length)} پاسخ ذخیره شد</p>
       </div>
       {attempt.questions.map((item, index) => {
         const desktopOptions = [item.option0, item.option1, item.option2, item.option3];
@@ -264,7 +278,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
           {desktopOptions.map((option, optionIndex) => <label key={optionIndex}
             className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm leading-6 ${answers[item.id] === optionIndex ? "border-dena-brand bg-dena-lavender" : "border-dena-border"}`}>
             <input type="radio" name={item.id} checked={answers[item.id] === optionIndex}
-              disabled={saving || submitting || seconds === 0}
+              disabled={saving || submitting || timeExpired}
               onChange={() => void choose(item.id, optionIndex)} className="mt-1 accent-dena-brand" />
             <span>{option}</span>
           </label>)}
