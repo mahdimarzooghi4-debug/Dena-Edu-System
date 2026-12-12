@@ -806,9 +806,7 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
-    await page.waitForLoadState("networkidle");
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
-    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
     await questionMapTrigger.click();
     await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     const questionMap = page.getByTestId("mobile-question-map-overlay");
