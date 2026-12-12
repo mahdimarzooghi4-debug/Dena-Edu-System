@@ -19,7 +19,7 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   const params = await searchParams;
-  const state = await getAdminDirectory(actor.userId, section, { query: params.q, page: Number(params.page ?? 1) });
+  const state = await getAdminDirectory(actor.userId, section, { query: params.q, page: Number(params.page ?? 1), item: params.item });
   if (!state) notFound();
   const config = adminDirectories[section];
   const base = `/admin/${section}`;
@@ -28,7 +28,7 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
     if (item) query.set("item", item);
     return `${base}?${query}${item ? "#directory-detail" : ""}`;
   };
-  const selected = state.rows.find((row) => row.id === params.item);
+  const selected = state.selected;
   return <AdminShell active={section} canHandleSupport={actor.memberships.some((m) => m.role === "admin" && m.canHandleTechnicalSupport)}>
     <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-7xl space-y-5 px-4 py-6 md:px-7">
       <header className="min-w-0 space-y-3 break-words rounded-xl border border-dena-border bg-white p-5 md:p-6">
@@ -64,6 +64,10 @@ export async function AdminDirectoryPage({ section, searchParams }: DirectoryPag
           {state.page < state.pageCount ? <Link href={href(state.page + 1)}>صفحهٔ بعد</Link> : <span />}
         </nav>
       </Card>
+      {params.item && !selected && <Card id="directory-detail" className="scroll-mt-5 space-y-3">
+        <p role="status" className="text-sm text-dena-muted">رکورد در این بخش پیدا نشد.</p>
+        <Link href={href(state.page)} className="text-sm font-bold text-dena-brand">بازگشت به فهرست</Link>
+      </Card>}
       {selected && <Card id="directory-detail" className="scroll-mt-5 space-y-3">
         <div className="flex flex-wrap justify-between gap-3"><h2 className="text-lg font-extrabold text-dena-deep">{translate(selected.name)}</h2><Link href={href(state.page)} className="text-sm text-dena-brand">بستن جزئیات</Link></div>
         <dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-dena-muted">شناسه</dt><dd className="mt-2 break-all"><bdi>{selected.id}</bdi></dd></div><div><dt className="text-dena-muted">وضعیت</dt><dd className="mt-2">{translate(selected.status)}</dd></div><div><dt className="text-dena-muted">خلاصه</dt><dd className="mt-2 break-words leading-7">{translate(selected.detail)}</dd></div></dl>
