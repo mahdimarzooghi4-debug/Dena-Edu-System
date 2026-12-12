@@ -6,7 +6,7 @@ import { getDb } from "../../src/db";
 import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
 import { getExamReport } from "../../src/server/assessments/exam-management";
 import {
-  assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
+  assessmentExamAttemptAnswers, assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
   courseLearningAssessmentQuestions, courseLearningAssessments, courseOwnershipEvents,
   coursePracticeQuestions, courses,
@@ -816,7 +816,12 @@ test.describe("student learning assessment lifecycle", () => {
       firstAnswer.locator("..").click(),
     ]);
     expect(savedAnswer.status(), "the browser must persist the first answer before opening the map").toBe(200);
-    expect(await savedAnswer.json()).toMatchObject({ saved: 1 });
+    await expect.poll(async () => db.select({ selected: assessmentExamAttemptAnswers.selectedOption })
+      .from(assessmentExamAttemptAnswers).where(and(
+        eq(assessmentExamAttemptAnswers.attemptId, attempts[0].id),
+        eq(assessmentExamAttemptAnswers.studentUserId, users.student),
+        eq(assessmentExamAttemptAnswers.selectedOption, 0),
+      )), { message: "first answer is persisted before opening the question map" }).toHaveLength(1);
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
