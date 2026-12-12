@@ -811,6 +811,7 @@ test.describe("student learning assessment lifecycle", () => {
     const questionMap = page.getByTestId("mobile-question-map-overlay");
     const questionMapSheet = page.locator('[aria-labelledby="mobile-question-map-title"]');
     await expect(questionMap).toBeVisible();
+    console.log("QUESTION_MAP_DEBUG", await questionMap.evaluate((el) => el.outerHTML.slice(0, 3000)));
     await expect(page.locator("#mobile-question-map-title")).toHaveText("نقشهٔ پرسش‌ها");
     await expect(questionMapSheet).toHaveCSS("overflow-y", "auto");
     await page.screenshot({
