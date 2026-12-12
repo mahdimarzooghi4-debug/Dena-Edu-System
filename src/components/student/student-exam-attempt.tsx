@@ -140,7 +140,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   </section>;
 
 
-  return <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className="space-y-5">
+  return <div className="space-y-5">
     <div className="space-y-4 md:hidden">
       <div dir="ltr" className="flex w-full items-center justify-between gap-2">
         <p dir="rtl" className="shrink-0 text-sm font-extrabold text-dena-brand">
@@ -189,7 +189,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
         <div dir="ltr" className="flex items-center justify-between gap-3">
           {isLastQuestion
-            ? <button type="submit" disabled={saving || submitting}
+            ? <button type="button" onClick={() => void submit()} disabled={saving || submitting}
                 className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
                 {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
               </button>
@@ -281,10 +281,10 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
           </label>)}
         </fieldset>;
       })}
-      <Button type="submit" disabled={saving || submitting}>
+      <Button type="button" onClick={() => void submit()} disabled={saving || submitting}>
         {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
       </Button>
       {message && <p role="status" className="text-sm text-dena-deep">{message}</p>}
     </div>
-  </form>;
+  </div>;
 }
