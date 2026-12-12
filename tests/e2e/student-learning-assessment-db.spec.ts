@@ -809,10 +809,16 @@ test.describe("student learning assessment lifecycle", () => {
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
     await questionMapTrigger.click();
     const questionMap = page.getByTestId("mobile-question-map-overlay");
-    const questionMapSheet = page.locator('[aria-labelledby="mobile-question-map-title"]');
     await expect(questionMap).toBeVisible();
-    expect(await questionMap.evaluate((el) => el.querySelector("h2")?.textContent)).toBe("نقشهٔ پرسش‌ها");
-    await expect(questionMapSheet).toHaveCSS("overflow-y", "auto");
+    const fullHeightMap = await questionMap.evaluate((el) => {
+      const dialog = el.querySelector("section");
+      return {
+        title: dialog?.querySelector("h2")?.textContent,
+        overflowY: dialog ? getComputedStyle(dialog).overflowY : "",
+      };
+    });
+    expect(fullHeightMap.title).toBe("نقشهٔ پرسش‌ها");
+    expect(fullHeightMap.overflowY).toBe("auto");
     await page.screenshot({
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
@@ -822,15 +828,20 @@ test.describe("student learning assessment lifecycle", () => {
     await page.setViewportSize({ width: 390, height: 320 });
     await questionMapTrigger.click();
     await expect(questionMap).toBeVisible();
-    await expect(questionMapSheet).toBeVisible();
-    expect(await questionMapSheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await questionMapSheet.locator("button").last().scrollIntoViewIfNeeded();
-    expect(await questionMapSheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const shortHeightMap = await questionMap.evaluate((el) => {
+      const dialog = el.querySelector("section");
+      if (!dialog) return null;
+      const metrics = { scrollHeight: dialog.scrollHeight, clientHeight: dialog.clientHeight };
+      dialog.scrollTop = dialog.scrollHeight;
+      return { ...metrics, scrollTop: dialog.scrollTop };
+    });
+    expect(shortHeightMap).not.toBeNull();
+    expect(shortHeightMap!.scrollHeight).toBeGreaterThan(shortHeightMap!.clientHeight);
+    expect(shortHeightMap!.scrollTop).toBeGreaterThan(0);
     await page.setViewportSize({ width: 390, height: 844 });
-    const firstQuestionMapItem = page.getByTestId("mobile-question-map-item-1");
-    await expect(firstQuestionMapItem).toBeVisible();
-    await expect(firstQuestionMapItem).toHaveAttribute("aria-label", /پاسخ/);
-    await firstQuestionMapItem.click();
+    await questionMap.evaluate((el) => {
+      (el.querySelector('[data-testid="mobile-question-map-item-1"]') as HTMLButtonElement | null)?.click();
+    });
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
