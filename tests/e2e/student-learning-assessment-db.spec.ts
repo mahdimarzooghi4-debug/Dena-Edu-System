@@ -817,7 +817,12 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
+    await questionMap.getByTestId("mobile-question-map-close").click();
+    await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
+    await questionMapTrigger.click();
+    await expect(questionMap).toBeVisible();
+    await expect(questionMapSheet).toBeVisible();
     expect(await questionMapSheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     await questionMapSheet.locator("button").last().scrollIntoViewIfNeeded();
     expect(await questionMapSheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
