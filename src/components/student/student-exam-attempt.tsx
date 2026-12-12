@@ -26,7 +26,6 @@ function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
     0, Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
   ));
   useEffect(() => {
-    let timer: number | undefined;
     const update = () => {
       const remaining = Math.max(0,
         Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
@@ -34,10 +33,10 @@ function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
       setSeconds(remaining);
       if (remaining === 0) {
         onExpire();
-        if (timer !== undefined) window.clearInterval(timer);
+        window.clearInterval(timer);
       }
     };
-    timer = window.setInterval(update, 1000);
+    const timer = window.setInterval(update, 1000);
     return () => { if (timer !== undefined) window.clearInterval(timer); };
   }, [deadlineAt, onExpire]);
   const minutes = Math.floor(seconds / 60);
