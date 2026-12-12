@@ -807,9 +807,12 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+    console.log("MOBILE_QUESTION_MAP_TRIGGER", await questionMapTrigger.evaluate((el) => el.outerHTML));
     await questionMapTrigger.click();
     console.log("MOBILE_QUESTION_MAP_DIAGNOSTIC", await page.evaluate(() => JSON.stringify({
       url: window.location.href,
+      text: document.body.innerText.slice(-1000),
+      form: document.querySelector("form")?.outerHTML.slice(0, 1400) ?? null,
       trigger: document.querySelector('[data-testid="mobile-question-map-trigger"]')?.outerHTML ?? null,
       overlay: document.querySelector('[data-testid="mobile-question-map-overlay"]')?.outerHTML.slice(0, 500) ?? null,
       dialog: document.querySelector('[role="dialog"]')?.outerHTML.slice(0, 500) ?? null,
