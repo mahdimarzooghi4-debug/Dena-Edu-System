@@ -73,6 +73,12 @@ export default async function StudentAssessmentsPage({
   const visibleExams = (examResult?.exams ?? []).filter((exam) =>
     (!courseId || exam.courseId === courseId) &&
     (status === "all" || examState(exam) === status));
+  const priorityAssessment = visibleAssessments.find(({ assessment }) =>
+    assessmentState(assessment) === "ready");
+  const priorityExam = visibleExams.find((exam) =>
+    examState(exam) === "ready");
+  const priorityPractice = visiblePractices.find((course) =>
+    course.practice.state === "not_attempted");
   const statusHref = (nextStatus: typeof allowedStatuses[number]) => {
     const params = new URLSearchParams();
     if (courseId) params.set("courseId", courseId);
@@ -84,7 +90,7 @@ export default async function StudentAssessmentsPage({
   return (
     <StudentShell active="assessments" title="تمرین‌ها و آزمون‌ها">
       <div className="space-y-6">
-        <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
+        <section className="hidden rounded-[22px] bg-dena-lavender px-6 py-7 md:block md:px-8">
           <p className="text-sm font-bold text-dena-brand">تمرین‌ها و آزمون‌ها</p>
           <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">
             فعالیت‌های آموزشی دوره‌هایت را اینجا دنبال کن.
@@ -95,7 +101,7 @@ export default async function StudentAssessmentsPage({
           </p>
         </section>
 
-        <form action="/student/assessments" method="get" className="rounded-[22px] border border-dena-border bg-white p-4 md:p-5">
+        <form action="/student/assessments" method="get" className="hidden rounded-[22px] border border-dena-border bg-white p-4 md:block md:p-5">
           <input type="hidden" name="status" value={status} />
           <div className="flex flex-wrap items-end gap-4">
             <div className="min-w-0 basis-full text-sm font-bold text-dena-deep sm:basis-56 sm:flex-1">
@@ -122,6 +128,75 @@ export default async function StudentAssessmentsPage({
           </nav>
         </form>
 
+        <section className="space-y-3 md:hidden" aria-label="فیلتر فعالیت‌ها">
+          <div className="space-y-1 text-right">
+            <h2 className="text-xl font-extrabold text-dena-ink">تمرین‌ها و آزمون‌ها</h2>
+            <p className="text-xs leading-5 text-dena-muted">فعالیت‌های آموزشی دوره‌هایت را اینجا دنبال کن.</p>
+          </div>
+          <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="فیلتر وضعیت فعالیت">
+            {([
+              ["all", "همه"],
+              ["ready", "آماده انجام"],
+              ["pending", "در انتظار"],
+              ["done", "انجام‌شده"],
+            ] as const).map(([value, label]) => <Link key={value} href={statusHref(value)}
+              aria-current={status === value ? "page" : undefined}
+              className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold ${status === value
+                ? "border-transparent bg-dena-lavender text-dena-brand"
+                : "border-dena-border bg-white text-dena-muted"}`}>
+              {label}
+            </Link>)}
+          </nav>
+          <details className="rounded-xl border border-dena-border bg-white px-3 py-2">
+            <summary className="cursor-pointer text-xs font-bold text-dena-deep">
+              {courseId ? "تغییر فیلتر دوره" : "فیلتر بر اساس دوره"}
+            </summary>
+            <form action="/student/assessments" method="get" className="mt-3 flex gap-2">
+              <input type="hidden" name="status" value={status} />
+              <label className="sr-only" htmlFor="assessment-course-filter-mobile">دوره</label>
+              <select id="assessment-course-filter-mobile" name="courseId" defaultValue={courseId}
+                className="min-h-10 min-w-0 flex-1 rounded-xl border border-dena-border bg-white px-3 text-xs">
+                <option value="">همه دوره‌ها</option>
+                {courseResult.courses.map((course) => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
+              </select>
+              <button type="submit" className="min-h-10 rounded-xl bg-dena-brand px-3 text-xs font-bold text-white">اعمال</button>
+            </form>
+          </details>
+        </section>
+
+        {(priorityAssessment || priorityExam || priorityPractice) && (
+          <Card className="space-y-3 rounded-[16px] border-[1.5px] border-dena-brand p-4 shadow-sm md:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-dena-lavender px-2.5 py-1 text-[10px] font-bold text-dena-brand">
+                آماده انجام
+              </span>
+              <span className="min-w-0 truncate text-xs text-dena-muted">
+                {priorityAssessment?.course.title ?? priorityExam?.courseTitle ?? priorityPractice?.title ?? "فعالیت آموزشی"}
+              </span>
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-dena-ink">
+                {priorityAssessment?.assessment.title ?? priorityExam?.title ?? "تمرین دوره"}
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-dena-muted">
+                {priorityAssessment
+                  ? "ارزیابی یادگیری تأییدشدهٔ این دوره"
+                  : priorityExam
+                    ? priorityExam.examType === "dena_coordinated" ? "آزمون هماهنگ دنا" : "آزمون مؤسسه"
+                    : "تمرین تأییدشدهٔ دوره"}
+              </p>
+            </div>
+            <Link href={priorityAssessment
+              ? `#learning-assessment-${priorityAssessment.assessment.id}`
+              : priorityExam
+                ? `#student-exam-${priorityExam.id}`
+                : `#course-practice-${priorityPractice!.courseId}`}
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-dena-brand px-4 text-sm font-bold text-white">
+              مشاهده فعالیت
+            </Link>
+          </Card>
+        )}
+
         {visibleExams.length > 0 && (
           <section className="space-y-4" aria-labelledby="scheduled-exams-title">
             <div>
@@ -131,7 +206,7 @@ export default async function StudentAssessmentsPage({
               </h2>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              {visibleExams.map((exam) => <StudentExamCard key={exam.id} exam={exam} />)}
+              {visibleExams.map((exam) => <div key={exam.id} id={`student-exam-${exam.id}`}><StudentExamCard exam={exam} /></div>)}
             </div>
           </section>
         )}
@@ -142,7 +217,7 @@ export default async function StudentAssessmentsPage({
             <h2 id="learning-assessments-title" className="text-xl font-extrabold text-dena-deep">ارزیابی یادگیری دوره</h2>
             <div className="grid gap-4 md:grid-cols-2">
               {visibleAssessments.map(({ course, assessment }) => (
-                <div key={assessment.id} className="space-y-2">
+                <div key={assessment.id} id={`learning-assessment-${assessment.id}`} className="space-y-2">
                   <p className="px-1 text-xs font-bold text-dena-muted">دوره: {course.title}</p>
                   <LearningAssessmentCard courseId={course.courseId} assessment={assessment} />
                 </div>
@@ -156,7 +231,7 @@ export default async function StudentAssessmentsPage({
             <h2 id="course-practices-title" className="text-xl font-extrabold text-dena-deep">تمرین‌های دوره</h2>
             <ul className="grid gap-4 md:grid-cols-2">
               {visiblePractices.map((course) => (
-                <li key={course.courseId}>
+                <li key={course.courseId} id={`course-practice-${course.courseId}`}>
                   <Card className="h-full min-w-0 break-words rounded-[20px] p-5">
                     <p className="text-xs font-bold text-dena-brand">تمرین دوره</p>
                     <h3 className="mt-2 text-lg font-extrabold">{course.title}</h3>

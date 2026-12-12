@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { z } from "zod";
 
-export function StudentExamStartAction({ examId, label }: { examId: string; label: string }) {
+export function StudentExamStartAction({ examId, label, className = "" }: { examId: string; label: string; className?: string }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
@@ -43,7 +43,7 @@ export function StudentExamStartAction({ examId, label }: { examId: string; labe
 
   return <>
     <button type="button" onClick={() => { setMessage(""); dialog.current?.showModal(); }}
-      className="inline-flex min-h-11 items-center rounded-xl bg-dena-brand px-5 text-sm font-bold text-white hover:bg-dena-deep">
+      className={"inline-flex min-h-11 items-center rounded-xl bg-dena-brand px-5 text-sm font-bold text-white hover:bg-dena-deep " + className}>
       {label}
     </button>
     <dialog ref={dialog} aria-labelledby="exam-start-title"

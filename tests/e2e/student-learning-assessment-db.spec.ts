@@ -6,7 +6,7 @@ import { getDb } from "../../src/db";
 import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
 import { getExamReport } from "../../src/server/assessments/exam-management";
 import {
-  assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
+  assessmentExamAttemptAnswers, assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
   courseLearningAssessmentQuestions, courseLearningAssessments, courseOwnershipEvents,
   coursePracticeQuestions, courses,
@@ -114,7 +114,7 @@ test.describe("student learning assessment lifecycle", () => {
         ownerType: "dena", ownerId: denaOwnerId, bankId: denaBankId,
         courseId: null, title: "آزمون رابط کاربری",
         instructions: "پاسخ‌ها را از رابط دانش‌آموز ثبت کنید.",
-        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 30,
+        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 300,
         attemptLimit: 1, status: "published", createdByUserId: users.admin },
     ]);
     await db.insert(assessmentQuestionBankQuestions).values(denaExamQuestionIds.map(
@@ -763,16 +763,21 @@ test.describe("student learning assessment lifecycle", () => {
     await page.goto(`http://localhost:3000/student/assessments?courseId=${courseId}`);
     await expect(page.getByRole("heading", { name: "آزمون مؤسسه" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "آزمون رابط کاربری" })).toHaveCount(0);
-    await page.getByLabel("دوره", { exact: true }).selectOption("");
+    await page.locator("#assessment-course-filter").selectOption("");
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
     await card.getByRole("link", { name: "مشاهده جزئیات و شروع آزمون" }).click();
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}$`));
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: "راهنمای آزمون" })).toBeVisible();
-    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-detail-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id, status: assessmentExamAttempts.status }).from(assessmentExamAttempts)
       .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
     expect(await attemptsForExam()).toHaveLength(0);
     await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
@@ -787,16 +792,95 @@ test.describe("student learning assessment lifecycle", () => {
     await confirmation.getByRole("button", { name: "شروع آزمون", exact: true }).click();
     expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
-    expect(await attemptsForExam()).toHaveLength(1);
-    await expect(page.getByText("زمان باقی‌مانده:")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const attempts = await attemptsForExam();
+    expect(attempts).toHaveLength(1);
+    const finalizePath = `/api/student/exams/${uiExamId}/attempts/${attempts[0].id}`;
+    let finalizations = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === finalizePath) finalizations++;
+    });
+    await expect(page.getByTestId("mobile-exam-countdown")).toHaveText(/[۰-۹]+:[۰-۹]{2}/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
-    await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-attempt-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
 
-    await page.getByRole("radio").first().click();
-    await expect(page.getByText("1 از 2 پاسخ ذخیره شد")).toBeVisible();
-    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
+    const firstAnswer = page.getByRole("radio").first();
+    const [savedAnswer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/student/exams/${uiExamId}/attempts/`) && response.url().endsWith("/answers")),
+      firstAnswer.locator("..").click(),
+    ]);
+    expect(savedAnswer.status(), "the browser must persist the first answer before opening the map").toBe(200);
+    await expect.poll(async () => db.select({ selected: assessmentExamAttemptAnswers.selectedOption })
+      .from(assessmentExamAttemptAnswers).where(and(
+        eq(assessmentExamAttemptAnswers.attemptId, attempts[0].id),
+        eq(assessmentExamAttemptAnswers.studentUserId, users.student),
+        eq(assessmentExamAttemptAnswers.selectedOption, 0),
+      )), { message: "first answer is persisted before opening the question map" }).toHaveLength(1);
+    await expect(firstAnswer).toBeChecked();
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    const mapDiagnostics = async () => page.evaluate(() => {
+      const dialog = document.querySelector<HTMLDialogElement>("#mobile-question-map");
+      return {
+        attemptRoute: /\/student\/exams\/.+\/attempt\//.test(location.pathname),
+        dialogFound: Boolean(dialog),
+        dialogOpen: dialog?.open,
+        dialogConnected: dialog?.isConnected,
+        mapItems: Array.from(dialog?.querySelectorAll('[data-testid^="mobile-question-map-item-"]') ?? [])
+          .map((item) => [item.getAttribute("data-testid"), item.getAttribute("aria-current")]),
+        currentQuestionPresent: Boolean(document.querySelector('[data-testid="mobile-exam-question-prompt"]')),
+        radioCount: document.querySelectorAll('input[type="radio"]').length,
+      };
+    });
+    try {
+      const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+      const questionMap = page.getByRole("dialog", { name: "نقشهٔ پرسش‌ها" });
+      await questionMapTrigger.click();
+      await expect(questionMap).toBeVisible();
+      await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
+      await expect(questionMap.getByTestId("mobile-question-map-item-2")).toHaveAttribute("aria-current", "step");
+      await expect(questionMap.getByTestId("mobile-question-map-item-1")).toHaveAccessibleName(/پاسخ‌داده‌شده/);
+      await page.screenshot({
+        path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
+        fullPage: false, animations: "disabled",
+      });
+      await page.keyboard.press("Escape");
+      await expect(questionMap).not.toBeVisible();
+      await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
+      await expect(questionMapTrigger).toBeFocused();
+      await page.setViewportSize({ width: 390, height: 320 });
+      await questionMapTrigger.click();
+      await expect(questionMap).toBeVisible();
+      await expect(questionMap).toHaveCSS("overflow-y", "auto");
+      const bounds = await questionMap.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.height).toBeLessThanOrEqual(273);
+      await questionMap.getByTestId("mobile-question-map-item-1").click();
+      await expect(questionMap).not.toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+    } catch (error) {
+      // Only safe DOM shape flags from synthetic CI fixtures; never print identifiers or exam content.
+      console.log("mobile-exam-map-state", JSON.stringify(await mapDiagnostics().catch(() => null)));
+      throw error;
+    }
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    const secondQuestionAnswer = page.getByRole("radio").nth(1);
+    await secondQuestionAnswer.locator("..").click();
+    await expect(secondQuestionAnswer).toBeChecked();
+    expect(finalizations, "question navigation must not submit the exam").toBe(0);
+    expect((await attemptsForExam())[0].status).toBe("in_progress");
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
-    await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
+    await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
+    expect(finalizations, "only the explicit final submission is sent").toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
