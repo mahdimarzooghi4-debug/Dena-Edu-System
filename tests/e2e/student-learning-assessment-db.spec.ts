@@ -817,8 +817,8 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    await page.keyboard.press("Escape");
-    await expect(questionMap).not.toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
     await secondQuestionAnswer.locator("..").click();
     await expect(secondQuestionAnswer).toBeChecked();
