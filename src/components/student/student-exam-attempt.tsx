@@ -50,6 +50,20 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   }, [attempt.deadlineAt, result]);
 
   useEffect(() => {
+    if (!mapOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMapOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mapOpen]);
+
+  useEffect(() => {
     if (seconds === 0 && !result && !submitting && !saving) void submit(true);
     // The deadline, not local state, is the authority for final submission.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -151,29 +165,67 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
         <div className="h-px w-full bg-dena-border" />
         <div>
-          <button type="button" aria-expanded={mapOpen} aria-controls="mobile-exam-question-map"
-            onClick={() => setMapOpen((open) => !open)}
+          <button type="button" aria-expanded={mapOpen} onClick={() => setMapOpen(true)}
             className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-dena-lavender px-3 text-[13px] font-extrabold text-dena-brand">
-            {mapOpen ? "بستن نقشهٔ پرسش‌ها" : "مشاهدهٔ نقشهٔ پرسش‌ها"}
-            <span aria-hidden="true" className={mapOpen ? "rotate-180" : ""}>⌄</span>
+            مشاهدهٔ نقشهٔ پرسش‌ها
+            <span aria-hidden="true">⌄</span>
           </button>
-          {mapOpen && <nav id="mobile-exam-question-map" aria-label="نقشهٔ پرسش‌ها" className="mt-3 grid grid-cols-5 gap-2">
-            {attempt.questions.map((item, index) => {
-              const active = index === currentIndex;
-              const answered = answers[item.id] !== undefined;
-              return <button key={item.id} type="button" aria-current={active ? "step" : undefined}
-                aria-label={`رفتن به پرسش ${fa(index + 1)}${answered ? "، پاسخ ذخیره شده" : ""}`}
-                onClick={() => { setCurrentIndex(index); setMapOpen(false); }}
-                className={`flex size-10 items-center justify-center rounded-full border text-sm font-extrabold ${active
-                  ? "border-dena-brand bg-dena-brand text-white"
-                  : answered
-                    ? "border-dena-brand bg-dena-lavender text-dena-brand"
-                    : "border-dena-border bg-white text-dena-muted"}`}>
-                {fa(index + 1)}
-              </button>;
-            })}
-          </nav>}
         </div>
+        {mapOpen && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
+          onClick={(event) => { if (event.target === event.currentTarget) setMapOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
+            className="max-h-[85vh] w-full rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}>
+            <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-dena-border" />
+            <div className="flex items-center justify-between border-b border-dena-border pb-4">
+              <h2 id="mobile-question-map-title" className="text-base font-extrabold text-dena-deep">
+                نقشهٔ پرسش‌ها
+              </h2>
+              <button type="button" aria-label="بستن نقشهٔ پرسش‌ها" onClick={() => setMapOpen(false)}
+                className="flex size-8 items-center justify-center rounded-full bg-dena-lavender text-lg font-bold text-dena-muted">
+                ×
+              </button>
+            </div>
+
+            <div dir="rtl" className="mx-auto my-5 grid w-fit grid-cols-5 gap-3" aria-label="پرسش‌های آزمون">
+              {attempt.questions.map((item, index) => {
+                const active = index === currentIndex;
+                const answered = answers[item.id] !== undefined;
+                const state = active ? "فعلی" : answered ? "پاسخ‌داده‌شده" : "بدون پاسخ";
+                return <button key={item.id} type="button" aria-current={active ? "step" : undefined}
+                  aria-label={`رفتن به پرسش ${fa(index + 1)}، ${state}`}
+                  onClick={() => { setCurrentIndex(index); setMapOpen(false); }}
+                  className={`flex size-10 items-center justify-center rounded-full border text-sm font-extrabold ${active
+                    ? "border-dena-brand bg-dena-brand text-white"
+                    : answered
+                      ? "border-dena-brand bg-white text-dena-brand"
+                      : "border-dena-border bg-white text-dena-muted"}`}>
+                  {fa(index + 1)}
+                </button>;
+              })}
+            </div>
+
+            <div className="flex items-center justify-center gap-4 border-y border-dena-border py-4 text-[11px] text-dena-muted">
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <i className="size-2.5 rounded-full bg-dena-brand" /> فعلی
+              </span>
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <i className="size-2.5 rounded-full border border-dena-brand bg-white" /> پاسخ‌داده‌شده
+              </span>
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <i className="size-2.5 rounded-full border border-dena-border bg-white" /> بدون پاسخ
+              </span>
+            </div>
+
+            <p className="py-4 text-center text-xs text-dena-muted">
+              {fa(answeredCount)} پرسش پاسخ‌داده‌شده · {fa(Math.max(0, attempt.questions.length - answeredCount))} پرسش بدون پاسخ
+            </p>
+            <button type="button" onClick={() => setMapOpen(false)}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-dena-brand text-[15px] font-extrabold text-white">
+              بازگشت به آزمون
+            </button>
+          </section>
+        </div>}
 
         <div dir="ltr" className="flex items-center justify-between gap-3">
           {isLastQuestion
