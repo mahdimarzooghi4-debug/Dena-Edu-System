@@ -192,7 +192,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
                 const active = index === currentIndex;
                 const answered = answers[item.id] !== undefined;
                 const state = active ? "فعلی" : answered ? "پاسخ‌داده‌شده" : "بدون پاسخ";
-                return <button key={item.id} type="button" aria-current={active ? "step" : undefined}
+                return <button key={item.id} type="button" data-testid={`mobile-question-map-item-${index + 1}`} aria-current={active ? "step" : undefined}
                   aria-label={`رفتن به پرسش ${fa(index + 1)}، ${state}`}
                   onClick={() => { setCurrentIndex(index); setMapOpen(false); }}
                   className={`flex size-10 items-center justify-center rounded-full border text-sm font-extrabold ${active
