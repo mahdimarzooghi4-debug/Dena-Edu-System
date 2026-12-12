@@ -22,13 +22,13 @@ const fa = (value: number) => value.toLocaleString("fa-IR");
 function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
   deadlineAt: Date; onExpire: () => void; className?: string; testId?: string;
 }) {
-  const [seconds, setSeconds] = useState(() => Math.max(
-    0, Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
-  ));
+  // Do not render a wall-clock value until hydration: SSR and the browser
+  // can disagree by a second, which can discard already-open exam controls.
+  const [seconds, setSeconds] = useState<number | null>(null);
   useEffect(() => {
     const update = () => {
       const remaining = Math.max(0,
-        Math.floor((new Date(deadlineAt).getTime() - Date.now()) / 1000),
+        Math.ceil((new Date(deadlineAt).getTime() - Date.now()) / 1000),
       );
       setSeconds(remaining);
       if (remaining === 0) {
@@ -37,11 +37,14 @@ function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
       }
     };
     const timer = window.setInterval(update, 1000);
-    return () => { if (timer !== undefined) window.clearInterval(timer); };
+    const initialUpdate = window.setTimeout(update, 0);
+    return () => {
+      window.clearTimeout(initialUpdate);
+      window.clearInterval(timer);
+    };
   }, [deadlineAt, onExpire]);
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  const clock = `${fa(minutes).padStart(2, "۰")}:${fa(remainder).padStart(2, "۰")}`;
+  const clock = seconds === null ? "—:—"
+    : `${fa(Math.floor(seconds / 60)).padStart(2, "۰")}:${fa(seconds % 60).padStart(2, "۰")}`;
   return <span data-testid={testId} className={className}>زمان باقی‌مانده: {clock}</span>;
 }
 
@@ -56,9 +59,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     return firstUnanswered < 0 ? Math.max(0, attempt.questions.length - 1) : firstUnanswered;
   });
   const [mapOpen, setMapOpen] = useState(false);
-  const [timeExpired, setTimeExpired] = useState(() =>
-    new Date(attempt.deadlineAt).getTime() <= Date.now(),
-  );
+  const [timeExpired, setTimeExpired] = useState(false);
   const markTimeExpired = useCallback(() => setTimeExpired(true), []);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +71,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const isLastQuestion = currentIndex >= attempt.questions.length - 1;
 
   useEffect(() => {
-    if (!mapOpen) return;
+    if (!mapOpen || result) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -81,7 +82,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [mapOpen]);
+  }, [mapOpen, result]);
 
   useEffect(() => {
     if (timeExpired && !result && !submitting && !saving) void submit(true);

@@ -793,7 +793,7 @@ test.describe("student learning assessment lifecycle", () => {
     expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
     expect(await attemptsForExam()).toHaveLength(1);
-    await expect(page.getByTestId("mobile-exam-countdown")).toBeVisible();
+    await expect(page.getByTestId("mobile-exam-countdown")).toHaveText(/[۰-۹]+:[۰-۹]{2}/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.screenshot({
