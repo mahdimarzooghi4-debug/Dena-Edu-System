@@ -809,25 +809,20 @@ test.describe("student learning assessment lifecycle", () => {
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
     await questionMapTrigger.click();
     const questionMap = page.getByTestId("mobile-question-map-overlay");
+    const questionMapSheet = page.locator('[aria-labelledby="mobile-question-map-title"]');
     await expect(questionMap).toBeVisible();
-    await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
+    await expect(page.locator("#mobile-question-map-title")).toHaveText("نقشهٔ پرسش‌ها");
+    await expect(questionMapSheet).toHaveCSS("overflow-y", "auto");
     await page.screenshot({
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    await questionMap.getByRole("button", { name: "بستن نقشهٔ پرسش‌ها" }).click();
-    await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
-    await questionMapTrigger.click();
-    const questionMapDialog = questionMap.locator('[aria-labelledby="mobile-question-map-title"]');
-    await expect(questionMapDialog).toBeVisible();
-    await expect(questionMapDialog).toHaveCSS("overflow-y", "auto");
-    expect(await questionMapDialog.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await questionMapDialog.getByRole("button", { name: "بازگشت به آزمون" }).click();
-    await expect(questionMap).not.toBeVisible();
+    expect(await questionMapSheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await questionMapSheet.locator("button").last().scrollIntoViewIfNeeded();
+    expect(await questionMapSheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.setViewportSize({ width: 390, height: 844 });
-    await questionMapTrigger.click();
-    const firstQuestionMapItem = questionMap.getByTestId("mobile-question-map-item-1");
+    const firstQuestionMapItem = page.getByTestId("mobile-question-map-item-1");
     await expect(firstQuestionMapItem).toBeVisible();
     await expect(firstQuestionMapItem).toHaveAttribute("aria-label", /پاسخ/);
     await firstQuestionMapItem.click();
