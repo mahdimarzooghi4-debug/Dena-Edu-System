@@ -187,11 +187,9 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             <span aria-hidden="true">⌄</span>
           </button>
         </div>
-        {mapOpen && typeof document !== "undefined" && createPortal(<div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
-          onClick={(event) => { if (event.target === event.currentTarget) setMapOpen(false); }}>
+        {mapOpen && typeof document !== "undefined" && createPortal(<div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
           <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
-            className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}>
+            className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl">
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-dena-border" />
             <div className="flex items-center justify-between border-b border-dena-border pb-4">
               <h2 id="mobile-question-map-title" className="text-base font-extrabold text-dena-deep">
