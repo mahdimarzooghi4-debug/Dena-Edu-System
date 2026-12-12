@@ -809,7 +809,7 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByText("۲ از ۲ پاسخ ذخیره شد")).toBeVisible();
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
-    await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
+    await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
