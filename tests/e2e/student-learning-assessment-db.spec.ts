@@ -814,8 +814,10 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    await expect(questionMap.getByRole("button", { name: "رفتن به پرسش ۱، پاسخ‌داده‌شده" })).toBeVisible();
-    await questionMap.getByRole("button", { name: "رفتن به پرسش ۱، پاسخ‌داده‌شده" }).click();
+    const firstQuestionMapItem = questionMap.getByTestId("mobile-question-map-item-1");
+    await expect(firstQuestionMapItem).toBeVisible();
+    await expect(firstQuestionMapItem).toHaveAttribute("aria-label", /پاسخ/);
+    await firstQuestionMapItem.click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
