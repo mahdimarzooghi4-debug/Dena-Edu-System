@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
@@ -187,7 +186,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             <span aria-hidden="true">⌄</span>
           </button>
         </div>
-        {mapOpen && typeof document !== "undefined" && createPortal(<div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
+        {mapOpen && <div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
           <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
             className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl">
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-dena-border" />
@@ -239,7 +238,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
               بازگشت به آزمون
             </button>
           </section>
-        </div>, document.body)}
+        </div>}
 
         <div dir="ltr" className="flex items-center justify-between gap-3">
           {isLastQuestion
