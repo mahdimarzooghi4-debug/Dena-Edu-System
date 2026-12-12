@@ -195,12 +195,17 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
         <div dir="ltr" className="flex items-center justify-between gap-3">
           {isLastQuestion
-            ? <button type="submit" disabled={saving || submitting}
+            ? <button key="submit-exam" type="submit" disabled={saving || submitting}
                 className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
                 {submitting ? "در حال ثبت…" : "ثبت نهایی پاسخ‌ها"}
               </button>
-            : <button type="button" disabled={saving || submitting || timeExpired}
-                onClick={() => setCurrentIndex((index) => Math.min(index + 1, attempt.questions.length - 1))}
+            : <button key="advance-question" type="button" disabled={saving || submitting || timeExpired}
+                onClick={(event) => {
+                  // Advancing can render the final submit control in the same click.
+                  // Never let this navigation event submit the outer exam form.
+                  event.preventDefault();
+                  setCurrentIndex((index) => Math.min(index + 1, attempt.questions.length - 1));
+                }}
                 className="flex h-12 w-[calc(50%-6px)] max-w-[150px] items-center justify-center rounded-xl bg-dena-brand px-3 text-[15px] font-extrabold text-white disabled:opacity-60">
                 سوال بعدی
               </button>}
