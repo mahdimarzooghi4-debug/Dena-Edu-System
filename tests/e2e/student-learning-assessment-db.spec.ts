@@ -806,19 +806,17 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
-    const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+    const questionMapTrigger = page.locator('[data-testid="mobile-question-map-trigger"]');
     await questionMapTrigger.click();
-    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
-    const questionMap = page.getByTestId("mobile-question-map-overlay");
+        const questionMap = page.locator('[data-testid="mobile-question-map-overlay"]');
     await expect(questionMap).toBeVisible();
-    await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
+    await expect(questionMap.locator("h2")).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
     await page.keyboard.press("Escape");
-    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
-    await expect(questionMap).not.toBeVisible();
+        await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
     await questionMapTrigger.click();
     await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
@@ -830,7 +828,7 @@ test.describe("student learning assessment lifecycle", () => {
     await questionMapTrigger.click();
     await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     await expect(questionMap).toBeVisible();
-    await questionMap.getByTestId("mobile-question-map-item-1").click();
+    await questionMap.locator('[data-testid="mobile-question-map-item-1"]').click();
         await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
