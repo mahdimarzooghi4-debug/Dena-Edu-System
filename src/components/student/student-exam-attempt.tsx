@@ -166,7 +166,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
         <div className="h-px w-full bg-dena-border" />
         <div>
-          <button type="button" data-testid="mobile-question-map-trigger" aria-expanded={mapOpen} onClick={() => setMapOpen(true)}
+          <button type="button" data-testid="mobile-question-map-trigger" aria-expanded={mapOpen} onClick={(event) => { event.preventDefault(); setMapOpen(true); }}
             className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-dena-lavender px-3 text-[13px] font-extrabold text-dena-brand">
             مشاهدهٔ نقشهٔ پرسش‌ها
             <span aria-hidden="true">⌄</span>
