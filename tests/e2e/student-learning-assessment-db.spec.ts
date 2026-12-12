@@ -821,6 +821,7 @@ test.describe("student learning assessment lifecycle", () => {
       fullPage: false, animations: "disabled",
     });
     await page.reload();
+    console.log("AFTER_MAP_RELOAD", page.url(), (await page.locator("body").innerText()).slice(0, 1200));
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
     await secondQuestionAnswer.locator("..").click();
