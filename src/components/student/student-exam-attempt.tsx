@@ -115,7 +115,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         <p dir="rtl" className="shrink-0 text-sm font-extrabold text-dena-brand">
           پرسش {fa(currentIndex + 1)} از {fa(attempt.questions.length)}
         </p>
-        <p dir="rtl" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[10px] font-bold text-dena-muted">
+        <p dir="rtl" data-testid="mobile-exam-countdown" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[10px] font-bold text-dena-muted">
           زمان باقی‌مانده: {clock}
         </p>
         <span dir="rtl" className="shrink-0 rounded-full bg-dena-lavender px-2.5 py-1 text-xs font-extrabold text-dena-brand">
