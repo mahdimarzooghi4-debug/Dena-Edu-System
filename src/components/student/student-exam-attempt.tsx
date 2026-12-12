@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button";
 
 type Question = {
@@ -58,6 +58,19 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     return firstUnanswered < 0 ? Math.max(0, attempt.questions.length - 1) : firstUnanswered;
   });
   const [mapOpen, setMapOpen] = useState(false);
+  const mapDialog = useRef<HTMLDialogElement>(null);
+
+  function openQuestionMap() {
+    const dialog = mapDialog.current;
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    setMapOpen(true);
+  }
+
+  function closeQuestionMap() {
+    if (mapDialog.current?.open) mapDialog.current.close();
+    setMapOpen(false);
+  }
   const [timeExpired, setTimeExpired] = useState(false);
   const markTimeExpired = useCallback(() => setTimeExpired(true), []);
   const [saving, setSaving] = useState(false);
@@ -73,14 +86,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     if (!mapOpen || result) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMapOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-    };
+    return () => { document.body.style.overflow = previousOverflow; };
   }, [mapOpen, result]);
 
   useEffect(() => {
@@ -180,7 +186,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
         <div className="h-px w-full bg-dena-border" />
         <div>
-          <button type="button" data-testid="mobile-question-map-trigger" aria-expanded={mapOpen} onClick={() => setMapOpen(true)}
+          <button type="button" data-testid="mobile-question-map-trigger" aria-expanded={mapOpen} aria-haspopup="dialog" aria-controls="mobile-question-map" onClick={openQuestionMap}
             className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-dena-lavender px-3 text-[13px] font-extrabold text-dena-brand">
             مشاهدهٔ نقشهٔ پرسش‌ها
             <span aria-hidden="true">⌄</span>
@@ -208,15 +214,16 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
       {message && <p role="status" className="text-sm text-dena-deep">{message}</p>}
     </div>
 
-        {mapOpen && <div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-          <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
-            className="max-h-[85vh] max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl">
+    <dialog ref={mapDialog} id="mobile-question-map" data-testid="mobile-question-map-overlay"
+      aria-labelledby="mobile-question-map-title" onClose={() => setMapOpen(false)}
+      className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85vh] max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl backdrop:bg-black/40">
+          <section>
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-dena-border" />
             <div className="flex items-center justify-between border-b border-dena-border pb-4">
               <h2 id="mobile-question-map-title" className="text-base font-extrabold text-dena-deep">
                 نقشهٔ پرسش‌ها
               </h2>
-              <button type="button" data-testid="mobile-question-map-close" aria-label="بستن نقشهٔ پرسش‌ها" onClick={() => setMapOpen(false)}
+              <button type="button" data-testid="mobile-question-map-close" aria-label="بستن نقشهٔ پرسش‌ها" onClick={closeQuestionMap}
                 className="flex size-8 items-center justify-center rounded-full bg-dena-lavender text-lg font-bold text-dena-muted">
                 ×
               </button>
@@ -229,7 +236,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
                 const state = active ? "فعلی" : answered ? "پاسخ‌داده‌شده" : "بدون پاسخ";
                 return <button key={item.id} type="button" data-testid={`mobile-question-map-item-${index + 1}`} aria-current={active ? "step" : undefined}
                   aria-label={`رفتن به پرسش ${fa(index + 1)}، ${state}`}
-                  onClick={() => { setCurrentIndex(index); setMapOpen(false); }}
+                  onClick={() => { setCurrentIndex(index); closeQuestionMap(); }}
                   className={`flex size-10 items-center justify-center rounded-full border text-sm font-extrabold ${active
                     ? "border-dena-brand bg-dena-brand text-white"
                     : answered
@@ -255,12 +262,12 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             <p className="py-4 text-center text-xs text-dena-muted">
               {fa(answeredCount)} پرسش پاسخ‌داده‌شده · {fa(Math.max(0, attempt.questions.length - answeredCount))} پرسش بدون پاسخ
             </p>
-            <button type="button" onClick={() => setMapOpen(false)}
+            <button type="button" onClick={closeQuestionMap}
               className="flex h-12 w-full items-center justify-center rounded-xl bg-dena-brand text-[15px] font-extrabold text-white">
               بازگشت به آزمون
             </button>
           </section>
-        </div>}
+    </dialog>
 
     <div className="hidden space-y-5 md:block">
       <div className="sticky top-[60px] z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dena-border bg-white/95 p-4 shadow-sm lg:top-[80px]">
