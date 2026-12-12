@@ -107,7 +107,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
-  const clock = `${fa(minutes.toString().padStart(2, "0") as unknown as number)}:${fa(remainder.toString().padStart(2, "0") as unknown as number)}`;
+  const clock = `${fa(minutes).padStart(2, "۰")}:${fa(remainder).padStart(2, "۰")}`;
 
   return <form onSubmit={(event) => { event.preventDefault(); void submit(); }} className="space-y-5">
     <div className="space-y-4 md:hidden">
@@ -115,8 +115,8 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         <p dir="rtl" className="shrink-0 text-sm font-extrabold text-dena-brand">
           پرسش {fa(currentIndex + 1)} از {fa(attempt.questions.length)}
         </p>
-        <p dir="rtl" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[11px] font-bold text-dena-muted">
-          مانده {clock}
+        <p dir="rtl" aria-live="polite" className="shrink-0 rounded-full bg-white px-2 py-1 text-[10px] font-bold text-dena-muted">
+          زمان باقی‌مانده: {clock}
         </p>
         <span dir="rtl" className="shrink-0 rounded-full bg-dena-lavender px-2.5 py-1 text-xs font-extrabold text-dena-brand">
           آزمون یادگیری
