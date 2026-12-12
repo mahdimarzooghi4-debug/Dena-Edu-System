@@ -807,18 +807,31 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
-    const questionMapTrigger = page.locator('[data-testid="mobile-question-map-trigger"]');
-    await expect(questionMapTrigger).toBeVisible();
+    const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+    const questionMap = page.getByRole("dialog", { name: "نقشهٔ پرسش‌ها" });
     await questionMapTrigger.click();
-    const questionMap = page.locator('[data-testid="mobile-question-map-overlay"]');
     await expect(questionMap).toBeVisible();
-    await expect(questionMap.locator("h2")).toHaveText("نقشهٔ پرسش‌ها");
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
+    await expect(questionMap.getByTestId("mobile-question-map-item-2")).toHaveAttribute("aria-current", "step");
+    await expect(questionMap.getByTestId("mobile-question-map-item-1")).toHaveAccessibleName(/پاسخ‌داده‌شده/);
     await page.screenshot({
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    await questionMap.locator('[data-testid="mobile-question-map-item-1"]').click();
+    await page.keyboard.press("Escape");
     await expect(questionMap).not.toBeVisible();
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
+    await expect(questionMapTrigger).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 320 });
+    await questionMapTrigger.click();
+    await expect(questionMap).toBeVisible();
+    await expect(questionMap).toHaveCSS("overflow-y", "auto");
+    const bounds = await questionMap.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.height).toBeLessThanOrEqual(273);
+    await questionMap.getByTestId("mobile-question-map-item-1").click();
+    await expect(questionMap).not.toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
