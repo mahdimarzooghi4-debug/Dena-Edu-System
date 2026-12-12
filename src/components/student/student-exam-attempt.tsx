@@ -207,13 +207,13 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
 
             <div className="flex items-center justify-center gap-4 border-y border-dena-border py-4 text-[11px] text-dena-muted">
               <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <i className="size-2.5 rounded-full bg-dena-brand" /> فعلی
+                <span aria-hidden="true" className="block size-2.5 rounded-full bg-dena-brand" /> فعلی
               </span>
               <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <i className="size-2.5 rounded-full border border-dena-brand bg-white" /> پاسخ‌داده‌شده
+                <span aria-hidden="true" className="block size-2.5 rounded-full border border-dena-brand bg-white" /> پاسخ‌داده‌شده
               </span>
               <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <i className="size-2.5 rounded-full border border-dena-border bg-white" /> بدون پاسخ
+                <span aria-hidden="true" className="block size-2.5 rounded-full border border-dena-border bg-white" /> بدون پاسخ
               </span>
             </div>
 
