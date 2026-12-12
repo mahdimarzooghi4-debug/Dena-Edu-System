@@ -86,7 +86,141 @@ export default async function StudentCourseDetailPage({
 
   return (
     <StudentShell active="courses" title="جزئیات دوره">
-      <div className="space-y-6">
+      <div className="space-y-4 md:hidden">
+        <Card className="space-y-3 rounded-[16px] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/student/courses" className="text-xs font-bold text-dena-brand hover:underline">بازگشت به دوره‌ها</Link>
+            <EnrollmentBadge status={detail.enrollmentStatus} />
+          </div>
+          <div className="space-y-1 text-right">
+            <h2 className="break-words text-xl font-extrabold leading-8 text-dena-ink">{detail.title}</h2>
+            <div className="space-y-1 text-xs leading-5 text-dena-muted">
+              <p>
+                {detail.providerName
+                  ? <>ارائه‌دهنده: {detail.providerName}{detail.providerCollaborationApproved && <VerificationBadge kind="provider" />}</>
+                  : detail.ownerType === "independent_educator"
+                    ? <>{detail.independentEducatorName} <VerificationBadge kind="independent-educator" /></>
+                    : "مالک دوره: مؤسسهٔ مسئول"}
+              </p>
+              <p>مؤسسهٔ مسئول: {detail.responsibleInstituteName} <VerificationBadge kind="institute" /></p>
+            </div>
+            <p className="text-[10px] leading-5 text-dena-muted">نشان مؤسسه به معنی مجوز رسمی فعالیت آموزشی نیست.</p>
+          </div>
+          {enrolled ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-dena-muted">
+                <span>{videoProgress.toLocaleString("fa-IR")}٪ پیشرفت</span>
+                <span>{completedVideos.toLocaleString("fa-IR")} از {videos.length.toLocaleString("fa-IR")} ویدئو</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-dena-lavender" role="progressbar"
+                aria-label="نسبت ویدئوهای فهرست‌شده که خود دانش‌آموز تکمیل‌شده علامت زده است"
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={videoProgress}>
+                <div className="h-full rounded-full bg-dena-mint" style={{ width: `${videoProgress}%` }} />
+              </div>
+              <p className="text-[10px] leading-5 text-dena-muted">این نشانگرها خوداظهاری‌اند و زمان تماشا یا یادگیری را اثبات نمی‌کنند.</p>
+            </div>
+          ) : (
+            <p className="text-xs leading-6 text-dena-muted">
+              {detail.readyVideoCount.toLocaleString("fa-IR")} ویدئوی آماده برای ثبت‌نام فهرست شده است.
+            </p>
+          )}
+          {enrolled && nextVideo ? (
+            <Link href={`/student/courses/${courseId}/watch?video=${encodeURIComponent(nextVideo.assetId)}`}
+              className={buttonClassName("primary", "w-full justify-center rounded-full")}>
+              {completedVideos === videos.length ? "مرور ویدئوهای دوره" : "ادامه یادگیری"}
+            </Link>
+          ) : (
+            <CourseDetailAction courseId={detail.courseId} enrollmentStatus={detail.enrollmentStatus} />
+          )}
+        </Card>
+
+        {enrolled && nextVideo && (
+          <Card className="space-y-3 rounded-[16px] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="min-w-0 break-words text-base font-extrabold text-dena-ink">
+                ویدئوی بعدی — {nextVideo.title}
+              </h2>
+              <span className="shrink-0 rounded-full bg-dena-lavender px-2 py-1 text-[10px] font-bold text-dena-brand">
+                {nextVideo.completed ? "علامت تکمیل‌شده" : "بدون علامت تکمیل"}
+              </span>
+            </div>
+            <Link href={`/student/courses/${courseId}/watch?video=${encodeURIComponent(nextVideo.assetId)}`}
+              className={buttonClassName("primary", "w-full justify-center rounded-full")}>
+              ادامه ویدئو
+            </Link>
+          </Card>
+        )}
+
+        {enrolled && (
+          <section aria-labelledby="course-team-title-mobile" className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="course-team-title-mobile" className="text-lg font-extrabold text-dena-deep">تیم آموزشی دوره</h2>
+              <Link href={`/student/courses/${courseId}/conversations`} className="text-xs font-bold text-dena-brand">گفت‌وگوها</Link>
+            </div>
+            <Card className="space-y-2 rounded-[16px] p-4">
+              {team.length === 0 ? (
+                <p className="text-xs leading-6 text-dena-muted">هنوز عضوی برای تیم آموزشی این دوره ثبت نشده است.</p>
+              ) : team.map((member) => {
+                const roleLabel = member.role === "teacher" ? "مدرس" : member.role === "academic_supporter" ? "پشتیبان تحصیلی" : "مشاور";
+                return (
+                  <Link key={member.teamMemberId} href={`/student/courses/${courseId}/team/${member.teamMemberId}`}
+                    className="block border-b border-dena-border py-2 last:border-b-0">
+                    <p className="text-sm font-bold text-dena-ink">{roleLabel} — {member.name}</p>
+                    <p className="mt-1 text-[10px] text-dena-muted">ارتباط فقط در چارچوب همین دوره انجام می‌شود.</p>
+                  </Link>
+                );
+              })}
+            </Card>
+          </section>
+        )}
+
+        {enrolled && (
+          <section aria-labelledby="course-content-title-mobile" className="space-y-2">
+            <div>
+              <h2 id="course-content-title-mobile" className="text-lg font-extrabold text-dena-deep">محتوای دوره</h2>
+              <p className="mt-1 text-xs text-dena-muted">حداکثر ۵۰ ویدئوی آماده و مجاز همین دوره.</p>
+            </div>
+            {videos.length === 0 ? (
+              <Card className="rounded-[16px] p-4 text-sm leading-7 text-dena-muted">ویدئوی آماده‌ای برای نمایش وجود ندارد.</Card>
+            ) : (
+              <ol className="space-y-2">
+                {videos.map((video, index) => (
+                  <li key={video.assetId}>
+                    <Link href={`/student/courses/${courseId}/watch?video=${encodeURIComponent(video.assetId)}`}
+                      className="flex items-center justify-between gap-3 rounded-[16px] border border-dena-border bg-white p-3">
+                      <span className="min-w-0">
+                        <span className="block text-[10px] text-dena-muted">{video.completed ? "علامت تکمیل‌شده" : "بدون علامت تکمیل"}</span>
+                        <span className="mt-1 block break-words text-sm font-bold text-dena-ink">ویدئوی {((index + 1).toLocaleString("fa-IR"))} — {video.title}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-bold text-dena-brand">مشاهده ←</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
+        {enrolled && (
+          <section aria-labelledby="course-assessments-title-mobile" className="space-y-2">
+            <h2 id="course-assessments-title-mobile" className="text-lg font-extrabold text-dena-deep">تمرین‌ها و آزمون‌های این دوره</h2>
+            <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] p-4">
+              <p className="text-xs leading-6 text-dena-muted">
+                {practice?.attempt ? "پاسخ تمرین در حساب خودت ثبت شده است." : practice ? "تمرین تأییدشده در انتظار پاسخ توست." : "تمرین کوتاه تأییدشده‌ای در دسترس نیست."}
+              </p>
+              {practice && <Link href={`/student/courses/${courseId}/watch#course-practice-heading`}
+                className={buttonClassName("outline")}>مشاهده تمرین دوره</Link>}
+            </Card>
+          </section>
+        )}
+
+        <Card className="rounded-[16px] border-dashed p-4">
+          <p className="text-[11px] leading-6 text-dena-muted">
+            دنا زیرساخت فنی این دسترسی است. مسئولیت محتوای آموزشی و خدمات مرتبط با دوره بر عهده مؤسسه یا ارائه‌دهنده مسئول همان دوره است.
+          </p>
+        </Card>
+      </div>
+      <div className="hidden space-y-6 md:block">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/student/courses"
@@ -296,6 +430,7 @@ export default async function StudentCourseDetailPage({
             دنا زیرساخت فنی این دسترسی است. مسئولیت محتوای آموزشی و خدمات مرتبط با دوره بر عهده مؤسسه یا ارائه‌دهنده مسئول همان دوره است.
           </p>
         </Card>
+
       </div>
     </StudentShell>
   );
