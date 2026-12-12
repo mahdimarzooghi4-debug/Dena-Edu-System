@@ -806,8 +806,11 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(firstAnswer).toBeChecked();
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await page.waitForLoadState("networkidle");
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
     await questionMapTrigger.click();
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     const questionMap = page.getByTestId("mobile-question-map-overlay");
     await expect(questionMap).toBeVisible();
     await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
@@ -816,14 +819,18 @@ test.describe("student learning assessment lifecycle", () => {
       fullPage: false, animations: "disabled",
     });
     await page.keyboard.press("Escape");
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
     await questionMapTrigger.click();
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     await expect(questionMap).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await questionMapTrigger.click();
+    await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
     await expect(questionMap).toBeVisible();
     await questionMap.getByTestId("mobile-question-map-item-1").click();
         await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
