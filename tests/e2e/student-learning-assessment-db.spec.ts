@@ -795,7 +795,7 @@ test.describe("student learning assessment lifecycle", () => {
     expect(await attemptsForExam()).toHaveLength(1);
     await expect(page.getByTestId("mobile-exam-countdown")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
-    await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.screenshot({
       path: test.info().outputPath("student-assessments-attempt-mobile-390.png"),
       fullPage: false, animations: "disabled",
@@ -807,7 +807,7 @@ test.describe("student learning assessment lifecycle", () => {
     const questionMap = page.getByRole("navigation", { name: "نقشهٔ پرسش‌ها" });
     await expect(questionMap.getByRole("button", { name: /رفتن به پرسش ۱، پاسخ ذخیره شده/ })).toBeVisible();
     await questionMap.getByRole("button", { name: "رفتن به پرسش ۲" }).click();
-    await expect(page.getByText("پرسش آزمون رابط کاربری 2 چیست؟")).toBeVisible();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     await page.getByRole("radio").nth(1).click();
     await expect(page.getByRole("radio").nth(1)).toBeChecked();
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
