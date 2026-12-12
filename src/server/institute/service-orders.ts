@@ -1,4 +1,6 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { getDb } from "../../db";
 import { auditLogs, instituteServiceOrders, memberships, verifiedEntities } from "../../db/schema";
 import { auditLogRecord } from "../admin/audit";
@@ -10,6 +12,19 @@ export const instituteServiceOrderStatuses = [
   "awaiting_guardian_consent", "awaiting_payment", "paid", "cancelled",
 ] as const;
 export type InstituteServiceOrderStatus = typeof instituteServiceOrderStatuses[number];
+
+export const instituteServiceOrderCategories = [
+  "consultation", "career_guidance", "assessment", "support", "other",
+] as const;
+export type InstituteServiceOrderCategory = typeof instituteServiceOrderCategories[number];
+export const instituteServiceOrderPageSize = 30;
+
+export const instituteServiceOrderPageSchema = z.object({
+  status: z.enum(instituteServiceOrderStatuses).optional(),
+  category: z.enum(instituteServiceOrderCategories).optional(),
+  before: z.string().uuid().optional(),
+}).strict();
+type InstituteServiceOrderPage = z.infer<typeof instituteServiceOrderPageSchema>;
 
 export function summarizeInstituteServiceOrderStatuses(
   rows: readonly { status: InstituteServiceOrderStatus; total: number }[],
@@ -27,17 +42,26 @@ export class InstituteServiceOrderError extends Error {
 
 /** Institute-facing order inbox. It deliberately excludes student identity and
  * only returns immutable order snapshots for institutes the actor belongs to. */
-export async function getInstituteServiceOrders(userId: string) {
+export async function getInstituteServiceOrders(userId: string, page?: InstituteServiceOrderPage) {
   const scopes = await getInstituteScopes(userId);
   if (!scopes.length) return {
-    institutes: [], orders: [],
+    institutes: [], orders: [], nextCursor: null,
     summary: { total: 0, statuses: summarizeInstituteServiceOrderStatuses([]) },
   };
   const instituteIds = scopes.map((scope) => scope.id);
+  const db = getDb();
+  const scopeFilter = inArray(instituteServiceOrders.instituteId, instituteIds);
+  const anchor = alias(instituteServiceOrders, "order_cursor");
+  const afterAnchor = page?.before ? exists(db.select({ id: anchor.id }).from(anchor).where(and(
+    eq(anchor.id, page.before),
+    inArray(anchor.instituteId, instituteIds),
+    sql`(${instituteServiceOrders.createdAt}, ${instituteServiceOrders.id}) < (${anchor.createdAt}, ${anchor.id})`,
+  ))) : undefined;
   const [orders, statusRows] = await Promise.all([
-    getDb().select({
+    db.select({
       id: instituteServiceOrders.id,
       title: instituteServiceOrders.serviceTitleSnapshot,
+      category: instituteServiceOrders.categorySnapshot,
       priceToman: instituteServiceOrders.priceToman,
       includedMinutes: instituteServiceOrders.includedMinutes,
       validityDays: instituteServiceOrders.validityDays,
@@ -46,19 +70,29 @@ export async function getInstituteServiceOrders(userId: string) {
       status: instituteServiceOrders.status,
       createdAt: instituteServiceOrders.createdAt,
     }).from(instituteServiceOrders)
-      .where(inArray(instituteServiceOrders.instituteId, instituteIds))
-      .orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id)).limit(200),
-    getDb().select({
+      .where(and(
+        scopeFilter,
+        page?.status ? eq(instituteServiceOrders.status, page.status) : undefined,
+        page?.category ? eq(instituteServiceOrders.categorySnapshot, page.category) : undefined,
+        // Compare in PostgreSQL at full timestamp precision; out-of-scope
+        // or missing anchor yields no rows, not a cursor into another tenant.
+        afterAnchor,
+      ))
+      .orderBy(desc(instituteServiceOrders.createdAt), desc(instituteServiceOrders.id))
+      .limit(page ? instituteServiceOrderPageSize + 1 : 200),
+    db.select({
       status: instituteServiceOrders.status,
       total: count(),
     }).from(instituteServiceOrders)
-      .where(inArray(instituteServiceOrders.instituteId, instituteIds))
+      .where(scopeFilter)
       .groupBy(instituteServiceOrders.status),
   ]);
   const statuses = summarizeInstituteServiceOrderStatuses(statusRows);
-  const ordersWithBalances = await addRecordedServiceTimeBalances(orders);
+  const visibleOrders = page ? orders.slice(0, instituteServiceOrderPageSize) : orders;
+  const nextCursor = page && orders.length > instituteServiceOrderPageSize ? visibleOrders.at(-1)!.id : null;
+  const ordersWithBalances = await addRecordedServiceTimeBalances(visibleOrders);
   return {
-    institutes: scopes, orders: await addInstituteServiceCallSchedules(ordersWithBalances),
+    institutes: scopes, orders: await addInstituteServiceCallSchedules(ordersWithBalances), nextCursor,
     summary: {
       total: Object.values(statuses).reduce((total, value) => total + value, 0),
       statuses,

@@ -8,7 +8,10 @@ import { ServiceOrderConsent } from "../../../components/institute/service-order
 import { InstituteServiceCallManagement } from "../../../components/institute/service-call-management";
 import { ServiceCallFollowUpForm } from "../../../components/institute/service-call-follow-up-form";
 import { getServerAccessContext } from "../../../server/access/actor";
-import { getInstituteServiceOrders } from "../../../server/institute/service-orders";
+import {
+  getInstituteServiceOrders, instituteServiceOrderCategories, instituteServiceOrderPageSchema,
+  instituteServiceOrderStatuses, type InstituteServiceOrderCategory,
+} from "../../../server/institute/service-orders";
 import { formatServiceDuration } from "../../../server/institute/service-time-format";
 
 export const runtime = "nodejs";
@@ -28,13 +31,45 @@ const statusClass = {
   cancelled: "bg-slate-100 text-slate-700",
 } as const;
 
-export default async function InstituteServiceOrdersPage() {
+const categoryLabel: Record<InstituteServiceOrderCategory, string> = {
+  consultation: "مشاوره",
+  career_guidance: "انتخاب رشته",
+  assessment: "ارزیابی",
+  support: "پشتیبانی خدمات",
+  other: "سایر خدمات",
+};
+
+export default async function InstituteServiceOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; category?: string; before?: string }>;
+}) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "institute")) notFound();
-  const [result,refunds] = await Promise.all([getInstituteServiceOrders(actor.userId),listServiceRefunds(actor.userId,"institute")]);
+  const params = await searchParams;
+  const parsedPage = instituteServiceOrderPageSchema.safeParse({
+    status: params.status === "" ? undefined : params.status,
+    category: params.category === "" ? undefined : params.category,
+    before: params.before,
+  });
+  if (!parsedPage.success) notFound();
+  const { status, category, before } = parsedPage.data;
+  const [result, refunds] = await Promise.all([
+    getInstituteServiceOrders(actor.userId, parsedPage.data),
+    listServiceRefunds(actor.userId, "institute"),
+  ]);
   if (!result.institutes.length) notFound();
+
+  const ordersHref = (next?: string) => {
+    const query = new URLSearchParams();
+    if (status) query.set("status", status);
+    if (category) query.set("category", category);
+    if (next) query.set("before", next);
+    const suffix = query.toString();
+    return "/institute/service-orders" + (suffix ? "?" + suffix : "");
+  };
 
   return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
     <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
@@ -51,7 +86,7 @@ export default async function InstituteServiceOrdersPage() {
     </Card>
     <section aria-labelledby="service-order-summary" className="space-y-3">
       <h2 id="service-order-summary" className="text-lg font-extrabold text-dena-deep">خلاصهٔ همهٔ درخواست‌ها</h2>
-      <p className="text-xs text-dena-muted">این شمارنده‌ها کل تاریخچهٔ مؤسسه را پوشش می‌دهند؛ فهرست پایین فقط ۲۰۰ درخواست آخر است.</p>
+      <p className="text-xs text-dena-muted">شمارنده‌ها کل تاریخچهٔ مؤسسه‌های مجاز حساب را پوشش می‌دهند و با فیلترهای فهرست تغییر نمی‌کنند.</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard label="همهٔ درخواست‌ها" value={result.summary.total} />
         {Object.entries(result.summary.statuses).map(([status, total]) => (
@@ -59,13 +94,32 @@ export default async function InstituteServiceOrdersPage() {
         ))}
       </div>
     </section>
+    <section aria-labelledby="service-order-queue" className="space-y-4">
+    <h2 id="service-order-queue" className="text-lg font-extrabold text-dena-deep">صف درخواست‌های خدمات</h2>
+    <form action="/institute/service-orders" method="get" className="flex flex-wrap items-end gap-3">
+      <div className="grid gap-1 text-sm font-bold">
+        <label htmlFor="service-queue-category">نوع خدمت</label>
+        <select id="service-queue-category" name="category" defaultValue={category ?? ""} className="min-h-11 rounded-lg border border-dena-border bg-white px-3">
+          <option value="">همهٔ خدمت‌ها</option>
+          {instituteServiceOrderCategories.map((key) => <option key={key} value={key}>{categoryLabel[key]}</option>)}
+        </select>
+      </div>
+      <div className="grid gap-1 text-sm font-bold">
+        <label htmlFor="service-queue-status">وضعیت درخواست</label>
+        <select id="service-queue-status" name="status" defaultValue={status ?? ""} className="min-h-11 rounded-lg border border-dena-border bg-white px-3">
+          <option value="">همهٔ وضعیت‌ها</option>
+          {instituteServiceOrderStatuses.map((key) => <option key={key} value={key}>{statusLabel[key]}</option>)}
+        </select>
+      </div>
+      <button type="submit" className="min-h-11 rounded-lg bg-dena-brand px-4 font-bold text-white">اعمال فیلترها</button>
+    </form>
     {result.orders.length === 0 ? <Card className="space-y-2">
-      <h2 className="font-extrabold text-dena-deep">هنوز درخواستی ثبت نشده است</h2>
-      <p className="text-sm leading-7 text-dena-muted">پس از ثبت درخواست از سوی دانش‌آموز، وضعیت آن در این صفحه نمایش داده می‌شود.</p>
+      <p className="text-sm leading-7 text-dena-muted">
+        {before ? "درخواست قدیمی‌تری پیدا نشد." : status || category ? "درخواستی مطابق فیلترها پیدا نشد." : "هنوز درخواستی ثبت نشده است."}
+      </p>
     </Card> : <>
-      <h2 className="text-lg font-extrabold text-dena-deep">آخرین درخواست‌ها</h2>
-      <p className="text-xs text-dena-muted">نمایش {result.orders.length.toLocaleString("fa-IR")} درخواست از ۲۰۰ مورد آخر</p>
-      <ul className="grid gap-4 md:grid-cols-2">
+      <p className="text-xs text-dena-muted">نمایش {result.orders.length.toLocaleString("fa-IR")} درخواست در این صفحه</p>
+      <ul aria-label="درخواست‌های این صفحه" className="grid gap-4 md:grid-cols-2">
         {result.orders.map((order) => <li key={order.id}><Card className="h-full min-w-0 space-y-4 break-words rounded-xl">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><p className="text-xs font-bold text-dena-brand">کد درخواست {order.id.slice(0, 8)}</p>
@@ -103,6 +157,11 @@ export default async function InstituteServiceOrdersPage() {
         </Card></li>)}
       </ul>
     </>}
+    {(before || result.nextCursor) && <nav aria-label="صفحه‌بندی صف خدمات" className="flex flex-wrap gap-3">
+      {before && <Link href={ordersHref()} className="inline-flex min-h-11 items-center rounded-lg border border-dena-border bg-white px-4 font-bold text-dena-brand">درخواست‌های جدیدتر</Link>}
+      {result.nextCursor && <Link href={ordersHref(result.nextCursor)} className="inline-flex min-h-11 items-center rounded-lg border border-dena-border bg-white px-4 font-bold text-dena-brand">درخواست‌های قدیمی‌تر</Link>}
+    </nav>}
+    </section>
     <RefundRequests rows={refunds} canReview/>
     </div>
   </main>;
