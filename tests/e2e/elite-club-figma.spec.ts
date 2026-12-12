@@ -115,3 +115,40 @@ test("elite club CTAs navigate only to the existing growth and course pages",asy
   await expect(page).toHaveURL(/\/courses$/);
   await expect(page.getByRole("heading",{name:"دوره مناسب مسیر یادگیری‌ات را پیدا کن"})).toBeVisible();
 });
+
+
+test("elite club demo reaches the evaluation from public demo registration without submitting data", async ({ page }) => {
+  const writeRequests: string[] = [];
+  page.on("request", (request) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
+      writeRequests.push(request.method());
+    }
+  });
+
+  await page.goto("/student-demo/elite-club");
+  await page.getByRole("link", { name: "شروع فرایند عضویت", exact: true }).click();
+  await page.getByRole("link", { name: "ثبت‌نام و ادامه", exact: true }).click();
+  await page.getByRole("link", { name: "ادامه به ارزیابی", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/student-demo\/elite-club\/evaluation$/);
+  await expect(page.getByRole("heading", { name: "ارزیابی باشگاه نخبگان", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "شروع ارزیابی", exact: true }).click();
+  await expect(page.getByRole("textbox")).toBeVisible();
+  for (let question = 1; question < 6; question++) {
+    await page.getByRole("link", { name: "بعدی", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp("/evaluation/question/" + (question + 1) + "$"));
+  }
+  await page.getByRole("link", { name: "مرور پاسخ‌ها", exact: true }).click();
+  await page.getByRole("link", { name: "ثبت نهایی ارزیابی", exact: true }).click();
+  await page.getByRole("link", { name: "تأیید و ثبت", exact: true }).click();
+  await page.getByRole("link", { name: "ادامه", exact: true }).click();
+  await expect(page.getByText("این وضعیت نمونه است و به پروندهٔ واقعی متصل نیست.", { exact: true })).toBeVisible();
+  expect(writeRequests).toEqual([]);
+});
+
+test("unknown demo evaluation routes return not found instead of showing the club home", async ({ page }) => {
+  for (const step of ["question/0", "question/7", "question/01", "unknown"]) {
+    const response = await page.goto("/student-demo/elite-club/evaluation/" + step);
+    expect(response?.status(), step).toBe(404);
+  }
+});

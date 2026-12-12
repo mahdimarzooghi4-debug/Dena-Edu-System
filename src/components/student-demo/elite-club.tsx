@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { buttonClassName } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -179,7 +180,7 @@ function EvalPage({ step }: { step: string }) {
   "برای توسعه استعدادهای خود چه برنامه‌ای دارید؟",
   "چرا علاقه‌مند به عضویت در باشگاه نخبگان هستید؟",
  ];
- const questionMatch=step.match(/^question\/(\d+)$/);
+ const questionMatch=step.match(/^question\/([1-6])$/);
  const questionNumber=questionMatch?Number(questionMatch[1]):0;
  const questionHref=(n:number)=>`/student-demo/elite-club/evaluation/question/${n}`;
  const panel=(title:string,description:string,children?:React.ReactNode)=><div className="mx-auto max-w-3xl space-y-4"><Card className="space-y-4 rounded-2xl p-4 md:rounded-[22px] md:p-8"><p className="text-sm font-bold text-dena-brand">باشگاه نخبگان</p><h2 className="text-lg font-extrabold text-dena-deep md:text-2xl">{title}</h2><p className="text-sm leading-7 text-dena-muted">{description}</p>{children}</Card></div>;
@@ -194,7 +195,7 @@ function EvalPage({ step }: { step: string }) {
  if(step==="pending") return panel("در حال ارزیابی","ارزیابی شما ثبت شده است. پس از تکمیل فرایند ارزیابی، نتیجه در همین بخش نمایش داده می‌شود.",<div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-right text-sm text-amber-900">در حال بررسی وضعیت عضویت</div>);
  if(step==="completed") return panel("ارزیابی تکمیل شد","فرایند ارزیابی شما به پایان رسیده است. نتیجه در بخش زیر قابل مشاهده است.",<Link href="/student-demo/elite-club/evaluation/result" className={buttonClassName()+" w-full"}>مشاهده نتیجه</Link>);
  if(step==="result") return panel("نتیجه ارزیابی باشگاه نخبگان","نتیجه ارزیابی شما مشخص شده است.",<><div className="rounded-xl bg-dena-lavender p-4 text-right"><p className="text-xs text-dena-muted">وضعیت عضویت</p><p className="mt-2 text-sm font-bold text-dena-deep">نتیجه از سیستم دریافت می‌شود (نمونه نمایشی)</p></div><p className="text-xs leading-6 text-dena-muted">در صورت داشتن سؤال، از طریق پشتیبانی آنلاین با ما در ارتباط باشید.</p><Link href="/student-demo/elite-club" className={buttonClassName()+" w-full"}>بازگشت به باشگاه نخبگان</Link><DemoClubNotice/></>);
- return <ClubHome/>;
+ return notFound();
 }
 
 function DemoClubNotice(){return <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">این ارزیابی فقط برای پیش‌نمایش رابط است؛ پاسخ‌ها ذخیره یا برای عضویت واقعی ارسال نمی‌شوند.</p>}
@@ -304,7 +305,7 @@ export function EliteClubDemo({ path }: Props) {
   const confirm=path[1]==="confirmation";
   return <>{demoBanner}<div className="mt-5">{confirm?<StatusPage status="request-submitted"/>:<Registration/>}{confirm&&<div className="mx-auto mt-4 max-w-3xl"><Link href="/student-demo/elite-club/evaluation" className={buttonClassName()}>ادامه به ارزیابی</Link></div>}</div></>;
  }
- if(path[0]==="evaluation") return <>{demoBanner}<div className="mt-5"><EvalPage step={path.slice(1).join("/")||"evaluation"}/></div></>;
+ if(path[0]==="evaluation") return <>{demoBanner}<div className="mt-5"><EvalPage step={path.slice(1).join("/")}/></div></>;
  const category=path[0];
  if(categories.some(x=>x.slug===category)){
   if(path[1]==="status"&&path[2]) return <>{demoBanner}<div className="mt-5"><StatusPage status={path[2]} category={category}/></div></>;
