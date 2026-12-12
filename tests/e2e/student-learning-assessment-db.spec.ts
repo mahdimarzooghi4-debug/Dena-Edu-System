@@ -1014,7 +1014,7 @@ test.describe("student learning assessment lifecycle", () => {
     await page.clock.install();
     await page.goto(`http://localhost:3000/student/exams/${denaExamId}/attempt/${secondId}`);
     await expect(page.getByRole("radio").first()).toBeEnabled();
-    await expect(page.getByText(/^زمان باقی‌مانده: [۰-۹]+:[۰-۹]{2}$/)).toBeVisible();
+    await expect(page.locator("span:visible").filter({ hasText: /^زمان باقی‌مانده: [۰-۹]+:[۰-۹]{2}$/ })).toBeVisible();
     await page.clock.fastForward(31 * 60 * 1000);
     await expect(page.getByText("ثبت نهایی انجام نشد؛ دوباره تلاش کنید.")).toBeVisible();
     await page.clock.runFor(3000);
