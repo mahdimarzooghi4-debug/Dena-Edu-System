@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
@@ -32,6 +33,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     return firstUnanswered < 0 ? Math.max(0, attempt.questions.length - 1) : firstUnanswered;
   });
   const [mapOpen, setMapOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -40,6 +42,8 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const question = attempt.questions[currentIndex];
   const options = question ? [question.option0, question.option1, question.option2, question.option3] : [];
   const isLastQuestion = currentIndex >= attempt.questions.length - 1;
+
+  useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
     if (result) return;
@@ -171,7 +175,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
             <span aria-hidden="true">⌄</span>
           </button>
         </div>
-        {mapOpen && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
+        {mapOpen && mounted && createPortal(<div data-testid="mobile-question-map-overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
           onClick={(event) => { if (event.target === event.currentTarget) setMapOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="mobile-question-map-title"
             className="max-h-[85vh] w-full rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-2xl"
@@ -225,7 +229,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
               بازگشت به آزمون
             </button>
           </section>
-        </div>}
+        </div>, document.body)}
 
         <div dir="ltr" className="flex items-center justify-between gap-3">
           {isLastQuestion
