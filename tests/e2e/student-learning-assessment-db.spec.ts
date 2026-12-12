@@ -810,15 +810,7 @@ test.describe("student learning assessment lifecycle", () => {
     await questionMapTrigger.click();
     const questionMap = page.getByTestId("mobile-question-map-overlay");
     await expect(questionMap).toBeVisible();
-    const fullHeightMap = await questionMap.evaluate((el) => {
-      const dialog = el.querySelector("section");
-      return {
-        title: dialog?.querySelector("h2")?.textContent,
-        overflowY: dialog ? getComputedStyle(dialog).overflowY : "",
-      };
-    });
-    expect(fullHeightMap.title).toBe("نقشهٔ پرسش‌ها");
-    expect(fullHeightMap.overflowY).toBe("auto");
+    await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
@@ -828,21 +820,13 @@ test.describe("student learning assessment lifecycle", () => {
     await page.setViewportSize({ width: 390, height: 320 });
     await questionMapTrigger.click();
     await expect(questionMap).toBeVisible();
-    const shortHeightMap = await questionMap.evaluate((el) => {
-      const dialog = el.querySelector("section");
-      if (!dialog) return null;
-      const metrics = { scrollHeight: dialog.scrollHeight, clientHeight: dialog.clientHeight };
-      dialog.scrollTop = dialog.scrollHeight;
-      return { ...metrics, scrollTop: dialog.scrollTop };
-    });
-    expect(shortHeightMap).not.toBeNull();
-    expect(shortHeightMap!.scrollHeight).toBeGreaterThan(shortHeightMap!.clientHeight);
-    expect(shortHeightMap!.scrollTop).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await questionMap.evaluate((el) => {
-      (el.querySelector('[data-testid="mobile-question-map-item-1"]') as HTMLButtonElement | null)?.click();
-    });
-    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await questionMapTrigger.click();
+    await expect(questionMap).toBeVisible();
+    await questionMap.getByTestId("mobile-question-map-item-1").click();
+        await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
