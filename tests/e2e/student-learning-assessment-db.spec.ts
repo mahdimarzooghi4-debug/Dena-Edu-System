@@ -796,10 +796,18 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByText("زمان باقی‌مانده:")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-attempt-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
 
     await page.getByRole("radio").first().click();
-    await expect(page.getByText("1 از 2 پاسخ ذخیره شد")).toBeVisible();
-    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
+    await expect(page.getByText("۱ از ۲ پاسخ ذخیره شد")).toBeVisible();
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByText("پرسش آزمون رابط کاربری 2 چیست؟")).toBeVisible();
+    await page.getByRole("radio").nth(1).click();
+    await expect(page.getByText("۲ از ۲ پاسخ ذخیره شد")).toBeVisible();
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
