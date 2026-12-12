@@ -158,6 +158,7 @@ export async function retrieveStudentVideoTranscript(
   if (!best || !await isStudentVideoTutorSourceAvailable(studentUserId, courseId, best.assetId)) return null;
 
   return {
+    sourceExcerpt: best.chunkText,
     answer: `در متن پیاده‌سازی‌شدهٔ ویدئوی «${best.title}» این بخش مرتبط پیدا شد:\n\n«${best.chunkText}»`,
     source: { id: best.assetId, title: best.title, kind: "video" as const, conceptId: best.conceptId },
   };

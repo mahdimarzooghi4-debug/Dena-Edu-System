@@ -14,3 +14,5 @@ coverage/
 .vs/
 playwright-report/
 test-results/
+/deploy/self-hosted/qwen.env
+/deploy/self-hosted/models/

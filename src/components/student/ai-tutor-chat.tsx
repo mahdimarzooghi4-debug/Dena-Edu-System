@@ -10,6 +10,7 @@ import { applyFocusedReviewOutcome, getReviewPracticeTopic, getStudyPrompt, reco
 type Course = { courseId: string; title: string };
 type TutorResponse = {
   answer?: string;
+  answerMode?: "local_qwen" | "approved_excerpt";
   source?: { id: string; title: string; corpusVersion?: string; kind?: "video"; conceptId?: string | null };
   error?: string;
   code?: string;
@@ -329,6 +330,9 @@ export function AiTutorChat({ courses, initialTopics, initialGuidanceConceptIds,
         <div aria-live="polite" className="rounded-xl bg-dena-lavender p-4 text-sm leading-8 text-dena-ink">
           {result.answer ? (
             <>
+              {result.answerMode === "local_qwen" && (
+                <p className="text-sm text-dena-muted">توضیح معلم هوشمند بر اساس منبع زیر</p>
+              )}
               <p className="whitespace-pre-line">{result.answer}</p>
               {result.guidedHint && (
                 <p className="mt-3 rounded-xl border border-dena-line bg-white p-3 text-sm leading-7">
