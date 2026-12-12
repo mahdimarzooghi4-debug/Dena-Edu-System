@@ -40,25 +40,22 @@ export default async function StudentCoursesPage({
 
   return (
     <StudentShell active="courses" title="دوره‌های من">
-      <div className="space-y-7">
-        <section className="rounded-[22px] bg-dena-lavender px-6 py-7 md:px-8">
-          <p className="text-sm font-bold text-dena-brand">دوره‌های من</p>
-          <h2 className="mt-2 text-2xl font-extrabold text-dena-deep md:text-3xl">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">یادگیری خودت را ادامه بده و وضعیت جلسه‌های دوره را ببین.</p>
+      <div className="space-y-4 md:space-y-7">
+        <section className="space-y-1 text-right">
+          <h2 id="student-my-courses" className="text-[22px] font-extrabold text-dena-deep md:text-3xl">دوره‌های من</h2>
+          <p className="text-[13px] leading-6 text-dena-muted">دوره‌هایی که در آن‌ها ثبت‌نام کرده‌ای</p>
         </section>
 
         <section className="space-y-4" aria-labelledby="student-my-courses">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="student-my-courses" className="text-xl font-extrabold text-dena-deep">دوره‌های ثبت‌نام‌شده</h2>
-            <nav aria-label="فیلتر دوره‌ها" className="flex flex-wrap gap-1 rounded-xl border border-dena-border bg-white p-1.5">
-              {filters.map((filter) => <Link key={filter.value}
-                href={filter.value === "all" ? "/student/courses" : `/student/courses?status=${filter.value}`}
-                aria-current={status === filter.value ? "page" : undefined}
-                className={`rounded-lg px-3 py-2 text-sm font-bold ${status === filter.value ? "bg-dena-lavender text-dena-brand" : "text-dena-muted hover:bg-dena-bg"}`}>
-                {filter.label}
-              </Link>)}
-            </nav>
-          </div>
+          <nav aria-label="فیلتر دوره‌ها" className="flex flex-wrap justify-end gap-2">
+            {filters.map((filter) => <Link key={filter.value}
+              href={filter.value === "all" ? "/student/courses" : `/student/courses?status=${filter.value}`}
+              aria-current={status === filter.value ? "page" : undefined}
+              className={`rounded-full border px-4 py-2.5 text-sm font-bold transition-colors ${status === filter.value ? "border-dena-brand bg-dena-brand text-white" : "border-dena-border bg-white text-dena-muted hover:bg-dena-bg"}`}>
+              {filter.label}
+            </Link>)}
+          </nav>
+          <p className="text-[11px] leading-5 text-dena-muted">نشانگرها بر پایهٔ علامت‌گذاری شخصی هستند و زمان تماشا را اثبات نمی‌کنند.</p>
 
           {visibleCourses.length === 0 ? (
             <Card className="rounded-[22px] p-6">
@@ -67,22 +64,38 @@ export default async function StudentCoursesPage({
               <Link href="#available-courses" className={buttonClassName("secondary", "mt-4")}>دیدن دوره‌های قابل ثبت‌نام</Link>
             </Card>
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2">
+            <ul className="grid gap-3 md:grid-cols-2 md:gap-4">
               {visibleCourses.map((course) => {
                 const percent = course.readyVideos > 0 ? Math.min(100, Math.round(course.markedVideos / course.readyVideos * 100)) : 0;
                 const complete = course.readyVideos > 0 && course.markedVideos >= course.readyVideos;
                 return <li key={course.courseId}>
-                  <Card className="flex h-full min-w-0 flex-col gap-4 rounded-[20px] p-4 md:p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 break-words"><h3 className="text-lg font-extrabold text-dena-deep">{course.title}</h3><p className="mt-1 text-sm text-dena-muted">{complete ? "تکمیل‌شده بر اساس علامت‌های شخصی" : "در حال یادگیری"}</p></div>
-                      <span className="rounded-full bg-dena-lavender px-3 py-1.5 text-xs font-bold text-dena-brand">{percent.toLocaleString("fa-IR")}٪</span>
+                  <Card dir="ltr" className="grid grid-cols-[48px_minmax(0,1fr)] items-start gap-3 rounded-[16px] p-3 shadow-[0_8px_12px_rgba(91,76,226,0.08)] md:flex md:h-full md:flex-col md:gap-4 md:rounded-[20px] md:p-5">
+                    <div aria-hidden="true" className="grid size-12 place-items-center rounded-[12px] bg-dena-lavender text-dena-brand md:hidden">
+                      <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 7v14" /><path d="M3 5.5C3 4.7 3.7 4 4.5 4H12v17H5a2 2 0 0 1-2-2z" /><path d="M21 5.5c0-.8-.7-1.5-1.5-1.5H12v17h7a2 2 0 0 0 2-2z" />
+                      </svg>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-dena-lavender" role="progressbar" aria-label={`علامت‌های تکمیل شخصی برای ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-                      <div className="h-full rounded-full bg-dena-mint" style={{ width: `${percent}%` }} />
+                    <div dir="rtl" className="col-start-2 row-start-1 flex min-w-0 flex-col items-end gap-2 md:w-full">
+                      <div className="flex w-full min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0 break-words text-right">
+                          <h3 className="text-[15px] font-extrabold text-dena-deep md:text-lg">{course.title}</h3>
+                          <p className="mt-1 text-xs font-bold text-dena-deep">{complete ? "تکمیل‌شده" : "در حال یادگیری"}</p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-dena-lavender px-2.5 py-1 text-[11px] font-bold text-dena-brand md:text-xs">{percent.toLocaleString("fa-IR")}٪</span>
+                      </div>
+                      <div className="w-full space-y-1">
+                        <div dir="ltr" className="flex items-center justify-between gap-2 text-[10px] text-dena-muted md:text-xs">
+                          <span>{percent.toLocaleString("fa-IR")}٪ پیشرفت</span>
+                          <span dir="rtl">{course.markedVideos.toLocaleString("fa-IR")} از {course.readyVideos.toLocaleString("fa-IR")} ویدئوی آماده</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-dena-lavender" role="progressbar" aria-label={`علامت‌های تکمیل شخصی برای ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                          <div className="h-full rounded-full bg-dena-mint" style={{ width: `${percent}%` }} />
+                        </div>
+                      </div>
+                      <Link href={`/student/courses/${course.courseId}`} className="inline-flex min-h-8 items-center justify-center rounded-full bg-dena-brand px-3 text-xs font-bold text-white transition-colors hover:bg-dena-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dena-brand self-start md:mt-auto">
+                        {complete ? "مشاهده دوره" : "ادامه یادگیری"}
+                      </Link>
                     </div>
-                    <p className="text-sm text-dena-muted">{course.markedVideos.toLocaleString("fa-IR")} از {course.readyVideos.toLocaleString("fa-IR")} جلسهٔ آماده را خودت تکمیل‌شده علامت زده‌ای.</p>
-                    <p className="text-xs leading-6 text-dena-muted">این وضعیت خوداظهاری است و زمان تماشا یا یادگیری را اثبات نمی‌کند.</p>
-                    <Link href={`/student/courses/${course.courseId}`} className={buttonClassName("secondary", "mt-auto")}>{complete ? "مشاهده دوره" : "ادامه یادگیری"}</Link>
                   </Card>
                 </li>;
               })}

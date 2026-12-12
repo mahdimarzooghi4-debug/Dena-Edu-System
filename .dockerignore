@@ -9,3 +9,6 @@ coverage
 playwright-report
 test-results
 *.tsbuildinfo
+deploy/self-hosted/app.env
+deploy/self-hosted/qwen.env
+deploy/self-hosted/models

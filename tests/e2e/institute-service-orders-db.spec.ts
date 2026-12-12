@@ -276,6 +276,73 @@ test.describe("institute service order guardian consent", () => {
     await institute.dispose();
   });
 
+  test("pages and filters the scoped consultation and support queue in the browser", async ({ page }) => {
+    const foreignServiceId = randomUUID();
+    const foreignOrderId = randomUUID();
+    const fixtures = Array.from({ length: 32 }, (_, index) => ({
+      id: randomUUID(), idempotencyKey: randomUUID(), studentUserId: users.student,
+      serviceId: noConsentServiceId, instituteId, categorySnapshot: "support",
+      serviceTitleSnapshot: `درخواست پشتیبانی صف ${index}`, status: "cancelled" as const,
+      priceToman: 50_000, grossRials: 500_000, denaShareRials: 50_000, instituteShareRials: 450_000,
+      guardianConsentRequired: false,
+      // Identical timestamps deliberately exercise the UUID tie-break.
+      createdAt: new Date("2026-01-01T10:00:00Z"),
+    }));
+    try {
+      await db.insert(instituteServiceCatalog).values({
+        id: foreignServiceId, instituteId: otherInstituteId, createdByUserId: users.otherInstitute,
+        title: "پشتیبانی مؤسسه دیگر", category: "support", description: "خدمت آزمایشی مؤسسه دیگر",
+        priceToman: 50_000, guardianConsentRequired: false, cancellationPolicy: "درخواست قابل لغو است.",
+        status: "active",
+      });
+      await db.insert(instituteServiceOrders).values([
+        ...fixtures,
+        {
+          ...fixtures[0], id: foreignOrderId, idempotencyKey: randomUUID(), instituteId: otherInstituteId,
+          serviceId: foreignServiceId, serviceTitleSnapshot: "درخواست مؤسسه دیگر",
+        },
+      ]);
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!,
+      );
+      const cookie = signed.split(";")[0];
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1),
+        url: "http://localhost:3000",
+      }]);
+      const origin = "http://localhost:3000/institute/service-orders";
+      await page.goto(origin);
+      await page.getByLabel("نوع خدمت", { exact: true }).selectOption("support");
+      await page.getByLabel("وضعیت درخواست", { exact: true }).selectOption("cancelled");
+      await page.getByRole("button", { name: "اعمال فیلترها" }).click();
+      const queueItems = page.getByRole("list", { name: "درخواست‌های این صفحه" }).getByRole("heading", { level: 3 });
+      await expect(queueItems).toHaveCount(30);
+      const firstTitles = await queueItems.allTextContents();
+      expect(firstTitles.every((title) => title.startsWith("درخواست پشتیبانی صف "))).toBe(true);
+      await page.getByRole("link", { name: "درخواست‌های قدیمی‌تر" }).click();
+      await expect(page.getByLabel("نوع خدمت", { exact: true })).toHaveValue("support");
+      await expect(page.getByLabel("وضعیت درخواست", { exact: true })).toHaveValue("cancelled");
+      await expect(queueItems).toHaveCount(2);
+      expect(new Set([...firstTitles, ...await queueItems.allTextContents()]).size).toBe(32);
+      await expect(page.getByRole("link", { name: "درخواست‌های قدیمی‌تر" })).toHaveCount(0);
+
+      await page.goto(origin + `?category=support&status=cancelled&before=${foreignOrderId}`);
+      await expect(page.getByText("درخواست قدیمی‌تری پیدا نشد.")).toBeVisible();
+      await expect(queueItems).toHaveCount(0);
+      await expect(page.getByText("درخواست مؤسسه دیگر", { exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "درخواست‌های جدیدتر" }).click();
+      await expect(queueItems).toHaveCount(30);
+      await page.getByLabel("نوع خدمت", { exact: true }).selectOption("consultation");
+      await page.getByRole("button", { name: "اعمال فیلترها" }).click();
+      await expect(page.getByText("درخواستی مطابق فیلترها پیدا نشد.")).toBeVisible();
+    } finally {
+      await db.delete(instituteServiceOrders).where(inArray(
+        instituteServiceOrders.id, [...fixtures.map(item => item.id), foreignOrderId],
+      ));
+      await db.delete(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, foreignServiceId));
+    }
+  });
+
   test("captures a verified payment once with an atomic balanced journal", async ({ page }) => {
     const gatewayEventId = `gateway-test-${randomUUID()}`;
     const captured = await captureInstituteServiceOrderPayment({
