@@ -22,6 +22,7 @@ jobs:
       - name: Install from committed lockfile
         run: npm ci --no-audit --no-fund
       - run: npm run check:migrations
+      - run: node --test scripts/verify-stage-smoke.test.mjs
       - run: npm run test:ai:dataset
       - name: Test local ASR contracts without model weights
         run: python3 -m unittest discover -s workers/asr -p 'test_*.py'
