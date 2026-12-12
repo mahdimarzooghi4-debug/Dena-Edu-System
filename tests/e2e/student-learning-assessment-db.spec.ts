@@ -809,7 +809,7 @@ test.describe("student learning assessment lifecycle", () => {
     const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
     await questionMapTrigger.click();
     await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
-    const questionMap = page.locator('[role="dialog"][aria-modal="true"]');
+    const questionMap = page.getByTestId("mobile-question-map-overlay");
     await expect(questionMap).toBeVisible();
     await expect(questionMap.getByText("نقشهٔ پرسش‌ها", { exact: true })).toBeVisible();
     await page.screenshot({
