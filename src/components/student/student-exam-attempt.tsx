@@ -124,7 +124,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
       </div>
 
       {question && <section className="space-y-4 rounded-2xl border border-dena-border bg-white p-5">
-        <h2 className="w-full break-words text-right text-lg font-extrabold leading-7 text-dena-deep">
+        <h2 data-testid="mobile-exam-question-prompt" className="w-full break-words text-right text-lg font-extrabold leading-7 text-dena-deep">
           {question.prompt}
         </h2>
         <div className="h-px w-full bg-dena-border" />
