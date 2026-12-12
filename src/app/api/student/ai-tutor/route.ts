@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
 
   // Prefer a relevant, permission-checked course transcript. The small
   // Dena-authored starter corpus is the fallback when no course video matches.
-  // The opt-in model sees only the currently authorized and relevant excerpt.
+  // The opt-in model sees only the matching excerpt or the vetted static lesson.
   const videoResult = await retrieveStudentVideoTranscript(
     actor.userId, parsed.data.courseId, parsed.data.message,
   );
@@ -120,6 +120,11 @@ export async function POST(request: NextRequest) {
     }, { status: 422, headers: noStore });
   }
 
+  // The checked-in Dena-authored corpus is vetted static evidence. Never ask
+  // the model to answer when neither type of evidence matched.
+  const generated = await explainWithLocalQwen({ question: parsed.data.message, excerpt: result.answer });
+  if (generated !== undefined && await hasActiveExam(actor.userId)) return activeExamResponse();
+
   const coursePractice = await getStudentPractice(
     actor.userId, parsed.data.courseId, result.source.id,
   );
@@ -136,6 +141,7 @@ export async function POST(request: NextRequest) {
   }
   return NextResponse.json({
     ...personalizedResult,
+    ...(generated ? { answer: generated, answerMode: "local_qwen" } : { answerMode: "starter_corpus" }),
     coursePractice,
     topicRecorded,
     ...(topicRecorded ? { topicId: result.source.id } : {}),

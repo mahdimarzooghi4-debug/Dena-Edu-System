@@ -78,6 +78,19 @@ describe("student tutor Qwen route", () => {
     expect(inference).toHaveBeenCalledTimes(1);
   });
 
+  it("uses a vetted static lesson when there is no relevant video", async () => {
+    checks.retrieve.mockResolvedValue(null);
+    const response = await POST(request());
+    expect(await response.json()).toMatchObject({
+      answer: generatedAnswer, answerMode: "local_qwen", source: { id: "math.fractions.add.v1" },
+    });
+    const payload = JSON.parse(String(inference.mock.calls[0][1]?.body));
+    expect(JSON.parse(payload.messages[1].content)).toEqual({ question, source: expect.stringContaining("مخرج مشترک") });
+    expect(checks.allowed).not.toHaveBeenCalled();
+    inference.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+    expect(await (await POST(request())).json()).toMatchObject({ answerMode: "starter_corpus" });
+  });
+
   it("does not call an upstream for unentitled or unsigned users", async () => {
     checks.enrollment.mockResolvedValueOnce(false);
     expect((await POST(request())).status).toBe(404);

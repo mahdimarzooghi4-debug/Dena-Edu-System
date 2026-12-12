@@ -10,7 +10,7 @@ import { applyFocusedReviewOutcome, getReviewPracticeTopic, getStudyPrompt, reco
 type Course = { courseId: string; title: string };
 type TutorResponse = {
   answer?: string;
-  answerMode?: "local_qwen" | "approved_excerpt";
+  answerMode?: "local_qwen" | "approved_excerpt" | "starter_corpus";
   source?: { id: string; title: string; corpusVersion?: string; kind?: "video"; conceptId?: string | null };
   error?: string;
   code?: string;
