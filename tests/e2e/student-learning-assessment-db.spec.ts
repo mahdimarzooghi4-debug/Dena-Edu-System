@@ -777,7 +777,7 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-detail-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id, status: assessmentExamAttempts.status }).from(assessmentExamAttempts)
       .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
     expect(await attemptsForExam()).toHaveLength(0);
     await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
@@ -793,7 +793,13 @@ test.describe("student learning assessment lifecycle", () => {
     expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await attemptsForExam()).toHaveLength(1);
+    const attempts = await attemptsForExam();
+    expect(attempts).toHaveLength(1);
+    const finalizePath = `/api/student/exams/${uiExamId}/attempts/${attempts[0].id}`;
+    let finalizations = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === finalizePath) finalizations++;
+    });
     await expect(page.getByTestId("mobile-exam-countdown")).toHaveText(/[۰-۹]+:[۰-۹]{2}/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
@@ -864,9 +870,12 @@ test.describe("student learning assessment lifecycle", () => {
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
     await secondQuestionAnswer.locator("..").click();
     await expect(secondQuestionAnswer).toBeChecked();
+    expect(finalizations, "question navigation must not submit the exam").toBe(0);
+    expect((await attemptsForExam())[0].status).toBe("in_progress");
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
+    expect(finalizations, "only the explicit final submission is sent").toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
