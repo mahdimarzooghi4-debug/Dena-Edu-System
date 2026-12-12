@@ -24,6 +24,7 @@ const labels: Record<Notification["kind"], string> = {
 export function SupportNotifications({ detailBase = "/support" }: { detailBase?: string }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(10);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,8 +74,8 @@ export function SupportNotifications({ detailBase = "/support" }: { detailBase?:
           اعلان تازه‌ای نداری.
         </p>
       ) : (
-        <ul className="space-y-2">
-          {items.slice(0, 10).map((item) => (
+        <ul className="space-y-2" aria-label="فهرست اعلان‌های پشتیبانی">
+          {items.slice(0, visibleCount).map((item) => (
             <li key={item.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 ${item.readAt ? "border-dena-border" : "border-dena-brand/40"}`}>
               <div>
                 <p className="text-sm font-bold">{labels[item.kind]}</p>
@@ -94,6 +95,12 @@ export function SupportNotifications({ detailBase = "/support" }: { detailBase?:
             </li>
           ))}
         </ul>
+      )}
+      {loaded && items.length > visibleCount && (
+        <button type="button" onClick={() => setVisibleCount((count) => count + 10)}
+          className="min-h-11 rounded-lg border border-dena-border bg-white px-4 text-sm font-bold text-dena-brand">
+          نمایش اعلان‌های قدیمی‌تر
+        </button>
       )}
     </section>
   );
