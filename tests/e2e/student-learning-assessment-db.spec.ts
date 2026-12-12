@@ -817,7 +817,7 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    await questionMap.getByTestId("mobile-question-map-close").click();
+    await page.keyboard.press("Escape");
     await expect(questionMap).not.toBeVisible();
     await page.setViewportSize({ width: 390, height: 320 });
     await questionMapTrigger.click();
