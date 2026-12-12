@@ -38,7 +38,6 @@ function ExamCountdown({ deadlineAt, onExpire, className = "", testId }: {
       }
     };
     timer = window.setInterval(update, 1000);
-    update();
     return () => { if (timer !== undefined) window.clearInterval(timer); };
   }, [deadlineAt, onExpire]);
   const minutes = Math.floor(seconds / 60);
