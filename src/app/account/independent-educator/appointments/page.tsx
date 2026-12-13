@@ -19,7 +19,7 @@ export default async function TeacherAppointmentsPage() {
     <p>نوبت‌های آتی که مؤسسه به شما سپرده است. این صفحه مجوز تماس تصویری نمی‌دهد.</p>
     {!records.length ? <p>نوبت فعالی به شما سپرده نشده است.</p> : <ul className="space-y-3">
       {records.map((item) => <li key={item.id} className="rounded-xl border bg-white p-4">
-        <p className="font-bold">{item.serviceTitle}</p><time dateTime={item.scheduledAt.toISOString()}>{date.format(item.scheduledAt)}</time>
+        <p className="font-bold">{item.serviceTitle}</p><time dateTime={item.scheduledAt.toISOString()}>{date.format(item.scheduledAt)}</time><p>{item.durationMinutes === null ? "مدت ثبت نشده" : "مدت: " + item.durationMinutes.toLocaleString("fa-IR") + " دقیقه"}</p>
       </li>)}
     </ul>}
   </main>;

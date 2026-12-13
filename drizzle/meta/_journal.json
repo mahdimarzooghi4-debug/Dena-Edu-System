@@ -519,6 +519,13 @@
       "when": 1793973069126,
       "tag": "0075_dena_institute_exam_passing_threshold",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1793973069127,
+      "tag": "0076_dena_private_teacher_duration",
+      "breakpoints": true
     }
   ]
 }

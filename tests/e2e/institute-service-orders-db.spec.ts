@@ -1154,7 +1154,8 @@ test("book a named affiliated teacher, scope both views and cancel without openi
   const db = getDb();
   const ids = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
   const tenant = randomUUID(), otherTenant = randomUUID(), profile = randomUUID(), affiliationId = randomUUID();
-  const catalog = randomUUID(), orderId = randomUUID();
+  const catalog = randomUUID(), orderId = randomUUID(), otherCatalog = randomUUID(), otherOrderId = randomUUID();
+  const otherAffiliationId = randomUUID();
   const serviceTitle = "تدریس خصوصی آزمایشی هندسه";
   const memberTokens = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
   const expire = new Date(Date.now() + 3_600_000);
@@ -1199,12 +1200,16 @@ test("book a named affiliated teacher, scope both views and cancel without openi
       guardianConsentRequired: false, status: "awaiting_payment",
     });
     const tomorrowLocal = new Date(Date.now() + 86_400_000 + 210 * 60_000).toISOString().slice(0, 16);
-    const input = { orderId, affiliationId, localTime: tomorrowLocal };
+    const input = { orderId, affiliationId, localTime: tomorrowLocal, durationMinutes: 30 };
     await expect(schedulePrivateTeacher(ids.manager, input)).rejects.toMatchObject({ code: "unavailable" });
-    await db.update(instituteServiceOrders).set({ status: "paid", paidAt: new Date() }).where(eq(instituteServiceOrders.id, orderId));
+    const paidAt = new Date();
+    await db.update(instituteServiceOrders).set({ status: "paid", paidAt }).where(eq(instituteServiceOrders.id, orderId));
     await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: "booking-grant-" + orderId, eventType: "grant", seconds: 3600 });
     await expect(schedulePrivateTeacher(ids.outsider, input)).rejects.toMatchObject({ code: "unavailable" });
     await expect(schedulePrivateTeacher(ids.manager, { ...input, affiliationId: randomUUID() })).rejects.toMatchObject({ code: "unavailable" });
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, durationMinutes: 61 })).rejects.toMatchObject({ code: "unavailable" });
+    const nearExpiry = new Date(+paidAt + 30 * 86_400_000 + (210 - 10) * 60_000).toISOString().slice(0, 16);
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, localTime: nearExpiry })).rejects.toMatchObject({ code: "unavailable" });
     const workspace = await getPrivateTeacherInstituteWorkspace(ids.manager);
     expect(workspace.orders.map((record) => record.id)).toContain(orderId);
     expect(workspace.teachers.map((teacher) => teacher.id)).toContain(affiliationId);
@@ -1214,16 +1219,19 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await expect(page.getByRole("heading", { name: "نوبت‌های تدریس خصوصی" })).toBeVisible();
     await page.getByRole("combobox", { name: "معلم", exact: true }).selectOption(affiliationId);
     await page.getByLabel("زمان تهران").fill(tomorrowLocal);
+    await page.getByLabel("مدت (دقیقه)").fill("30");
     await page.getByRole("button", { name: "ثبت نوبت" }).click();
     await expect(page.getByRole("status")).toHaveText("نوبت ثبت شد.");
     const bookings = await db.select().from(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
     expect(bookings).toHaveLength(1);
+    expect(bookings[0].durationMinutes).toBe(30);
     expect(await schedulePrivateTeacher(ids.manager, input)).toBe(bookings[0].id);
     expect(await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.serviceOrderId, orderId))).toEqual([]);
     await signAs("teacher");
     const workbench = "http://localhost:3000/account/independent-educator/appointments";
     await page.goto(workbench);
     await expect(page.getByText(serviceTitle)).toBeVisible();
+    await expect(page.getByText("مدت: ۳۰ دقیقه")).toBeVisible();
     await expect(page.getByText(ids.student)).toHaveCount(0);
     await signAs("student");
     await page.goto(workbench);
@@ -1231,6 +1239,7 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await page.goto("http://localhost:3000/student/services/orders/" + orderId);
     await expect(page.getByRole("heading", { name: "نوبت تدریس خصوصی" })).toBeVisible();
     await expect(page.getByText("معلم: معلم آزمایشی هندسه")).toBeVisible();
+    await expect(page.getByText("مدت: ۳۰ دقیقه")).toBeVisible();
     await signAs("manager");
     await page.goto(path);
     await page.getByRole("button", { name: "لغو نوبت" }).click();
@@ -1238,13 +1247,44 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await signAs("teacher");
     await page.goto(workbench);
     await expect(page.getByText(serviceTitle)).toHaveCount(0);
+
+    // Independent paid scopes can book the same educator concurrently.
+    // Different start times still overlap and must not both commit.
+    const [mainCatalog] = await db.select().from(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, catalog));
+    const [firstOrder] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    await db.insert(educatorInstituteAffiliations).values({
+      id: otherAffiliationId, educatorProfileId: profile, instituteId: otherTenant, requestedByUserId: ids.teacher,
+      clientRequestId: randomUUID(), displayNameSnapshot: "معلم آزمایشی هندسه", statement: "درخواست آموزشی آزمایشی",
+      status: "approved", reviewedByUserId: ids.outsider, reviewedAt: new Date(), decisionReason: "همکاری آموزشی آزمایشی تأیید شد.",
+    });
+    await db.insert(instituteServiceCatalog).values({
+      ...mainCatalog, id: otherCatalog, instituteId: otherTenant, createdByUserId: ids.outsider,
+    });
+    await db.insert(instituteServiceOrders).values({
+      ...firstOrder, id: otherOrderId, instituteId: otherTenant, serviceId: otherCatalog, idempotencyKey: randomUUID(),
+    });
+    await db.insert(serviceTimeLedger).values({
+      serviceOrderId: otherOrderId, eventKey: "booking-grant-" + otherOrderId, eventType: "grant", seconds: 3600,
+    });
+    const plus = (local: string, minutes: number) => new Date(Number(new Date(local + ":00Z")) + minutes * 60_000).toISOString().slice(0, 16);
+    const later = { ...input, orderId: otherOrderId, affiliationId: otherAffiliationId, localTime: plus(tomorrowLocal, 15) };
+    const candidates = [{ manager: ids.manager, details: input }, { manager: ids.outsider, details: later }];
+    const attempts = await Promise.allSettled(candidates.map((c) => schedulePrivateTeacher(c.manager, c.details)));
+    const winner = attempts.findIndex((a) => a.status === "fulfilled");
+    expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
+    expect(attempts[1 - winner]).toMatchObject({ status: "rejected", reason: { code: "busy" } });
+    const loser = candidates[1 - winner];
+    const edge = plus(candidates[winner].details.localTime, 30);
+    expect(await schedulePrivateTeacher(loser.manager, { ...loser.details, localTime: edge })).toBeTruthy();
+    const ledger = await db.select().from(serviceTimeLedger).where(inArray(serviceTimeLedger.serviceOrderId, [orderId, otherOrderId]));
+    expect(ledger.map((entry) => entry.eventType)).toEqual(["grant", "grant"]);
   } finally {
-    await db.delete(auditLogs).where(eq(auditLogs.entityId, orderId));
-    await db.delete(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
-    await db.delete(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId));
-    await db.delete(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
-    await db.delete(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, catalog));
-    await db.delete(educatorInstituteAffiliations).where(eq(educatorInstituteAffiliations.id, affiliationId));
+    await db.delete(auditLogs).where(inArray(auditLogs.entityId, [orderId, otherOrderId]));
+    await db.delete(privateTeacherBookings).where(inArray(privateTeacherBookings.orderId, [orderId, otherOrderId]));
+    await db.delete(serviceTimeLedger).where(inArray(serviceTimeLedger.serviceOrderId, [orderId, otherOrderId]));
+    await db.delete(instituteServiceOrders).where(inArray(instituteServiceOrders.id, [orderId, otherOrderId]));
+    await db.delete(instituteServiceCatalog).where(inArray(instituteServiceCatalog.id, [catalog, otherCatalog]));
+    await db.delete(educatorInstituteAffiliations).where(inArray(educatorInstituteAffiliations.id, [affiliationId, otherAffiliationId]));
     await db.delete(independentEducatorProfiles).where(eq(independentEducatorProfiles.id, profile));
     await db.delete(session).where(inArray(session.userId, Object.values(ids)));
     await db.delete(memberships).where(inArray(memberships.userId, Object.values(ids)));

@@ -29,7 +29,7 @@ async function changeBooking(form: FormData) {
       outcome = "cancelled";
     } else {
       await schedulePrivateTeacher(actor.userId, { orderId: form.get("orderId"),
-        affiliationId: form.get("affiliationId"), localTime: form.get("localTime") });
+        affiliationId: form.get("affiliationId"), localTime: form.get("localTime"), durationMinutes: Number(form.get("durationMinutes")) });
     }
   } catch (error) {
     if (error instanceof PrivateTeacherBookingError) outcome = error.code;
@@ -41,8 +41,8 @@ async function changeBooking(form: FormData) {
 
 const messages: Record<string, string> = {
   saved: "نوبت ثبت شد.", cancelled: "نوبت لغو شد.", unavailable: "این نوبت یا انتخاب در دسترس نیست.",
-  busy: "درخواست یا این زمان قبلاً رزرو شده است.", invalid_time: "زمان آینده و معتبر به وقت تهران وارد کنید.",
-  invalid: "معلم و زمان معتبر را انتخاب کنید.",
+  busy: "درخواست نوبت دارد یا بازه با نوبت دیگری تداخل دارد.", invalid_time: "زمان آینده و معتبر به وقت تهران وارد کنید.",
+  invalid: "معلم، زمان و مدت معتبر را وارد کنید.",
 };
 
 export default async function InstitutePrivateTeacherPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
@@ -63,7 +63,7 @@ export default async function InstitutePrivateTeacherPage({ searchParams }: { se
         <form action={changeBooking} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="orderId" value={order.id}/>
           {order.bookingId ? <>
-            <p>{order.affiliationStatus === "approved" ? order.teacherName : "همکاری معلم دیگر تأییدشده نیست"} · {order.scheduledAt ? date.format(order.scheduledAt) : ""}</p>
+            <p>{order.affiliationStatus === "approved" ? order.teacherName : "همکاری معلم دیگر تأییدشده نیست"} · {order.scheduledAt ? date.format(order.scheduledAt) : ""} · {order.durationMinutes === null ? "مدت ثبت نشده" : order.durationMinutes.toLocaleString("fa-IR") + " دقیقه"}</p>
             <input type="hidden" name="bookingId" value={order.bookingId}/>
             <button type="submit" name="action" value="cancel" className="rounded border px-3 py-2">لغو نوبت</button>
           </> : ownTeachers.length > 0 ? <>
@@ -73,6 +73,7 @@ export default async function InstitutePrivateTeacherPage({ searchParams }: { se
               </select>
             </div>
             <div className="space-y-1"><label htmlFor={"local-time-" + order.id}>زمان تهران</label><input id={"local-time-" + order.id} type="datetime-local" name="localTime" required className="block rounded border p-2"/></div>
+            <div className="space-y-1"><label htmlFor={"duration-" + order.id}>مدت (دقیقه)</label><input id={"duration-" + order.id} name="durationMinutes" type="number" min={1} max={100000} step={1} required className="block rounded border p-2"/></div>
             <button type="submit" className="rounded bg-dena-brand px-3 py-2 font-bold text-white">ثبت نوبت</button>
           </> : <p>معلم تأییدشده‌ای در فهرست این مؤسسه نیست.</p>}
         </form>

@@ -2418,6 +2418,7 @@ export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
   affiliationId: uuid("affiliation_id").notNull(),
   educatorProfileId: uuid("educator_profile_id").notNull(),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes"),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
@@ -2427,5 +2428,6 @@ export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
   uniqueIndex("dena_private_teacher_booking_order_open_uidx").on(table.orderId).where(sql`${table.cancelledAt} IS NULL`),
   uniqueIndex("dena_private_teacher_booking_educator_slot_uidx").on(table.educatorProfileId, table.scheduledAt)
     .where(sql`${table.cancelledAt} IS NULL`),
+  check("dena_private_teacher_booking_duration_ck", sql`duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 100000`),
   index("dena_private_teacher_booking_order_idx").on(table.orderId, table.scheduledAt),
 ]);
