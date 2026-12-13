@@ -1876,7 +1876,7 @@ export const auditEntityType = pgEnum("dena_audit_entity_type", [
   "SYSTEM", "USER", "COURSE", "PRACTICE", "MEDIA", "ROLE_APPLICATION",
   "ORGANIZATION_STUDENT", "ORGANIZATION_API_KEY", "ASSESSMENT_QUESTION",
   "ASSESSMENT_EXAM", "INSTITUTE_SERVICE", "SERVICE_ORDER",
-  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION",
+  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION",
 ]);
 export const auditLogs = pgTable("dena_audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2382,17 +2382,29 @@ export const serviceOrderAttachments = pgTable("dena_service_order_attachments",
 export const denaEliteIntake = pgTable("dena_elite_intake", {
   id: uuid("id").defaultRandom().primaryKey(),
   studentUserId: uuid("student_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  status: text("status", { enum: ["submitted", "reviewed"] }).notNull().default("submitted"),
+  status: text("status", { enum: ["submitted", "reviewed", "approved", "rejected"] }).notNull().default("submitted"),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decidedBy: uuid("decided_by").references(() => user.id, { onDelete: "restrict" }),
 }, (table) => [
   uniqueIndex("dena_elite_intake_student_uidx").on(table.studentUserId),
   index("dena_elite_intake_queue_idx").on(table.status, table.submittedAt, table.id),
   check("dena_elite_intake_state_ck", sql`
-    (${table.status} = 'submitted' AND ${table.reviewedAt} IS NULL AND ${table.reviewedBy} IS NULL)
-    OR (${table.status} = 'reviewed' AND ${table.reviewedAt} IS NOT NULL AND ${table.reviewedBy} IS NOT NULL
-        AND ${table.reviewedBy} <> ${table.studentUserId} AND ${table.reviewedAt} >= ${table.submittedAt})`),
+    (
+      (${table.status} IN ('submitted', 'reviewed') AND ${table.decidedAt} IS NULL AND ${table.decidedBy} IS NULL)
+      OR (${table.status} IN ('approved', 'rejected') AND ${table.decidedAt} IS NOT NULL AND ${table.decidedBy} IS NOT NULL
+          AND ${table.decidedBy} <> ${table.studentUserId} AND ${table.decidedAt} >= ${table.submittedAt}
+          AND (${table.reviewedAt} IS NULL OR ${table.decidedAt} >= ${table.reviewedAt}))
+    )
+    AND (
+      (${table.reviewedAt} IS NULL AND ${table.reviewedBy} IS NULL)
+      OR (${table.reviewedAt} IS NOT NULL AND ${table.reviewedBy} IS NOT NULL
+          AND ${table.reviewedBy} <> ${table.studentUserId} AND ${table.reviewedAt} >= ${table.submittedAt})
+    )
+    AND (${table.status} <> 'submitted' OR ${table.reviewedAt} IS NULL)
+    AND (${table.status} <> 'reviewed' OR ${table.reviewedAt} IS NOT NULL)`),
 ]);
 
 /** A named appointment is not a LiveKit call, payment, or consumption event. */

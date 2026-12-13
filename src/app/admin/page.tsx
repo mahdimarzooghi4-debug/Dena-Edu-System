@@ -37,6 +37,8 @@ export default async function AdminHomePage() {
   const auditActionLabels: Record<string, string> = {
     "role_application.approved": "تأیید درخواست نقش",
     "role_application.rejected": "رد درخواست نقش",
+    "elite.membership.approved": "پذیرش عضویت باشگاه نخبگان",
+    "elite.membership.rejected": "رد عضویت باشگاه نخبگان",
     "course.supervision.requested": "درخواست نظارت دوره",
     "course.supervision.approved": "تأیید نظارت دوره",
     "course.supervision.rejected": "رد درخواست نظارت دوره",

@@ -740,7 +740,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
 });
 
 
-test.describe("opt-in Elite Club intake with authenticated review", () => {
+test.describe("opt-in Elite Club application and explicit membership decision", () => {
   const db = getDb();
   const ids = { student: randomUUID(), outsider: randomUUID(), reviewer: randomUUID() };
   const tokens = { student: randomUUID(), outsider: randomUUID(), reviewer: randomUUID() };
@@ -763,16 +763,17 @@ test.describe("opt-in Elite Club intake with authenticated review", () => {
     })));
     await db.insert(memberships).values([
       { userId: ids.student, role: "student" }, { userId: ids.outsider, role: "student" },
-      { userId: ids.reviewer, role: "admin" },
+      { userId: ids.reviewer, role: "admin" }, { userId: ids.reviewer, role: "student" },
     ]);
   });
 
   test.afterAll(async () => {
     await db.delete(denaEliteIntake).where(inArray(denaEliteIntake.studentUserId, Object.values(ids)));
+    await db.delete(auditLogs).where(eq(auditLogs.actorId, ids.reviewer));
     await db.delete(user).where(inArray(user.id, Object.values(ids)));
   });
 
-  test("student submits once, admin marks reviewed, and another student cannot see or change it", async ({ browser, page }) => {
+  test("student intake remains private and admin records one auditable manual membership decision", async ({ browser, page }) => {
     const loadRole = async (target: typeof page, key: keyof typeof ids) => {
       await target.context().addCookies([{
         name: "better-auth.session_token", value: (await signedCookie(key)).split("=").slice(1).join("="),
@@ -814,7 +815,7 @@ test.describe("opt-in Elite Club intake with authenticated review", () => {
       expect((await admin.request.post(origin + reviewPath, { data: {}, headers: { Origin: "https://other.example.test" } })).status()).toBe(403);
       expect((await admin.request.post(origin + reviewPath, { data: { status: "accepted" }, headers: { Origin: origin } })).status()).toBe(400);
       await row.getByRole("button", { name: "ثبت بررسی" }).click();
-      await expect(row).toHaveCount(0);
+      await expect(row.getByText("بررسی ثبت شد؛ تصمیم نهایی هنوز ثبت نشده است.")).toBeVisible();
       expect((await admin.request.post(origin + reviewPath, { data: {}, headers: { Origin: origin } })).status()).toBe(409);
 
       await page.reload();
@@ -823,6 +824,62 @@ test.describe("opt-in Elite Club intake with authenticated review", () => {
       const [reviewed] = await db.select().from(denaEliteIntake).where(eq(denaEliteIntake.id, persisted.id));
       expect(reviewed).toMatchObject({ status: "reviewed", reviewedBy: ids.reviewer });
       expect(reviewed.reviewedAt).toBeInstanceOf(Date);
+      const decisionPath = `/api/admin/elite-intake/${persisted.id}/decision`;
+      const memberPath = "/student/elite-club/member";
+      expect((await page.goto(origin + memberPath))?.status()).toBe(404);
+      expect((await other.request.post(origin + decisionPath, { data: { decision: "approved" }, headers: { Origin: origin } })).status()).toBe(403);
+      expect((await admin.request.post(origin + decisionPath, {
+        data: { decision: "approved", reviewer: ids.outsider }, headers: { Origin: origin },
+      })).status()).toBe(400);
+      expect((await admin.request.post(origin + decisionPath, {
+        data: { decision: "approved" }, headers: { Origin: "https://other.example.test" },
+      })).status()).toBe(403);
+      await row.getByLabel("تصمیم نهایی عضویت").selectOption("approved");
+      await row.getByRole("button", { name: "ثبت تصمیم نهایی" }).click();
+      await expect(row).toHaveCount(0);
+      expect((await admin.request.post(origin + decisionPath, { data: { decision: "rejected" }, headers: { Origin: origin } })).status()).toBe(409);
+      await page.goto(origin + "/student/elite-club");
+      await expect(page.getByText("عضویت تأیید شد", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "مشاهدهٔ عضویت من" }).click();
+      await expect(page.getByRole("heading", { name: "عضویت تأییدشدهٔ باشگاه نخبگان" })).toBeVisible();
+      await expect(page.getByText(persisted.id, { exact: true })).toBeVisible();
+      expect((await otherPage.goto(origin + memberPath))?.status()).toBe(404);
+
+      const self = await admin.request.post(origin + submitPath, { data: {}, headers: { Origin: origin } });
+      expect(self.status()).toBe(201);
+      const selfId = (await self.json()).application.id;
+      expect((await admin.request.post(origin + `/api/admin/elite-intake/${selfId}/decision`, {
+        data: { decision: "approved" }, headers: { Origin: origin },
+      })).status()).toBe(403);
+
+      await otherPage.goto(origin + "/student/elite-club");
+      await otherPage.getByRole("button", { name: "ثبت درخواست بررسی عضویت" }).click();
+      await expect(otherPage.getByText("در انتظار بررسی", { exact: true })).toBeVisible();
+      const [otherApplication] = await db.select().from(denaEliteIntake).where(eq(denaEliteIntake.studentUserId, ids.outsider));
+      await adminPage.reload();
+      await expect(adminPage.getByText(selfId, { exact: true })).toHaveCount(0);
+      const otherRow = adminPage.getByRole("listitem").filter({ hasText: otherApplication.id });
+      await otherRow.getByLabel("تصمیم نهایی عضویت").selectOption("rejected");
+      await otherRow.getByRole("button", { name: "ثبت تصمیم نهایی" }).click();
+      await expect(otherRow).toHaveCount(0);
+      await otherPage.reload();
+      await expect(otherPage.getByText("درخواست عضویت رد شد", { exact: true })).toBeVisible();
+      expect((await otherPage.goto(origin + memberPath))?.status()).toBe(404);
+
+      const decisions = await db.select().from(denaEliteIntake)
+        .where(inArray(denaEliteIntake.id, [persisted.id, otherApplication.id]));
+      expect(decisions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: persisted.id, status: "approved", decidedBy: ids.reviewer, decidedAt: expect.any(Date), reviewedAt: reviewed.reviewedAt }),
+        expect.objectContaining({ id: otherApplication.id, status: "rejected", decidedBy: ids.reviewer, decidedAt: expect.any(Date), reviewedAt: null }),
+      ]));
+      const events = await db.select().from(auditLogs).where(eq(auditLogs.actorId, ids.reviewer));
+      expect(events).toHaveLength(2);
+      expect(events).toEqual(expect.arrayContaining([
+        expect.objectContaining({ entityId: persisted.id, entityType: "ELITE_CLUB_APPLICATION", action: "elite.membership.approved" }),
+        expect.objectContaining({ entityId: otherApplication.id, entityType: "ELITE_CLUB_APPLICATION", action: "elite.membership.rejected" }),
+      ]));
+      const roles = await db.select({ role: memberships.role }).from(memberships).where(eq(memberships.userId, ids.student));
+      expect(roles).toEqual([{ role: "student" }]);
     } finally { await Promise.all([other.close(), admin.close()]); }
   });
 });
