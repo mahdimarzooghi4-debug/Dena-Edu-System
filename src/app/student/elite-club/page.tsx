@@ -24,6 +24,8 @@ export default async function StudentEliteClubPage() {
 
   const intakeEnabled = eliteIntakeEnabled();
   const application = intakeEnabled ? await getOwnEliteIntake(actor.userId) : null;
+  const intakeStatus = application ? ({ submitted: "در انتظار بررسی", reviewed: "بررسی ثبت شد",
+    approved: "عضویت تأیید شد", rejected: "درخواست عضویت رد شد" } as const)[application.status] : "بدون درخواست";
 
   return (
     <StudentShell active="elite" title="باشگاه نخبگان">
@@ -37,11 +39,12 @@ export default async function StudentEliteClubPage() {
           <Card aria-labelledby="elite-membership-heading" className="space-y-3 rounded-[16px] p-4 md:space-y-5 md:rounded-[20px] md:p-6 lg:col-start-1 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="elite-membership-heading" className="font-sans text-[15px] font-bold md:text-lg">وضعیت من در باشگاه</h2>
-              <span className="rounded-full bg-dena-bg px-3 py-1 text-[11px] font-bold text-dena-muted md:px-4 md:py-2 md:text-[13px]">{!intakeEnabled ? "وضعیت نامشخص" : application?.status === "reviewed" ? "بررسی ثبت شد" : application ? "در انتظار بررسی" : "بدون درخواست"}</span>
+              <span className="rounded-full bg-dena-bg px-3 py-1 text-[11px] font-bold text-dena-muted md:px-4 md:py-2 md:text-[13px]">{!intakeEnabled ? "وضعیت نامشخص" : intakeStatus}</span>
             </div>
             <div className="space-y-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">
               {intakeEnabled ? <>
-                <p>ثبت یا بررسی درخواست به معنی عضویت، قبولی یا دریافت حمایت نیست.</p>
+                <p>{application?.status === "approved" ? "عضویت باشگاه تأیید شده است؛ این تأیید به معنی دریافت حمایت نیست." : "ثبت یا بررسی درخواست به معنی عضویت، قبولی یا دریافت حمایت نیست."}</p>
+                {application?.status === "approved" && <Link href="/student/elite-club/member" className="inline-flex min-h-11 items-center font-bold text-dena-brand">مشاهدهٔ عضویت من</Link>}
                 {application ? <p>شمارهٔ پیگیری: <bdi>{application.id}</bdi></p>
                   : <EliteIntakeAction endpoint="/api/student/elite-intake" label="ثبت درخواست بررسی عضویت" />}
               </> : <>
@@ -76,7 +79,7 @@ export default async function StudentEliteClubPage() {
 
         <Card className="space-y-4 rounded-[16px] p-4 md:p-6">
           <h2 className="font-sans text-lg font-bold">آشنایی با بخش‌های باشگاه</h2>
-          <p className="text-sm leading-7 text-dena-muted">این بخش‌ها فقط معرفی قابلیت‌های پیش‌بینی‌شده هستند؛ عضویت، ارزیابی، پذیرش و تخصیص حمایت هنوز قابل انجام نیستند. هیچ حمایت مالی، شغلی یا مزیت تضمین‌شده‌ای از پیش فرض نمی‌شود.</p>
+          <p className="text-sm leading-7 text-dena-muted">{intakeEnabled ? "نتیجهٔ عضویت را مدیر دنا دستی ثبت می‌کند. ارزیابی خودکار و تخصیص حمایت فعال نیستند." : "این بخش‌ها فقط معرفی قابلیت‌های پیش‌بینی‌شده هستند؛ عضویت، ارزیابی، پذیرش و تخصیص حمایت هنوز قابل انجام نیستند. هیچ حمایت مالی، شغلی یا مزیت تضمین‌شده‌ای از پیش فرض نمی‌شود."}</p>
           <nav aria-label="معرفی بخش‌های باشگاه" className="grid gap-3 sm:grid-cols-2">
             <Link href="/student/elite-club/register" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">آشنایی با ثبت‌نام</Link>
             <Link href="/student/elite-club/evaluation" className="flex min-h-12 items-center rounded-xl border border-dena-border bg-dena-bg p-3 text-sm font-bold text-dena-brand hover:border-dena-brand">آشنایی با ارزیابی</Link>

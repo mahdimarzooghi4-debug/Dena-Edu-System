@@ -19,11 +19,14 @@ export type AuditEntityType =
   | "SERVICE_ORDER"
   | "SERVICE_CALL"
   | "PROVIDER_COLLABORATION"
-  | "EDUCATOR_AFFILIATION";
+  | "EDUCATOR_AFFILIATION"
+  | "ELITE_CLUB_APPLICATION";
 
 export const auditActions = [
   "role_application.approved",
   "role_application.rejected",
+  "elite.membership.approved",
+  "elite.membership.rejected",
   "course.supervision.requested",
   "course.supervision.approved",
   "course.supervision.rejected",
