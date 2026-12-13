@@ -61,11 +61,98 @@ jobs:
           docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" --profile ops config --format json \
             | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["migrate"]; assert v["pull_policy"] == "never"; assert v["image"] == f"dena-offline-migrate:{sys.argv[1]}"' "$GITHUB_SHA"
           mkdir -p "$dir/secrets/edge"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' \
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' -addext "subjectAltName=DNS:dena.example.ir" \
             -keyout "$dir/secrets/edge/privkey.pem" -out "$dir/secrets/edge/fullchain.pem"
           docker run --rm --pull=never --network=none --entrypoint caddy \
             -e DENA_DOMAIN=dena.example.ir \
             -v "$PWD/$dir/Caddyfile.offline:/etc/caddy/Caddyfile:ro" \
             -v "$PWD/$dir/secrets/edge:/run/dena-edge-tls:ro" \
             "dena-offline-caddy:$GITHUB_SHA" validate --config /etc/caddy/Caddyfile --adapter caddyfile
-          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" create --no-build --pull never db web caddy
+      - name: Boot the imported stack, migrate PostgreSQL and verify TLS without egress
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/dena-install-test"
+          dir=deploy/self-hosted
+          # Never publish a port in CI and mark both app networks Docker-internal.
+          # The isolated project name is used only for this disposable stack.
+          cat > "$dir/compose.ci-no-egress.yaml" <<'YAML'
+          services:
+            caddy:
+              ports: !reset []
+          networks:
+            edge:
+              internal: true
+          YAML
+          compose=(docker compose --project-name dena-offline-ci --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" -f "$dir/compose.ci-no-egress.yaml")
+          cleanup() { "${compose[@]}" down -v --remove-orphans; }
+          trap cleanup EXIT
+
+          # Generate only disposable TLS material and passwords on this runner.
+          bash "$dir/generate-postgres-tls.sh"
+          sudo chown 999:999 "$dir/secrets/postgres/server.key"
+          chmod 644 "$dir/secrets/postgres/ca.crt" "$dir/secrets/postgres/server.crt"
+          grep -v '^POSTGRES_PASSWORD=' "$dir/.env" > "$dir/.env.fixture"
+          db_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$db_password"
+          printf 'POSTGRES_PASSWORD=%s\n' "$db_password" >> "$dir/.env.fixture"
+          mv "$dir/.env.fixture" "$dir/.env"
+          auth_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$auth_secret"
+          sed -e "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$auth_secret|" \
+            -e "s|URL_ENCODED_PASSWORD|$db_password|" "$dir/app.env.example" > "$dir/app.env"
+
+          "${compose[@]}" config --format json > "$RUNNER_TEMP/dena-ci-compose.json"
+          python3 - "$RUNNER_TEMP/dena-ci-compose.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as file:
+              config = json.load(file)
+          assert all(network.get("internal") is True for network in config["networks"].values())
+          assert all(not service.get("ports") for service in config["services"].values())
+          PY
+          "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull never db
+          "${compose[@]}" run --rm -T --pull never migrate
+          # /health/ready only checks connectivity, so separately prove schema migrations ran.
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -Atqc "SELECT to_regclass('public.dena_private_teacher_bookings') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='dena_assessment_exams' AND column_name='passing_correct_count')" | grep -Fx t
+          "${compose[@]}" up -d --wait --wait-timeout 120 --no-build --pull never web caddy
+
+          cat > "$RUNNER_TEMP/dena-offline-probe.cjs" <<'JS'
+          const https = require("node:https");
+          const { readFileSync } = require("node:fs");
+          const ca = readFileSync(0);
+          async function probe(path, expected) {
+            const direct = await fetch("http://127.0.0.1:3000/api/health/" + path, { signal: AbortSignal.timeout(3000) });
+            if (direct.status !== 200 || (await direct.json()).status !== expected) throw Error("direct health failed: " + path);
+            await new Promise((resolve, reject) => {
+              const request = https.get({
+                hostname: "caddy", servername: "dena.example.ir",
+                headers: { Host: "dena.example.ir" },
+                path: "/api/health/" + path, ca, timeout: 3000,
+              }, (response) => {
+                let body = "";
+                response.setEncoding("utf8");
+                response.on("data", (chunk) => { body += chunk; });
+                response.on("end", () => {
+                  try {
+                    if (response.statusCode !== 200 || JSON.parse(body).status !== expected) throw Error("proxy health failed: " + path);
+                    resolve();
+                  } catch (error) { reject(error); }
+                });
+                response.on("error", reject);
+              });
+              request.on("timeout", () => request.destroy(new Error("proxy health timed out")));
+              request.on("error", reject);
+            });
+          }
+          (async () => {
+            await probe("live", "ok");
+            await probe("ready", "ready");
+            console.log("Imported stack: migrations and live/ready verified directly and through trusted local HTTPS.");
+          })().catch((error) => { console.error(error.message); process.exitCode = 1; });
+          JS
+          for i in {1..10}; do
+            if "${compose[@]}" exec -T web node -e "$(cat "$RUNNER_TEMP/dena-offline-probe.cjs")" < "$dir/secrets/edge/fullchain.pem"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
