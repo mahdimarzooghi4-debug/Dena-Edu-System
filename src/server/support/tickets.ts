@@ -285,7 +285,9 @@ export async function listTechnicalSupportInbox(userId: string, cursorToken?: st
   };
 }
 
-export async function readTechnicalSupportTicket(userId: string, ticketId: string, requesterOnly = false) {
+export async function readTechnicalSupportTicket(
+  userId: string, ticketId: string, requesterOnly = false, before?: string,
+) {
   const db = getDb();
   const actor = await activeActor(db, userId);
   if (!actor) return null;
@@ -308,15 +310,33 @@ export async function readTechnicalSupportTicket(userId: string, ticketId: strin
     ticketId: ticket.id,
     requesterUserId: ticket.requesterUserId,
   })) return null;
+  // A continuation is only the ID of an existing message in this exact
+  // authorized ticket. Keep PostgreSQL timestamp precision at the boundary.
+  let cursor: { id: string; createdAt: string } | undefined;
+  if (before !== undefined) {
+    if (!z.uuid().safeParse(before).success) return null;
+    [cursor] = await db.select({
+      id: technicalSupportMessages.id,
+      createdAt: sql<string>`${technicalSupportMessages.createdAt}::text`,
+    }).from(technicalSupportMessages).where(and(
+      eq(technicalSupportMessages.ticketId, ticketId), eq(technicalSupportMessages.id, before),
+    )).limit(1);
+    if (!cursor) return null;
+  }
   const recentMessages = await db.select({
     id: technicalSupportMessages.id,
     authorUserId: technicalSupportMessages.authorUserId,
     body: technicalSupportMessages.body,
     createdAt: technicalSupportMessages.createdAt,
   }).from(technicalSupportMessages)
-    .where(eq(technicalSupportMessages.ticketId, ticketId))
-    .orderBy(desc(technicalSupportMessages.createdAt))
-    .limit(100);
+    .where(and(eq(technicalSupportMessages.ticketId, ticketId), cursor ? sql<boolean>`
+      (${technicalSupportMessages.createdAt}, ${technicalSupportMessages.id}) <
+      (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)
+    ` : undefined))
+    .orderBy(desc(technicalSupportMessages.createdAt), desc(technicalSupportMessages.id))
+    .limit(101);
+  const messages = recentMessages.slice(0, 100);
+  const olderMessageCursor = recentMessages.length > 100 ? (messages.at(-1)?.id ?? null) : null;
   return {
     id: ticket.id,
     subject: ticket.subject,
@@ -329,7 +349,8 @@ export async function readTechnicalSupportTicket(userId: string, ticketId: strin
     closedAt: ticket.closedAt,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
-    messages: recentMessages.reverse().map((message) => ({
+    olderMessageCursor,
+    messages: messages.reverse().map((message) => ({
       id: message.id,
       body: message.body,
       createdAt: message.createdAt,
