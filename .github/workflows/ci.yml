@@ -35,6 +35,15 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      - name: Validate self-hosted Compose configuration
+        run: |
+          cp deploy/self-hosted/.env.example deploy/self-hosted/.env
+          cp deploy/self-hosted/app.env.example deploy/self-hosted/app.env
+          docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml config --quiet
+      - name: Build self-hosted migration and web images
+        run: |
+          docker build --target migrator --tag dena-migrator:ci .
+          docker build --target runner --tag dena-web:ci .
       - name: Install Chromium for browser smoke tests
         run: npx playwright install --with-deps chromium
       - name: Browser smoke and isolated student app tests
