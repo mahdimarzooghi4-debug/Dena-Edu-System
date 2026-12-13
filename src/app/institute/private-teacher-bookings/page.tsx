@@ -67,10 +67,12 @@ export default async function InstitutePrivateTeacherPage({ searchParams }: { se
             <input type="hidden" name="bookingId" value={order.bookingId}/>
             <button type="submit" name="action" value="cancel" className="rounded border px-3 py-2">لغو نوبت</button>
           </> : ownTeachers.length > 0 ? <>
-            <label className="space-y-1">معلم<select name="affiliationId" className="block rounded border p-2" required defaultValue="">
-              <option value="" disabled>انتخاب کنید</option>{ownTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.displayName}</option>)}
-            </select></label>
-            <label className="space-y-1">زمان تهران<input type="datetime-local" name="localTime" required className="block rounded border p-2"/></label>
+            <div className="space-y-1"><label htmlFor={"teacher-" + order.id}>معلم</label>
+              <select id={"teacher-" + order.id} name="affiliationId" className="block rounded border p-2" required defaultValue="">
+                <option value="" disabled>انتخاب کنید</option>{ownTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.displayName}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1"><label htmlFor={"local-time-" + order.id}>زمان تهران</label><input id={"local-time-" + order.id} type="datetime-local" name="localTime" required className="block rounded border p-2"/></div>
             <button type="submit" className="rounded bg-dena-brand px-3 py-2 font-bold text-white">ثبت نوبت</button>
           </> : <p>معلم تأییدشده‌ای در فهرست این مؤسسه نیست.</p>}
         </form>
