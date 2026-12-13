@@ -78,7 +78,7 @@ async function main() {
         select u.id, u."phoneNumber" as phone_number
         from "user" as u
         join dena_memberships as m on m.user_id = u.id
-        where u.id in (${config.operatorId}::uuid, ${config.targetUserId}::uuid)
+        where u.id = any(${tx.array([config.operatorId, config.targetUserId])}::uuid[])
           and u."phoneNumberVerified" = true
           and m.role = 'student'
           and m.status = 'active'
