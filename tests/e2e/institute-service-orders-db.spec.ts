@@ -15,7 +15,7 @@ import { captureInstituteServiceOrderPayment } from "../../src/server/finance/se
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
-import { schedulePrivateTeacher } from "../../src/server/institute/private-teacher-bookings";
+import { getPrivateTeacherInstituteWorkspace, schedulePrivateTeacher } from "../../src/server/institute/private-teacher-bookings";
 import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
 test.describe.configure({ mode: "serial" });
@@ -1138,10 +1138,14 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: "booking-grant-" + orderId, eventType: "grant", seconds: 3600 });
     await expect(schedulePrivateTeacher(ids.outsider, input)).rejects.toMatchObject({ code: "unavailable" });
     await expect(schedulePrivateTeacher(ids.manager, { ...input, affiliationId: randomUUID() })).rejects.toMatchObject({ code: "unavailable" });
+    const workspace = await getPrivateTeacherInstituteWorkspace(ids.manager);
+    expect(workspace.orders.map((record) => record.id)).toContain(orderId);
+    expect(workspace.teachers.map((teacher) => teacher.id)).toContain(affiliationId);
     await signAs("manager");
     const path = "http://localhost:3000/institute/private-teacher-bookings";
     await page.goto(path);
-    await page.getByLabel("معلم", { exact: true }).selectOption(affiliationId);
+    await expect(page.getByRole("heading", { name: "نوبت‌های تدریس خصوصی" })).toBeVisible();
+    await page.getByRole("combobox", { name: "معلم", exact: true }).selectOption(affiliationId);
     await page.getByLabel("زمان تهران").fill(tomorrowLocal);
     await page.getByRole("button", { name: "ثبت نوبت" }).click();
     await expect(page.getByRole("status")).toHaveText("نوبت ثبت شد.");
