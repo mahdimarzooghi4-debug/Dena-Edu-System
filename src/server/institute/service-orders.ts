@@ -14,7 +14,7 @@ export const instituteServiceOrderStatuses = [
 export type InstituteServiceOrderStatus = typeof instituteServiceOrderStatuses[number];
 
 export const instituteServiceOrderCategories = [
-  "consultation", "career_guidance", "assessment", "support", "other",
+  "consultation", "career_guidance", "assessment", "support", "other", "private_tutoring",
 ] as const;
 export type InstituteServiceOrderCategory = typeof instituteServiceOrderCategories[number];
 export const instituteServiceOrderPageSize = 30;

@@ -32,6 +32,7 @@ const statusClass = {
 } as const;
 
 const categoryLabel: Record<InstituteServiceOrderCategory, string> = {
+  private_tutoring: "تدریس خصوصی",
   consultation: "مشاوره",
   career_guidance: "انتخاب رشته",
   assessment: "ارزیابی",
@@ -137,7 +138,10 @@ export default async function InstituteServiceOrdersPage({
             </>}
             <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">تاریخ ثبت</dt><dd className="font-bold text-dena-deep">{new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: "Asia/Tehran" }).format(order.createdAt)}</dd></div>
           </dl>
-          <InstituteServiceCallManagement
+          {order.category === "private_tutoring" ? <Link href="/institute/private-teacher-bookings"
+              className="inline-flex min-h-11 items-center rounded-xl border border-dena-brand bg-white px-4 py-2 text-sm font-bold text-dena-brand">
+            مدیریت نوبت تدریس خصوصی
+          </Link> : <InstituteServiceCallManagement
             orderId={order.id}
             orderStatus={order.status}
             remainingSeconds={order.remainingSeconds}
@@ -145,7 +149,7 @@ export default async function InstituteServiceOrdersPage({
               ...call, scheduledAt: call.scheduledAt.toISOString(), noShowAt: call.noShowAt?.toISOString() ?? null,
               canRecordNoShow: call.status === "scheduled" && call.scheduledAt.getTime() <= Date.now(),
             }))}
-          />
+          />}
           {order.calls.filter((call) => call.status === "ended").map((call) => (
             <ServiceCallFollowUpForm key={call.id} callId={call.id} initial={call.followUp} />
           ))}

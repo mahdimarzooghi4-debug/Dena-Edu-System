@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { StudentShell } from "@/components/student/student-shell";
+import { EliteIntakeAction } from "@/components/student/elite-intake-action";
+import { eliteIntakeEnabled, getOwnEliteIntake } from "@/server/elite/intake";
 import { getServerAccessContext } from "@/server/access/actor";
 
 export const runtime = "nodejs";
@@ -20,6 +22,9 @@ export default async function StudentEliteClubPage() {
   if (!actor) redirect("/login");
   if (!actor.memberships.some((entry) => entry.role === "student")) notFound();
 
+  const intakeEnabled = eliteIntakeEnabled();
+  const application = intakeEnabled ? await getOwnEliteIntake(actor.userId) : null;
+
   return (
     <StudentShell active="elite" title="باشگاه نخبگان">
       <div className="space-y-4 md:space-y-8">
@@ -32,11 +37,17 @@ export default async function StudentEliteClubPage() {
           <Card aria-labelledby="elite-membership-heading" className="space-y-3 rounded-[16px] p-4 md:space-y-5 md:rounded-[20px] md:p-6 lg:col-start-1 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="elite-membership-heading" className="font-sans text-[15px] font-bold md:text-lg">وضعیت من در باشگاه</h2>
-              <span className="rounded-full bg-dena-bg px-3 py-1 text-[11px] font-bold text-dena-muted md:px-4 md:py-2 md:text-[13px]">وضعیت نامشخص</span>
+              <span className="rounded-full bg-dena-bg px-3 py-1 text-[11px] font-bold text-dena-muted md:px-4 md:py-2 md:text-[13px]">{!intakeEnabled ? "وضعیت نامشخص" : application?.status === "reviewed" ? "بررسی ثبت شد" : application ? "در انتظار بررسی" : "بدون درخواست"}</span>
             </div>
             <div className="space-y-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">
-              <p>دسترسی عملیاتی باشگاه هنوز فعال نشده است</p>
-              <p>وضعیت عضویت فقط پس از اتصال به سامانه رسمی باشگاه قابل نمایش است.</p>
+              {intakeEnabled ? <>
+                <p>ثبت یا بررسی درخواست به معنی عضویت، قبولی یا دریافت حمایت نیست.</p>
+                {application ? <p>شمارهٔ پیگیری: <bdi>{application.id}</bdi></p>
+                  : <EliteIntakeAction endpoint="/api/student/elite-intake" label="ثبت درخواست بررسی عضویت" />}
+              </> : <>
+                <p>دسترسی عملیاتی باشگاه هنوز فعال نشده است</p>
+                <p>وضعیت عضویت فقط پس از اتصال به سامانه رسمی باشگاه قابل نمایش است.</p>
+              </>}
             </div>
           </Card>
           <section aria-labelledby="elite-support-heading" className="space-y-3 md:space-y-6 lg:col-span-2 lg:row-start-2">
