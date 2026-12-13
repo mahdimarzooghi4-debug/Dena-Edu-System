@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { getStudentPrivateTeacherAppointment } from "@/server/institute/private-teacher-bookings";
 import { StudentShell } from "@/components/student/student-shell";
 import { Card } from "@/components/ui/card";
 import { ServiceOrderAction } from "@/components/student/service-order-action";
@@ -28,8 +29,16 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
   if (!z.uuid().safeParse(orderId).success) notFound();
   const order = await getStudentServiceOrder(actor.userId, orderId);
   if (!order) notFound();
+  const privateAppointment = await getStudentPrivateTeacherAppointment(actor.userId, orderId);
   return <StudentShell active="services" title="جزئیات درخواست خدمت" mobileNav="service" mobileServiceActive="orders">
     <div className="mx-auto max-w-3xl space-y-5">
+      {privateAppointment && <Card className="space-y-2 p-4" aria-label="نوبت تدریس خصوصی">
+        <h2 className="font-extrabold">نوبت تدریس خصوصی</h2>
+        <p>معلم: {privateAppointment.teacherName}</p>
+        <p>زمان تهران: {date(privateAppointment.scheduledAt)}</p>
+        <p>{privateAppointment.durationMinutes === null ? "مدت ثبت نشده" : "مدت: " + privateAppointment.durationMinutes.toLocaleString("fa-IR") + " دقیقه"}</p>
+        <p className="text-sm text-dena-muted">این نوبت هنوز امکان ورود به تماس تصویری ندارد.</p>
+      </Card>}
       <Link href="/student/services/orders" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به درخواست‌های من</Link>
       <Card className="min-w-0 space-y-4 break-words rounded-xl p-4 md:p-6">
         <p className="text-xs font-bold text-dena-brand">{order.instituteName}</p>
