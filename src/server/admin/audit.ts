@@ -50,6 +50,8 @@ export const auditActions = [
   "student.service_order.cancelled",
   "student.profile.phone_changed",
   "institute.service_order.guardian_consent_confirmed",
+  "institute.private_teacher_booking.created",
+  "institute.private_teacher_booking.cancelled",
   "institute.service_call.scheduled",
   "institute.service_call.started",
   "institute.service_call.ended",
