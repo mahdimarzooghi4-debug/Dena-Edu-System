@@ -55,7 +55,16 @@ async function main() {
         where role = 'admin'
         limit 1
       `;
-      if (priorAdmins.length > 0) throw new Error("admin_already_bootstrapped");
+      const priorBootstrapEvents = await tx`
+        select id
+        from dena_audit_logs
+        where action = 'admin.bootstrap.created'
+          and entity_type = 'SYSTEM'
+        limit 1
+      `;
+      if (priorAdmins.length > 0 || priorBootstrapEvents.length > 0) {
+        throw new Error("admin_already_bootstrapped");
+      }
 
       const eligibleUsers = await tx`
         select u.id

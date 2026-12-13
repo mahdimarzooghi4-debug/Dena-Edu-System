@@ -41,6 +41,15 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml up -d web caddy
 ```
 
+پس از اعمال migrationها، اگر این محیط هنوز هیچ مدیر دنا ندارد، bootstrap یک‌باره را از میزبان مدیریتی و با شناسهٔ UUID دو حسابِ از پیش تأییدشده اجرا کنید. هر دو حساب باید موبایل تأییدشده و عضویت فعال دانش‌آموز داشته باشند؛ اپراتور و حساب مدیر مقصد باید دو نفر متفاوت باشند. مرجع تغییر را در لاگ محدود عملیات ثبت کنید. مقادیر را از secret manager وارد shell امن کنید و در history یا گفتگو ننویسید:
+
+```sh
+docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml \
+  run --rm migrate npm run admin:bootstrap:first
+```
+
+فرمان بالا فقط وقتی متغیرهای `DENA_ADMIN_BOOTSTRAP_CONFIRM`، `DENA_ADMIN_OPERATOR_ID`، `DENA_ADMIN_TARGET_USER_ID` و `DENA_ADMIN_APPROVAL_REFERENCE` در محیط همان فرمان تنظیم شده باشند موفق می‌شود. ابزار در اولین رویداد bootstrap ممیزی یا هر عضویت مدیر قبلی، دوباره اجرا را رد می‌کند. اجرای موفق، مرجع تغییر را چاپ می‌کند؛ خروجی را در سامانهٔ محدود لاگ عملیات نگه دارید.
+
 برای بررسی اولیه از بیرون محیط، `node scripts/verify-stage-smoke.mjs https://<DENA_DOMAIN>` را اجرا کنید. نتیجهٔ سبز این مرحله فقط صفحه‌های عمومی، اتصال DB و رد دسترسی ناشناس را تأیید می‌کند؛ ورود واقعی، نقش‌ها و دسترسی به دوره باید جداگانه با حساب آزمایشی بررسی شوند.
 
 بررسی کنید `https://<DENA_DOMAIN>/api/health/live` و `/api/health/ready` سالم باشند؛ سپس ورود، کوکی‌های secure، ثبت‌نام آزمایشی، migration و restart سرور را بررسی کنید. پورت 3000 و 5432 نباید از اینترنت در دسترس باشند. برای Stage نام/دامنه و secret جدا از Production استفاده کنید.
