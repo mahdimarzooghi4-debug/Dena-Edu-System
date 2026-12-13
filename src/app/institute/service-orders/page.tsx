@@ -65,7 +65,8 @@ export default async function InstituteServiceOrdersPage({
   ]);
   if (!result.institutes.length) notFound();
   const counselingEnabled = counselingCasesEnabled();
-  const canAssignCounselor = counselingEnabled && await hasCounselingManagerProvenance(actor.userId);
+  const managedCounselingCases = counselingEnabled
+    ? await counselingManagerPageScope(actor.userId, result.orders.map(({ id }) => id)) : null;
 
   const ordersHref = (next?: string) => {
     const query = new URLSearchParams();
