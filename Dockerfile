@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Match CI's npm 11 lockfile resolver; the image's bundled npm 10 rejects it.
-RUN npm install --global npm@11 --no-audit --no-fund \
+RUN npm install --global npm@11.21.3 --no-audit --no-fund \
   && npm ci --no-audit --no-fund
 
 FROM dependencies AS builder

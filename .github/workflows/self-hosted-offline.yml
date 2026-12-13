@@ -68,3 +68,4 @@ jobs:
             -v "$PWD/$dir/Caddyfile.offline:/etc/caddy/Caddyfile:ro" \
             -v "$PWD/$dir/secrets/edge:/run/dena-edge-tls:ro" \
             "dena-offline-caddy:$GITHUB_SHA" validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" create --no-build --pull never db web caddy
