@@ -75,6 +75,8 @@ android {
         }
         release {
             if (signingReady) signingConfig signingConfigs.targetRelease
+            // Branding PNG files are already optimized; keep their packaged bytes intact.
+            crunchPngs false
             minifyEnabled false
         }
     }
