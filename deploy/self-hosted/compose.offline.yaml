@@ -1,0 +1,21 @@
+# Use with compose.yaml and a verified local image archive, never as a standalone file.
+services:
+  db:
+    image: dena-offline-postgres:${DENA_OFFLINE_REVISION:?Set DENA_OFFLINE_REVISION to the verified commit}
+    pull_policy: never
+    platform: linux/amd64
+  migrate:
+    image: dena-offline-migrate:${DENA_OFFLINE_REVISION:?Set DENA_OFFLINE_REVISION to the verified commit}
+    pull_policy: never
+    platform: linux/amd64
+  web:
+    image: dena-offline-web:${DENA_OFFLINE_REVISION:?Set DENA_OFFLINE_REVISION to the verified commit}
+    pull_policy: never
+    platform: linux/amd64
+  caddy:
+    image: dena-offline-caddy:${DENA_OFFLINE_REVISION:?Set DENA_OFFLINE_REVISION to the verified commit}
+    pull_policy: never
+    platform: linux/amd64
+    volumes:
+      - ./Caddyfile.offline:/etc/caddy/Caddyfile:ro
+      - ./secrets/edge:/run/dena-edge-tls:ro

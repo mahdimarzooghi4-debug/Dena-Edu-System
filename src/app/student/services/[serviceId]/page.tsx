@@ -13,6 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "جزئیات خدمت | دنا", robots: { index: false, follow: false } };
 const categories: Record<string, string> = {
+  private_tutoring: "تدریس خصوصی",
   consultation: "مشاوره", career_guidance: "انتخاب رشته و مسیر شغلی",
   assessment: "ارزیابی آموزشی", support: "پشتیبانی آموزشی", other: "سایر خدمات",
 };

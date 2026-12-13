@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store, max-age=0" };
 type Params = { params: Promise<{ ticketId: string }> };
 
-export async function GET(_request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, { params }: Params) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) return NextResponse.json({ error: "Unauthorized" }, {
     status: 401, headers: noStore,
@@ -26,7 +26,9 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (!z.uuid().safeParse(ticketId).success) return NextResponse.json({ error: "Not found" }, {
     status: 404, headers: noStore,
   });
-  const ticket = await readTechnicalSupportTicket(actor.userId, ticketId);
+  const cursors = new URL(request.url).searchParams.getAll("before");
+  const ticket = cursors.length <= 1
+    ? await readTechnicalSupportTicket(actor.userId, ticketId, false, cursors[0]) : null;
   if (!ticket) return NextResponse.json({ error: "Not found" }, {
     status: 404, headers: noStore,
   });
