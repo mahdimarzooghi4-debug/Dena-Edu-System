@@ -526,6 +526,13 @@
       "when": 1793973069127,
       "tag": "0076_dena_private_teacher_duration",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1793973069128,
+      "tag": "0077_dena_counseling_case_assignments",
+      "breakpoints": true
     }
   ]
 }
