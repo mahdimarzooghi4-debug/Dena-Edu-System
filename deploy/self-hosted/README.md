@@ -2,6 +2,8 @@
 
 این بسته، برنامهٔ Next.js، PostgreSQL با TLS داخلی، اجرای migration، reverse proxy با TLS عمومی و worker تماس را روی Docker Compose آماده می‌کند. هیچ داده‌ای از Render حذف یا جابه‌جا نمی‌شود تا سرور مقصد آماده و بررسی شود. LiveKit از راهنمای مستقل [`../livekit/README.md`](../livekit/README.md) نصب می‌شود؛ برای رسانهٔ زنده، سرور/شبکه باید UDP عمومی داشته باشد.
 
+برای سرویس اختیاری معلم Qwen، [راهنمای پایلوتِ شبکهٔ داخلی](QWEN_PILOT.md) را ببینید. پیش‌فرض دنا بدون سرویس مدل نصب می‌شود.
+
 ## سرور پایلوت
 
 - Linux x86_64 با دسترسی root، Docker Engine و Docker Compose v2.
@@ -44,6 +46,50 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 برای بررسی اولیه از بیرون محیط، `node scripts/verify-stage-smoke.mjs https://<DENA_DOMAIN>` را اجرا کنید. نتیجهٔ سبز این مرحله فقط صفحه‌های عمومی، اتصال DB و رد دسترسی ناشناس را تأیید می‌کند؛ ورود واقعی، نقش‌ها و دسترسی به دوره باید جداگانه با حساب آزمایشی بررسی شوند.
 
 بررسی کنید `https://<DENA_DOMAIN>/api/health/live` و `/api/health/ready` سالم باشند؛ سپس ورود، کوکی‌های secure، ثبت‌نام آزمایشی، migration و restart سرور را بررسی کنید. پورت 3000 و 5432 نباید از اینترنت در دسترس باشند. برای Stage نام/دامنه و secret جدا از Production استفاده کنید.
+
+## نصب پایه بدون دسترسی به رجیستری بین‌المللی
+
+ساخت معمول Docker به رجیستری Docker و npm نیاز دارد. قبل از قطع دسترسی، روی
+میزبان مورد اعتمادِ متصل به اینترنت، از **شناسهٔ کامل همان کامیت تأییدشده**
+بستهٔ Linux x86_64 بسازید. این بسته فقط تصویرهای برنامه، migrator، PostgreSQL
+و Caddy و فایل‌های نصبِ کامیت‌شده را دارد؛ داده، وزن Qwen، رمز و گواهی واقعی
+در بسته قرار نمی‌گیرند. محیط Docker/Compose باید از قبل نصب باشد.
+
+```sh
+bash deploy/self-hosted/offline-images.sh pack "$REVISION" "$NEW_BUNDLE_DIRECTORY"
+```
+
+روی مقصد غیرمتصل، پوشهٔ بسته را کپی کنید و checksum فایل `SHA256SUMS` و
+شناسهٔ کامیت را از کانال امنِ جداگانه با سازنده تطبیق دهید. اسکریپت نصب را
+از نسخهٔ تأییدشده در دست داشته باشید؛ آن را از بستهٔ ناشناخته اجرا نکنید.
+
+```sh
+bash /path/to/verified/offline-images.sh import "$REVISION" "$BUNDLE_DIRECTORY" "$TRUSTED_MANIFEST_SHA256"
+tar -xzf "$BUNDLE_DIRECTORY/install-files.tar.gz" -C "$NEW_INSTALL_DIRECTORY"
+cd "$NEW_INSTALL_DIRECTORY"
+```
+
+فایل‌های `.env` و `app.env` و TLS دیتابیس را مطابق آماده‌سازی امن بالا در
+مقصد بسازید. در `.env` مقدار `DENA_OFFLINE_REVISION` را همان کامیت بگذارید.
+برای TLS مرورگر، زنجیرهٔ کامل و کلید از پیش تهیه‌شدهٔ دامنه را به‌صورت
+`deploy/self-hosted/secrets/edge/fullchain.pem` و
+`deploy/self-hosted/secrets/edge/privkey.pem` قرار دهید. گواهی باید برای
+دامنه معتبر باشد و زنجیره‌اش در مرورگرهای مقصد مورد اعتماد باشد. کلید را
+با دسترسی محدود نگه دارید. این حالت از CA خارجی خودکار گواهی نمی‌گیرد و
+تمدید گواهی از قبل بر عهدهٔ اپراتور است.
+
+```bash
+compose=(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml -f deploy/self-hosted/compose.offline.yaml)
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --no-build --pull never db
+"${compose[@]}" run --rm --pull never migrate
+"${compose[@]}" up -d --no-build --pull never web caddy
+```
+
+گیت نصب موفق، بررسی HTTPS، سلامت دیتابیس، ورود واقعی آزمایشی و تفکیک نقش‌ها
+از شبکهٔ کاربران است؛ در تست قطع اینترنت بین‌الملل DNS و اعتماد مرورگر را هم
+بسنجید. این بسته جایگزین تست تماس، پیامک، رسانه یا سرویس اختیاری
+[Qwen خصوصی](QWEN_PILOT.md) نیست.
 
 ## انتقال PostgreSQL از Render بدون حذف نسخهٔ مبدأ
 
