@@ -7,6 +7,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in deploy/self-hosted/.env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/self-hosted/.env}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      DENA_APP_DB_USER: ${DENA_APP_DB_USER:?Set DENA_APP_DB_USER in deploy/self-hosted/.env}
+      DENA_APP_DB_PASSWORD: ${DENA_APP_DB_PASSWORD:?Set DENA_APP_DB_PASSWORD in deploy/self-hosted/.env}
     command:
       - postgres
       - -c
@@ -21,6 +23,8 @@ services:
       - dena_postgres:/var/lib/postgresql/data
       - ./secrets/postgres/server.crt:/run/postgres-tls/server.crt:ro
       - ./secrets/postgres/server.key:/run/postgres-tls/server.key:ro
+      - ./initdb/01-create-app-role.sql:/docker-entrypoint-initdb.d/01-create-app-role.sql:ro
+      - ./initdb/02-grant-app-access.sql:/docker-entrypoint-initdb.d/02-grant-app-access.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -36,6 +40,7 @@ services:
       target: migrator
     env_file: ./app.env
     environment:
+      DATABASE_URL: ${MIGRATOR_DATABASE_URL:?Set MIGRATOR_DATABASE_URL in deploy/self-hosted/.env}
       NODE_EXTRA_CA_CERTS: /run/secrets/postgres-ca.crt
     volumes:
       - ./secrets/postgres/ca.crt:/run/secrets/postgres-ca.crt:ro

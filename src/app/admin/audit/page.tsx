@@ -40,6 +40,7 @@ export default async function AdminAuditPage({
     ROLE_APPLICATION: "درخواست نقش",
   };
   const actionLabels: Record<string, string> = {
+    "admin.bootstrap.created": "ایجاد نخستین مدیر سامانه",
     "institute.service.created": "ایجاد خدمت مؤسسه",
     "institute.service.updated": "ویرایش خدمت مؤسسه",
     "student.service_order.created": "ثبت سفارش خدمت",
