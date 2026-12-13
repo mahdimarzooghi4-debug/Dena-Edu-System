@@ -1637,6 +1637,7 @@ export const assessmentExams = pgTable("dena_assessment_exams", {
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   durationMinutes: integer("duration_minutes").notNull(),
   attemptLimit: integer("attempt_limit").notNull().default(1),
+  passingCorrectCount: integer("passing_correct_count"),
   status: assessmentExamStatus("status").notNull().default("draft"),
   createdByUserId: uuid("created_by_user_id").notNull()
     .references(() => user.id, { onDelete: "restrict" }),
@@ -1677,6 +1678,7 @@ export const assessmentExams = pgTable("dena_assessment_exams", {
   check("dena_assessment_exam_instructions_ck", sql`
     char_length(instructions) BETWEEN 1 AND 2000 AND btrim(instructions) <> ''
   `),
+  check("dena_assessment_exam_passing_threshold_ck", sql.raw("passing_correct_count IS NULL OR (exam_type = 'institute_planned' AND passing_correct_count BETWEEN 1 AND 300)")),
   check("dena_assessment_exam_schedule_ck", sql`
     ends_at > starts_at
     AND duration_minutes BETWEEN 5 AND 300
@@ -1755,6 +1757,7 @@ export const assessmentExamAttempts = pgTable("dena_assessment_exam_attempts", {
   attemptNumber: integer("attempt_number").notNull(),
   status: assessmentExamAttemptStatus("status").notNull().default("in_progress"),
   questionCount: integer("question_count").notNull(),
+  passingCorrectCount: integer("passing_correct_count"),
   correctCount: integer("correct_count"),
   totalPoints: integer("total_points"),
   earnedPoints: integer("earned_points"),
@@ -1783,6 +1786,7 @@ export const assessmentExamAttempts = pgTable("dena_assessment_exam_attempts", {
     "AND (total_points IS NULL OR total_points BETWEEN 1 AND 30000) " +
     "AND (earned_points IS NULL OR earned_points BETWEEN 0 AND total_points)",
   )),
+  check("dena_assessment_exam_attempt_passing_threshold_ck", sql.raw("passing_correct_count IS NULL OR passing_correct_count BETWEEN 1 AND question_count")),
   check("dena_assessment_exam_attempt_state_ck", sql.raw(
     "(status = 'in_progress' AND submitted_at IS NULL AND correct_count IS NULL " +
     "AND total_points IS NULL AND earned_points IS NULL) OR " +

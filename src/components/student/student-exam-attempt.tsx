@@ -14,6 +14,7 @@ type Attempt = {
   id: string; status: "in_progress" | "submitted" | "expired";
   deadlineAt: Date; questions: Question[];
   correctCount?: number | null; totalPoints?: number | null; earnedPoints?: number | null;
+  passingThreshold?: { minCorrectCount: number; met: boolean };
 };
 
 const fa = (value: number) => value.toLocaleString("fa-IR");
@@ -158,7 +159,12 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     <h2 className="mt-2 text-xl font-extrabold text-dena-deep">نتیجهٔ شما</h2>
     <p className="mt-3 text-lg">{fa(attempt.earnedPoints ?? 0)} از {fa(attempt.totalPoints ?? attempt.questions.length)} امتیاز</p>
     <p className="mt-2 text-sm text-dena-muted">تعداد پاسخ درست: {fa(attempt.correctCount ?? 0)}</p>
-    <div className="mt-5 flex flex-wrap gap-4">
+    {attempt.status === "submitted" && attempt.passingThreshold &&
+    <p className="mt-2 text-sm text-dena-deep">
+      {attempt.passingThreshold.met ? "حدنصاب را کسب کردی." : "حدنصاب را کسب نکردی."}{" "}
+      حداقل پاسخ درست: {fa(attempt.passingThreshold.minCorrectCount)}
+    </p>}
+  <div className="mt-5 flex flex-wrap gap-4">
       <Link href={"/student/exams/" + encodeURIComponent(examId)} className="inline-flex min-h-11 items-center text-sm font-bold text-dena-brand hover:underline">بازگشت به جزئیات آزمون</Link>
       <Link href="/student/growth" className="inline-flex min-h-11 items-center text-sm font-bold text-dena-brand hover:underline">رفتن به مسیر رشد</Link>
     </div>
