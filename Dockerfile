@@ -15,6 +15,7 @@ RUN npm run build
 FROM dependencies AS migrator
 WORKDIR /app
 COPY drizzle.config.ts ./
+COPY scripts/bootstrap-first-admin.mjs ./scripts/bootstrap-first-admin.mjs
 COPY drizzle ./drizzle
 COPY src/db ./src/db
 COPY src/domain/access ./src/domain/access

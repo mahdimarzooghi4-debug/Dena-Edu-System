@@ -23,6 +23,7 @@ export type AuditEntityType =
   | "ELITE_CLUB_APPLICATION";
 
 export const auditActions = [
+  "admin.bootstrap.created",
   "role_application.approved",
   "role_application.rejected",
   "elite.membership.approved",
