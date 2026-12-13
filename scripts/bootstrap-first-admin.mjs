@@ -1,32 +1,33 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import postgres from "postgres";
 
 const confirmation = "CREATE_FIRST_DENA_ADMIN";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const approvalPattern = /^[A-Za-z0-9._:/-]{8,120}$/;
 
-function required(name) {
-  const value = process.env[name]?.trim();
+function required(env, name) {
+  const value = env[name]?.trim();
   if (!value) throw new Error("configuration_missing");
   return value;
 }
 
-function readConfig() {
-  const databaseUrl = required("DATABASE_URL");
+export function readConfig(env = process.env, readTextFile = readFileSync) {
+  const databaseUrl = required(env, "DATABASE_URL");
   const parsedUrl = new URL(databaseUrl);
   if (parsedUrl.searchParams.get("sslmode") !== "verify-full") {
     throw new Error("tls_verification_required");
   }
-  const caPath = required("DATABASE_SSL_CA");
-  const ca = readFileSync(caPath, "utf8");
+  const caPath = required(env, "DATABASE_SSL_CA");
+  const ca = readTextFile(caPath, "utf8");
   if (!ca.trim()) throw new Error("ca_certificate_missing");
 
-  if (required("DENA_ADMIN_BOOTSTRAP_CONFIRM") !== confirmation) {
+  if (required(env, "DENA_ADMIN_BOOTSTRAP_CONFIRM") !== confirmation) {
     throw new Error("explicit_confirmation_required");
   }
-  const operatorId = required("DENA_ADMIN_OPERATOR_ID");
-  const targetUserId = required("DENA_ADMIN_TARGET_USER_ID");
-  const approvalReference = required("DENA_ADMIN_APPROVAL_REFERENCE");
+  const operatorId = required(env, "DENA_ADMIN_OPERATOR_ID");
+  const targetUserId = required(env, "DENA_ADMIN_TARGET_USER_ID");
+  const approvalReference = required(env, "DENA_ADMIN_APPROVAL_REFERENCE");
   if (!uuidPattern.test(operatorId) || !uuidPattern.test(targetUserId) ||
       operatorId === targetUserId) {
     throw new Error("invalid_operator_or_target");
@@ -37,9 +38,8 @@ function readConfig() {
   return { databaseUrl, ca, operatorId, targetUserId, approvalReference };
 }
 
-async function main() {
-  const config = readConfig();
-  const sql = postgres(config.databaseUrl, {
+export async function bootstrapFirstAdmin(config, postgresClient = postgres) {
+  const sql = postgresClient(config.databaseUrl, {
     max: 1,
     prepare: false,
     ssl: { ca: config.ca, rejectUnauthorized: true },
@@ -99,14 +99,22 @@ async function main() {
         )
       `;
     });
-
-    process.stdout.write(`First admin bootstrap completed. Approved change reference: ${config.approvalReference}\n`);
   } finally {
     await sql.end({ timeout: 5 });
   }
+
+  return { approvalReference: config.approvalReference };
 }
 
-main().catch(() => {
-  process.stderr.write("First admin bootstrap failed; no database details were written to the log. Check configuration and eligibility, then review the restricted operations record.\n");
-  process.exitCode = 1;
-});
+async function main() {
+  const config = readConfig();
+  const result = await bootstrapFirstAdmin(config);
+  process.stdout.write(`First admin bootstrap completed. Approved change reference: ${result.approvalReference}\n`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write("First admin bootstrap failed; no database details were written to the log. Check configuration and eligibility, then review the restricted operations record.\n");
+    process.exitCode = 1;
+  });
+}
