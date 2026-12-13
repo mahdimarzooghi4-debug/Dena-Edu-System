@@ -123,7 +123,7 @@ export async function changeCounselingCase(manager: string, orderId: string,
 
 function ownDeskCases(db: Db, actor: string) {
   return db.select({
-    id: assignments.id, orderId: orders.id, instituteName: verifiedEntities.name,
+    id: assignments.id, orderId: sql<string>`${orders.id}`.as("counseling_order_id"), instituteName: verifiedEntities.name,
     title: orders.serviceTitleSnapshot, assignedAt: assignments.assignedAt,
     scheduledAt: calls.scheduledAt,
   }).from(assignments)
