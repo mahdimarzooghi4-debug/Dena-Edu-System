@@ -9,11 +9,13 @@ import {
   instituteServiceCalls, instituteServiceOrders, memberships, serviceCallFollowUps,
   serviceCallMediaEvents, serviceTimeLedger, serviceOrderMessages,
   serviceOrderAttachments, session, user, verifiedEntities,
+  educatorInstituteAffiliations, independentEducatorProfiles, privateTeacherBookings,
 } from "../../src/db/schema";
 import { captureInstituteServiceOrderPayment } from "../../src/server/finance/service-order-payments";
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
+import { schedulePrivateTeacher } from "../../src/server/institute/private-teacher-bookings";
 import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
 test.describe.configure({ mode: "serial" });
@@ -1079,4 +1081,103 @@ test.describe("institute service order guardian consent", () => {
     }
     await student.dispose();
   });
+});
+
+test("book a named affiliated teacher, scope both views and cancel without opening media", async ({ page }) => {
+  const db = getDb();
+  const ids = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
+  const tenant = randomUUID(), otherTenant = randomUUID(), profile = randomUUID(), affiliationId = randomUUID();
+  const catalog = randomUUID(), orderId = randomUUID();
+  const serviceTitle = "تدریس خصوصی آزمایشی هندسه";
+  const memberTokens = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
+  const expire = new Date(Date.now() + 3_600_000);
+  async function signAs(as: keyof typeof memberTokens) {
+    await page.context().clearCookies();
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", memberTokens[as], process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://localhost:3000",
+    }]);
+  }
+  try {
+    await db.insert(user).values(Object.entries(ids).map(([name, id]) => ({ name, id, email: id + "@booking.example.test" })));
+    await db.insert(verifiedEntities).values([tenant, otherTenant].map((id) => ({
+      id, role: "institute", name: "مؤسسه آزمایشی", evidenceReference: id, verifiedByUserId: ids.manager,
+    })));
+    await db.insert(memberships).values([
+      { userId: ids.manager, role: "institute", instituteId: tenant },
+      { userId: ids.outsider, role: "institute", instituteId: otherTenant },
+      { userId: ids.teacher, role: "student" }, { userId: ids.student, role: "student" },
+    ]);
+    await db.insert(session).values(Object.entries(memberTokens).map(([name, token]) => ({
+      userId: ids[name as keyof typeof ids], token, expiresAt: expire,
+    })));
+    await db.insert(independentEducatorProfiles).values({ id: profile, userId: ids.teacher, displayName: "معلم آزمایشی هندسه" });
+    await db.insert(educatorInstituteAffiliations).values({
+      id: affiliationId, educatorProfileId: profile, instituteId: tenant, requestedByUserId: ids.teacher,
+      clientRequestId: randomUUID(), displayNameSnapshot: "معلم آزمایشی هندسه", statement: "درخواست آموزشی آزمایشی",
+      status: "approved", reviewedByUserId: ids.manager, reviewedAt: new Date(), decisionReason: "همکاری آموزشی آزمایشی تأیید شد.",
+    });
+    await db.insert(instituteServiceCatalog).values({
+      id: catalog, instituteId: tenant, createdByUserId: ids.manager, title: serviceTitle, category: "private_tutoring",
+      description: "شرح خدمت آزمایشی تدریس خصوصی هندسه", priceToman: 200_000, includedMinutes: 60,
+      validityDays: 30, guardianConsentRequired: false, cancellationPolicy: "سیاست لغو آزمایشی", status: "active",
+    });
+    await db.insert(instituteServiceOrders).values({
+      id: orderId, idempotencyKey: randomUUID(), studentUserId: ids.student, serviceId: catalog, instituteId: tenant,
+      serviceTitleSnapshot: serviceTitle, categorySnapshot: "private_tutoring", priceToman: 200_000,
+      grossRials: 2_000_000, denaShareRials: 200_000, instituteShareRials: 1_800_000,
+      commissionBasisPoints: 1_000, includedMinutes: 60, validityDays: 30,
+      guardianConsentRequired: false, status: "awaiting_payment",
+    });
+    const tomorrowLocal = new Date(Date.now() + 86_400_000 + 210 * 60_000).toISOString().slice(0, 16);
+    const input = { orderId, affiliationId, localTime: tomorrowLocal };
+    await expect(schedulePrivateTeacher(ids.manager, input)).rejects.toMatchObject({ code: "unavailable" });
+    await db.update(instituteServiceOrders).set({ status: "paid", paidAt: new Date() }).where(eq(instituteServiceOrders.id, orderId));
+    await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: "booking-grant-" + orderId, eventType: "grant", seconds: 3600 });
+    await expect(schedulePrivateTeacher(ids.outsider, input)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, affiliationId: randomUUID() })).rejects.toMatchObject({ code: "unavailable" });
+    await signAs("manager");
+    const path = "http://localhost:3000/institute/private-teacher-bookings";
+    await page.goto(path);
+    await page.getByLabel("معلم", { exact: true }).selectOption(affiliationId);
+    await page.getByLabel("زمان تهران").fill(tomorrowLocal);
+    await page.getByRole("button", { name: "ثبت نوبت" }).click();
+    await expect(page.getByRole("status")).toHaveText("نوبت ثبت شد.");
+    const bookings = await db.select().from(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
+    expect(bookings).toHaveLength(1);
+    expect(await schedulePrivateTeacher(ids.manager, input)).toBe(bookings[0].id);
+    expect(await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.serviceOrderId, orderId))).toEqual([]);
+    await signAs("teacher");
+    const workbench = "http://localhost:3000/account/independent-educator/appointments";
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toBeVisible();
+    await expect(page.getByText(ids.student)).toHaveCount(0);
+    await signAs("student");
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toHaveCount(0);
+    await page.goto("http://localhost:3000/student/services/orders/" + orderId);
+    await expect(page.getByRole("heading", { name: "نوبت تدریس خصوصی" })).toBeVisible();
+    await expect(page.getByText("معلم: معلم آزمایشی هندسه")).toBeVisible();
+    await signAs("manager");
+    await page.goto(path);
+    await page.getByRole("button", { name: "لغو نوبت" }).click();
+    await expect(page.getByRole("status")).toHaveText("نوبت لغو شد.");
+    await signAs("teacher");
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toHaveCount(0);
+  } finally {
+    await db.delete(auditLogs).where(eq(auditLogs.entityId, orderId));
+    await db.delete(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
+    await db.delete(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, orderId));
+    await db.delete(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    await db.delete(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, catalog));
+    await db.delete(educatorInstituteAffiliations).where(eq(educatorInstituteAffiliations.id, affiliationId));
+    await db.delete(independentEducatorProfiles).where(eq(independentEducatorProfiles.id, profile));
+    await db.delete(session).where(inArray(session.userId, Object.values(ids)));
+    await db.delete(memberships).where(inArray(memberships.userId, Object.values(ids)));
+    await db.delete(verifiedEntities).where(inArray(verifiedEntities.id, [tenant, otherTenant]));
+    await db.delete(user).where(inArray(user.id, Object.values(ids)));
+  }
 });

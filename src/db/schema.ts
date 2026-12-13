@@ -2093,7 +2093,7 @@ export const instituteServiceCatalog = pgTable("dena_institute_services", {
   ),
   check("dena_institute_services_title_ck", sql`char_length(title) BETWEEN 3 AND 120`),
   check("dena_institute_services_category_ck", sql`
-    category IN ('consultation', 'career_guidance', 'assessment', 'support', 'other')
+    category IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
   `),
   check("dena_institute_services_description_ck", sql`char_length(description) BETWEEN 10 AND 2000`),
   check("dena_institute_services_price_ck", sql`price_toman BETWEEN 1 AND 1000000000000`),
@@ -2190,7 +2190,7 @@ export const instituteServiceOrders = pgTable("dena_institute_service_orders", {
   }).onDelete("restrict"),
   check("dena_institute_service_order_snapshot_ck", sql`
     char_length(service_title_snapshot) BETWEEN 3 AND 120
-    AND category_snapshot IN ('consultation', 'career_guidance', 'assessment', 'support', 'other')
+    AND category_snapshot IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
     AND price_toman BETWEEN 1 AND 1000000000000
     AND gross_rials = price_toman * 10
     AND commission_basis_points = 1000
@@ -2377,4 +2377,20 @@ export const serviceOrderAttachments = pgTable("dena_service_order_attachments",
     (status IN ('uploading', 'quarantined', 'failed') AND scanned_at IS NULL)
     OR (status IN ('ready', 'rejected') AND scanned_at IS NOT NULL)
   `),
+]);
+
+/** A named appointment is not a LiveKit call, payment, or consumption event. */
+export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
+  affiliationId: uuid("affiliation_id").notNull().references(() => educatorInstituteAffiliations.id, { onDelete: "restrict" }),
+  educatorProfileId: uuid("educator_profile_id").notNull().references(() => independentEducatorProfiles.id, { onDelete: "restrict" }),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_private_teacher_booking_order_open_uidx").on(table.orderId).where(sql`${table.cancelledAt} IS NULL`),
+  uniqueIndex("dena_private_teacher_booking_educator_slot_uidx").on(table.educatorProfileId, table.scheduledAt)
+    .where(sql`${table.cancelledAt} IS NULL`),
+  index("dena_private_teacher_booking_order_idx").on(table.orderId, table.scheduledAt),
 ]);
