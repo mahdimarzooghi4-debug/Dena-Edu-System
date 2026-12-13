@@ -31,7 +31,7 @@ case $mode in
     docker image tag caddy:2 "${images[3]}"
     inventory > "$bundle/images.lock"
     docker image save -o "$bundle/images.tar" "${images[@]}"
-    git archive --format=tar.gz "$revision" deploy/self-hosted scripts/verify-stage-smoke.mjs > "$bundle/install-files.tar.gz"
+    git archive --format=tar.gz "$revision" deploy/self-hosted scripts/bootstrap-first-admin.mjs scripts/verify-stage-smoke.mjs > "$bundle/install-files.tar.gz"
     (cd -- "$bundle"; sha256sum -- images.lock images.tar install-files.tar.gz > SHA256SUMS; sha256sum -- SHA256SUMS)
     ;;
   import)

@@ -1420,6 +1420,7 @@ export const educatorInstituteAffiliations = pgTable(
       .notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("dena_educator_affiliation_scope_uidx").on(table.id, table.instituteId),
     uniqueIndex("dena_educator_affiliation_request_uidx")
       .on(table.educatorProfileId, table.clientRequestId),
     uniqueIndex("dena_educator_affiliation_active_uidx")
@@ -2178,6 +2179,7 @@ export const instituteServiceOrders = pgTable("dena_institute_service_orders", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
+  uniqueIndex("dena_service_order_institute_scope_uidx").on(table.id, table.instituteId),
   uniqueIndex("dena_institute_service_order_student_idempotency_uidx").on(
     table.studentUserId, table.idempotencyKey,
   ),
@@ -2430,4 +2432,33 @@ export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
     .where(sql`${table.cancelledAt} IS NULL`),
   check("dena_private_teacher_booking_duration_ck", sql`duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 100000`),
   index("dena_private_teacher_booking_order_idx").on(table.orderId, table.scheduledAt),
+]);
+
+
+/** An explicit standalone counseling assignment, not a global Dena role. */
+export const counselingCaseAssignments = pgTable("dena_counseling_case_assignments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull(),
+  instituteId: uuid("institute_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  assignedByUserId: uuid("assigned_by_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  endedByUserId: uuid("ended_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (table) => [
+  foreignKey({
+    columns: [table.orderId, table.instituteId],
+    foreignColumns: [instituteServiceOrders.id, instituteServiceOrders.instituteId],
+    name: "dena_counseling_case_order_scope_fk",
+  }).onDelete("restrict"),
+  foreignKey({
+    columns: [table.affiliationId, table.instituteId],
+    foreignColumns: [educatorInstituteAffiliations.id, educatorInstituteAffiliations.instituteId],
+    name: "dena_counseling_case_affil_scope_fk",
+  }).onDelete("restrict"),
+  uniqueIndex("dena_counseling_case_active_uidx").on(table.orderId).where(sql`${table.endedAt} IS NULL`),
+  index("dena_counseling_case_affiliation_idx").on(table.affiliationId, table.assignedAt, table.id),
+  check("dena_counseling_case_ended_ck", sql`
+    (${table.endedAt} IS NULL AND ${table.endedByUserId} IS NULL)
+    OR (${table.endedAt} IS NOT NULL AND ${table.endedByUserId} IS NOT NULL AND ${table.endedAt} >= ${table.assignedAt})`),
 ]);

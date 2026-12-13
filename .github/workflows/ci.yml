@@ -79,6 +79,7 @@ jobs:
       DENA_LIVEKIT_ROOM_CONTROL_ENABLED: "0"
       DENA_LIVEKIT_QUOTA_SWEEP_URL: https://calls.example.test/api/internal/livekit-quota/sweep
       DENA_DB_INTEGRATION: "1"
+      DENA_COUNSELING_CASES_ENABLED: ${{ matrix.shard == 'operations' && '1' || '0' }}
       # Only the disposable authentication shard exercises the club intake pilot.
       DENA_ELITE_INTAKE_ENABLED: ${{ matrix.shard == 'auth' && '1' || '0' }}
       DENA_SMS_ENABLED: "1"
@@ -132,6 +133,7 @@ jobs:
       - name: Generate reviewed Drizzle migration candidate
         run: npx drizzle-kit generate
       - name: Preserve generated migration for review
+        if: ${{ !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') }}
         uses: actions/upload-artifact@v4
         with:
           name: drizzle-migration-candidate-${{ matrix.shard }}
@@ -203,7 +205,7 @@ jobs:
         id: db-tests
         run: npm run test:e2e:db:${{ matrix.shard }}
       - name: Upload student home Figma comparison screenshots
-        if: always() && matrix.shard == 'course' && steps.db-tests.outcome == 'success'
+        if: always() && !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') && matrix.shard == 'course' && steps.db-tests.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: student-home-figma-comparison-${{ github.sha }}

@@ -10,6 +10,7 @@ import {
   serviceCallMediaEvents, serviceTimeLedger, serviceOrderMessages,
   serviceOrderAttachments, session, user, verifiedEntities,
   educatorInstituteAffiliations, independentEducatorProfiles, privateTeacherBookings,
+  counselingCaseAssignments, courses, courseTeamMembers, roleApplications,
 } from "../../src/db/schema";
 import { captureInstituteServiceOrderPayment } from "../../src/server/finance/service-order-payments";
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
@@ -1314,4 +1315,179 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await db.delete(verifiedEntities).where(inArray(verifiedEntities.id, [tenant, otherTenant]));
     await db.delete(user).where(inArray(user.id, Object.values(ids)));
   }
+});
+
+
+test.describe("explicit same-institute counseling case assignment", () => {
+  const db = getDb();
+  const keys = ["admin", "manager", "legacy", "first", "second", "foreign", "courseOnly", "student"] as const;
+  type Account = typeof keys[number];
+  const id = Object.fromEntries(keys.map((key) => [key, randomUUID()])) as Record<Account, string>;
+  const tokens = Object.fromEntries(keys.map((key) => [key, randomUUID()])) as Record<Account, string>;
+  const institute = randomUUID();
+  const outsideInstitute = randomUUID();
+  const courseId = randomUUID();
+  const serviceIds = [randomUUID(), randomUUID()];
+  const ownOrder = randomUUID();
+  const separateOrder = randomUUID();
+  const outsideOrder = randomUUID();
+  const affiliateNames = { manager: "مدیر آزمون", first: "مشاور اول", second: "مشاور دوم", foreign: "مشاور بیرونی", courseOnly: "مشاور فقط دوره" };
+  const affiliated = ["manager", "first", "second", "foreign"] as const;
+  const names = [...affiliated, "courseOnly"] as const;
+  const profiles = Object.fromEntries(names.map((key) => [key, randomUUID()])) as Record<typeof names[number], string>;
+  const affiliations = Object.fromEntries(names.map((key) => [key, randomUUID()])) as Record<typeof names[number], string>;
+  const origin = "http://localhost:3000";
+  const workbench = "/account/independent-educator/counseling-cases";
+  const endpoint = (orderId: string) => `/api/institute/service-orders/${orderId}/counseling-assignment`;
+  const managerPage = (orderId: string) => `/institute/service-orders/${orderId}/counseling`;
+
+  test.beforeAll(async () => {
+    await db.insert(user).values(keys.map((key, index) => ({
+      id: id[key], name: `Synthetic counseling ${key}`, email: `${id[key]}@example.test`,
+      phoneNumber: "+98919" + new Date().getTime().toString().slice(-5) + String(index).padStart(2, "0"),
+      phoneNumberVerified: true,
+    })));
+    await db.insert(verifiedEntities).values([
+      { id: institute, role: "institute", name: "مؤسسهٔ پرونده مشاوره", evidenceReference: "test/counseling-office", verifiedByUserId: id.admin },
+      { id: outsideInstitute, role: "institute", name: "مؤسسهٔ دیگر", evidenceReference: "test/counseling-other", verifiedByUserId: id.admin },
+    ]);
+    await db.insert(memberships).values([
+      { userId: id.admin, role: "admin" }, { userId: id.manager, role: "institute", instituteId: institute },
+      { userId: id.legacy, role: "institute", instituteId: institute },
+      ...(["manager", "student", "first", "second", "foreign", "courseOnly"] as const)
+        .map((key) => ({ userId: id[key], role: "student" as const })),
+    ]);
+    await db.insert(roleApplications).values({ userId: id.manager, requestedRole: "institute", proposedName: "مؤسسهٔ پرونده مشاوره",
+      statement: "پروندهٔ مبدأ برای تأیید مدیر مؤسسه", status: "approved", reviewedAt: new Date(), reviewerUserId: id.admin,
+      decisionReason: "تأیید مصنوعی حساب مدیر مؤسسه در آزمون", assignedScopeId: institute,
+    });
+    await db.insert(session).values(keys.map((key) => ({
+      userId: id[key], token: tokens[key], expiresAt: new Date(Date.now() + 3_600_000),
+    })));
+    await db.insert(independentEducatorProfiles).values(names.map((key) => ({
+      id: profiles[key], userId: id[key], displayName: affiliateNames[key],
+    })));
+    await db.insert(educatorInstituteAffiliations).values(names.map((key) => ({
+      id: affiliations[key], educatorProfileId: profiles[key],
+      instituteId: key === "foreign" ? outsideInstitute : institute,
+      requestedByUserId: id[key], clientRequestId: randomUUID(), displayNameSnapshot: affiliateNames[key],
+      statement: "درخواست آزمایشی برای همکاری با مؤسسه.",
+      ...(key === "courseOnly" ? {} : { status: "approved" as const, reviewedByUserId: id.manager,
+        reviewedAt: new Date(), decisionReason: "تأیید مصنوعی همکاری مستقل در آزمون" }),
+    })));
+    await db.insert(courses).values({
+      id: courseId, ownerType: "institute", responsibleInstituteId: institute, title: "دورهٔ نمونهٔ مستقل از خدمت",
+    });
+    await db.insert(courseTeamMembers).values({
+      courseId, instituteId: institute, memberUserId: id.courseOnly,
+      assignedByInstituteUserId: id.manager, role: "counselor",
+    });
+    await db.insert(instituteServiceCatalog).values(serviceIds.map((serviceId, index) => ({
+      id: serviceId, instituteId: index ? outsideInstitute : institute, createdByUserId: id.manager,
+      title: index ? "مشاورهٔ مؤسسهٔ دیگر" : "مشاورهٔ اختصاصی",
+      category: "consultation" as const, status: "active" as const,
+      description: "پروندهٔ مصنوعی برای آزمون دسترسی محدود به خدمت.",
+      priceToman: 10_000, guardianConsentRequired: false, cancellationPolicy: "سیاست نمونه برای آزمون",
+    })));
+    await db.insert(instituteServiceOrders).values([
+      { id: ownOrder, title: "پروندهٔ فقط مشاور تخصیص‌یافته", office: institute, service: serviceIds[0] },
+      { id: separateOrder, title: "پروندهٔ تخصیص‌نیافته", office: institute, service: serviceIds[0] },
+      { id: outsideOrder, title: "پروندهٔ مؤسسهٔ دیگر", office: outsideInstitute, service: serviceIds[1] },
+    ].map((row) => ({
+      id: row.id, idempotencyKey: randomUUID(), studentUserId: id.student, serviceId: row.service,
+      instituteId: row.office, serviceTitleSnapshot: row.title, categorySnapshot: "consultation",
+      priceToman: 10_000, grossRials: 100_000, denaShareRials: 10_000, instituteShareRials: 90_000,
+      guardianConsentRequired: false, status: "awaiting_payment" as const,
+    })));
+  });
+
+  test.afterAll(async () => {
+    await db.delete(auditLogs).where(inArray(auditLogs.actorId, Object.values(id)));
+    await db.delete(counselingCaseAssignments).where(inArray(counselingCaseAssignments.orderId, [ownOrder, separateOrder, outsideOrder]));
+    await db.delete(instituteServiceOrders).where(inArray(instituteServiceOrders.id, [ownOrder, separateOrder, outsideOrder]));
+    await db.delete(instituteServiceCatalog).where(inArray(instituteServiceCatalog.id, serviceIds));
+    await db.delete(courseTeamMembers).where(eq(courseTeamMembers.courseId, courseId));
+    await db.delete(courses).where(eq(courses.id, courseId));
+    await db.delete(educatorInstituteAffiliations).where(inArray(educatorInstituteAffiliations.id, Object.values(affiliations)));
+    await db.delete(independentEducatorProfiles).where(inArray(independentEducatorProfiles.id, Object.values(profiles)));
+    await db.delete(roleApplications).where(eq(roleApplications.userId, id.manager));
+    await db.delete(verifiedEntities).where(inArray(verifiedEntities.id, [institute, outsideInstitute]));
+    await db.delete(user).where(inArray(user.id, Object.values(id)));
+  });
+
+  test("manager assignment is separate from eligibility and revokes case access immediately", async ({ browser, page }) => {
+    async function signIn(target: typeof page, key: Account) {
+      const signed = await serializeSignedCookie("better-auth.session_token", tokens[key], process.env.BETTER_AUTH_SECRET!);
+      await target.context().addCookies([{
+        name: "better-auth.session_token", value: signed.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+    }
+    const advisor = await browser.newContext();
+    const ordinary = await browser.newContext();
+    try {
+      await signIn(page, "manager");
+      const staffPage = await ordinary.newPage();
+      await signIn(staffPage, "legacy");
+      const advisorPage = await advisor.newPage();
+      await signIn(advisorPage, "first");
+      const orgCase = "/institute/service-orders";
+      await page.goto(origin + orgCase);
+      const card = page.getByRole("listitem").filter({ hasText: "پروندهٔ فقط مشاور تخصیص‌یافته" });
+      await card.getByRole("link", { name: "تخصیص مشاور" }).click();
+      await expect(page.getByRole("heading", { name: "تخصیص پروندهٔ مشاوره" })).toBeVisible();
+      const postAs = (target: typeof page, order: string, affiliationId: string | null, expectedAssignmentId: string | null = null) =>
+        target.request.post(origin + endpoint(order), { data: { affiliationId, expectedAssignmentId }, headers: { Origin: origin } });
+      expect((await postAs(staffPage, ownOrder, affiliations.first)).status()).toBe(404);
+      expect((await staffPage.goto(origin + managerPage(ownOrder)))?.status()).toBe(404);
+      expect((await postAs(page, outsideOrder, affiliations.foreign)).status()).toBe(404);
+      expect((await postAs(page, ownOrder, affiliations.foreign)).status()).toBe(404);
+      expect((await postAs(page, ownOrder, affiliations.manager)).status()).toBe(404);
+      expect((await postAs(page, ownOrder, affiliations.courseOnly)).status()).toBe(404);
+      await advisorPage.goto(origin + workbench);
+      await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
+
+      await page.getByLabel("تخصیص مشاور").selectOption(affiliations.first);
+      await page.getByRole("button", { name: "ذخیرهٔ تخصیص" }).click();
+      await expect(page.getByText("مشاور فعلی: مشاور اول")).toBeVisible();
+      const [old] = await db.select().from(counselingCaseAssignments).where(eq(counselingCaseAssignments.orderId, ownOrder));
+      expect((await postAs(page, ownOrder, affiliations.second)).status()).toBe(409);
+      await advisorPage.reload();
+      await expect(advisorPage.getByRole("heading", { name: "پروندهٔ فقط مشاور تخصیص‌یافته" })).toBeVisible();
+      await expect(advisorPage.getByText("پروندهٔ تخصیص‌نیافته", { exact: true })).toHaveCount(0);
+      await expect(advisorPage.getByText("پروندهٔ مؤسسهٔ دیگر", { exact: true })).toHaveCount(0);
+      expect(await advisorPage.locator("main").textContent()).not.toContain(id.student);
+      expect((await postAs(advisorPage, ownOrder, affiliations.first, old.id)).status()).toBe(404);
+      await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.userId, id.first));
+      await advisorPage.goto(origin + workbench);
+      await expect(advisorPage).toHaveURL(/\/login$/);
+      await db.update(memberships).set({ status: "active" }).where(eq(memberships.userId, id.first));
+
+      await page.getByLabel("تخصیص مشاور").selectOption(affiliations.second);
+      await page.getByRole("button", { name: "ذخیرهٔ تخصیص" }).click();
+      await expect(page.getByText("مشاور فعلی: مشاور دوم")).toBeVisible();
+      await advisorPage.goto(origin + workbench);
+      await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
+      await signIn(advisorPage, "second");
+      await advisorPage.goto(origin + workbench);
+      await expect(advisorPage.getByRole("heading", { name: "پروندهٔ فقط مشاور تخصیص‌یافته" })).toBeVisible();
+      await db.update(educatorInstituteAffiliations).set({ status: "revoked", endedAt: new Date() })
+        .where(eq(educatorInstituteAffiliations.id, affiliations.second));
+      await advisorPage.reload();
+      await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
+
+      const caseEvents = await db.select().from(auditLogs).where(eq(auditLogs.entityId, ownOrder));
+      expect(caseEvents.map(({ action }) => action).sort()).toEqual([
+        "institute.counseling_case.assigned", "institute.counseling_case.assigned",
+        "institute.counseling_case.assignment_ended",
+      ]);
+      await db.update(memberships).set({ status: "suspended" })
+        .where(and(eq(memberships.userId, id.manager), eq(memberships.role, "institute")));
+      expect((await page.goto(origin + managerPage(ownOrder)))?.status()).toBe(404);
+      expect((await postAs(page, ownOrder, null, old.id)).status()).toBe(404);
+      const [order] = await db.select({ paidAt: instituteServiceOrders.paidAt, status: instituteServiceOrders.status })
+        .from(instituteServiceOrders).where(eq(instituteServiceOrders.id, ownOrder));
+      expect(order).toEqual({ status: "awaiting_payment", paidAt: null });
+    } finally { await Promise.all([advisor.close(), ordinary.close()]); }
+  });
 });
