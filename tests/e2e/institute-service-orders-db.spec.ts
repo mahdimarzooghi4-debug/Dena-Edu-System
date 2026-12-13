@@ -1103,7 +1103,7 @@ test("book a named affiliated teacher, scope both views and cancel without openi
   try {
     await db.insert(user).values(Object.entries(ids).map(([name, id]) => ({ name, id, email: id + "@booking.example.test" })));
     await db.insert(verifiedEntities).values([tenant, otherTenant].map((id) => ({
-      id, role: "institute", name: "مؤسسه آزمایشی", evidenceReference: id, verifiedByUserId: ids.manager,
+      id, role: "institute" as const, name: "مؤسسه آزمایشی", evidenceReference: id, verifiedByUserId: ids.manager,
     })));
     await db.insert(memberships).values([
       { userId: ids.manager, role: "institute", instituteId: tenant },
