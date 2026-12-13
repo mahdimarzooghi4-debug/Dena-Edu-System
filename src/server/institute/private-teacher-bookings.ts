@@ -89,7 +89,7 @@ export async function schedulePrivateTeacher(actor: string, input: unknown, now 
       entityType: "SERVICE_ORDER", entityId: context.id,
     }));
     return created.id;
-  });
+  }, { isolationLevel: "read committed" });
 }
 
 export async function cancelPrivateTeacher(actor: string, orderId: string, bookingId: string, now = new Date()) {

@@ -1202,11 +1202,14 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     const tomorrowLocal = new Date(Date.now() + 86_400_000 + 210 * 60_000).toISOString().slice(0, 16);
     const input = { orderId, affiliationId, localTime: tomorrowLocal, durationMinutes: 30 };
     await expect(schedulePrivateTeacher(ids.manager, input)).rejects.toMatchObject({ code: "unavailable" });
-    await db.update(instituteServiceOrders).set({ status: "paid", paidAt: new Date() }).where(eq(instituteServiceOrders.id, orderId));
+    const paidAt = new Date();
+    await db.update(instituteServiceOrders).set({ status: "paid", paidAt }).where(eq(instituteServiceOrders.id, orderId));
     await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: "booking-grant-" + orderId, eventType: "grant", seconds: 3600 });
     await expect(schedulePrivateTeacher(ids.outsider, input)).rejects.toMatchObject({ code: "unavailable" });
     await expect(schedulePrivateTeacher(ids.manager, { ...input, affiliationId: randomUUID() })).rejects.toMatchObject({ code: "unavailable" });
     await expect(schedulePrivateTeacher(ids.manager, { ...input, durationMinutes: 61 })).rejects.toMatchObject({ code: "unavailable" });
+    const nearExpiry = new Date(+paidAt + 30 * 86_400_000 + (210 - 10) * 60_000).toISOString().slice(0, 16);
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, localTime: nearExpiry })).rejects.toMatchObject({ code: "unavailable" });
     const workspace = await getPrivateTeacherInstituteWorkspace(ids.manager);
     expect(workspace.orders.map((record) => record.id)).toContain(orderId);
     expect(workspace.teachers.map((teacher) => teacher.id)).toContain(affiliationId);
