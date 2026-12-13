@@ -20,6 +20,7 @@
     "test:ai:dataset": "node --test scripts/build-dena-ai-candidate.test.mjs scripts/admit-dena-ai-training.test.mjs",
     "ai:training:admit": "node scripts/admit-dena-ai-training.mjs",
     "check:release-config": "node scripts/release-preflight.mjs",
+    "admin:bootstrap:first": "node scripts/bootstrap-first-admin.mjs",
     "worker:livekit-quota": "node scripts/livekit-quota-worker.mjs",
     "build:asr-worker": "tsc -p tsconfig.asr-worker.json",
     "worker:asr": "node build/asr-worker/workers/asr-worker.js",

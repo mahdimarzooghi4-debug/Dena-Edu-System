@@ -22,6 +22,7 @@ export type AuditEntityType =
   | "EDUCATOR_AFFILIATION";
 
 export const auditActions = [
+  "admin.bootstrap.created",
   "role_application.approved",
   "role_application.rejected",
   "course.supervision.requested",
