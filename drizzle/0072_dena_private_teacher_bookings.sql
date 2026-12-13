@@ -18,9 +18,9 @@ ALTER TABLE dena_institute_service_orders ADD CONSTRAINT dena_institute_service_
 --> statement-breakpoint
 CREATE TABLE dena_private_teacher_bookings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  order_id uuid NOT NULL REFERENCES dena_institute_service_orders (id) ON DELETE RESTRICT,
-  affiliation_id uuid NOT NULL REFERENCES dena_educator_institute_affiliations (id) ON DELETE RESTRICT,
-  educator_profile_id uuid NOT NULL REFERENCES dena_independent_educator_profiles (id) ON DELETE RESTRICT,
+  order_id uuid NOT NULL CONSTRAINT dena_private_teacher_booking_order_fk REFERENCES dena_institute_service_orders (id) ON DELETE RESTRICT,
+  affiliation_id uuid NOT NULL CONSTRAINT dena_private_teacher_booking_affiliation_fk REFERENCES dena_educator_institute_affiliations (id) ON DELETE RESTRICT,
+  educator_profile_id uuid NOT NULL CONSTRAINT dena_private_teacher_booking_educator_fk REFERENCES dena_independent_educator_profiles (id) ON DELETE RESTRICT,
   scheduled_at timestamptz NOT NULL,
   cancelled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()

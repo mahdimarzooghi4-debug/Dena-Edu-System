@@ -2382,13 +2382,16 @@ export const serviceOrderAttachments = pgTable("dena_service_order_attachments",
 /** A named appointment is not a LiveKit call, payment, or consumption event. */
 export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
   id: uuid("id").primaryKey().defaultRandom(),
-  orderId: uuid("order_id").notNull().references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
-  affiliationId: uuid("affiliation_id").notNull().references(() => educatorInstituteAffiliations.id, { onDelete: "restrict" }),
-  educatorProfileId: uuid("educator_profile_id").notNull().references(() => independentEducatorProfiles.id, { onDelete: "restrict" }),
+  orderId: uuid("order_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  educatorProfileId: uuid("educator_profile_id").notNull(),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
+  foreignKey({ columns: [table.orderId], foreignColumns: [instituteServiceOrders.id], name: "dena_private_teacher_booking_order_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.affiliationId], foreignColumns: [educatorInstituteAffiliations.id], name: "dena_private_teacher_booking_affiliation_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.educatorProfileId], foreignColumns: [independentEducatorProfiles.id], name: "dena_private_teacher_booking_educator_fk" }).onDelete("restrict"),
   uniqueIndex("dena_private_teacher_booking_order_open_uidx").on(table.orderId).where(sql`${table.cancelledAt} IS NULL`),
   uniqueIndex("dena_private_teacher_booking_educator_slot_uidx").on(table.educatorProfileId, table.scheduledAt)
     .where(sql`${table.cancelledAt} IS NULL`),
