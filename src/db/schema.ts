@@ -2378,3 +2378,19 @@ export const serviceOrderAttachments = pgTable("dena_service_order_attachments",
     OR (status IN ('ready', 'rejected') AND scanned_at IS NOT NULL)
   `),
 ]);
+
+export const denaEliteIntake = pgTable("dena_elite_intake", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studentUserId: uuid("student_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["submitted", "reviewed"] }).notNull().default("submitted"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("dena_elite_intake_student_uidx").on(table.studentUserId),
+  index("dena_elite_intake_queue_idx").on(table.status, table.submittedAt, table.id),
+  check("dena_elite_intake_state_ck", sql`
+    (${table.status} = 'submitted' AND ${table.reviewedAt} IS NULL AND ${table.reviewedBy} IS NULL)
+    OR (${table.status} = 'reviewed' AND ${table.reviewedAt} IS NOT NULL AND ${table.reviewedBy} IS NOT NULL
+        AND ${table.reviewedBy} <> ${table.studentUserId} AND ${table.reviewedAt} >= ${table.submittedAt})`),
+]);

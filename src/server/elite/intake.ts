@@ -1,0 +1,71 @@
+import { and, asc, eq, exists, sql } from "drizzle-orm";
+import { getDb } from "@/db";
+import { denaEliteIntake, memberships } from "@/db/schema";
+
+export const eliteIntakeEnabled = () => process.env.DENA_ELITE_INTAKE_ENABLED === "1";
+
+export class EliteIntakeError extends Error {
+  constructor(readonly status: 403 | 404 | 409) { super("Elite intake unavailable"); }
+}
+
+const ownProjection = {
+  id: denaEliteIntake.id, status: denaEliteIntake.status, submittedAt: denaEliteIntake.submittedAt,
+  reviewedAt: denaEliteIntake.reviewedAt,
+};
+
+export async function getOwnEliteIntake(studentId: string) {
+  const db = getDb();
+  const authorized = db.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.userId, studentId), eq(memberships.role, "student"),
+      eq(memberships.status, "active")));
+  const [record] = await db.select(ownProjection).from(denaEliteIntake)
+    .where(and(eq(denaEliteIntake.studentUserId, studentId), exists(authorized))).limit(1);
+  return record ?? null;
+}
+
+export async function submitEliteIntake(studentId: string) {
+  return getDb().transaction(async (tx) => {
+    const [active] = await tx.select({ id: memberships.id }).from(memberships)
+      .where(and(eq(memberships.userId, studentId), eq(memberships.role, "student"),
+        eq(memberships.status, "active"))).limit(1).for("share");
+    if (!active) throw new EliteIntakeError(403);
+    const [created] = await tx.insert(denaEliteIntake).values({ studentUserId: studentId })
+      .onConflictDoNothing({ target: denaEliteIntake.studentUserId }).returning(ownProjection);
+    if (created) return { application: created, created: true };
+    const [existing] = await tx.select(ownProjection).from(denaEliteIntake)
+      .where(eq(denaEliteIntake.studentUserId, studentId)).limit(1);
+    if (!existing) throw new EliteIntakeError(409);
+    return { application: existing, created: false };
+  });
+}
+
+export async function listPendingEliteIntake(reviewerId: string) {
+  const db = getDb();
+  const authorized = db.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.userId, reviewerId), eq(memberships.role, "admin"),
+      eq(memberships.status, "active")));
+  return db.select({ id: denaEliteIntake.id, submittedAt: denaEliteIntake.submittedAt })
+    .from(denaEliteIntake).where(and(eq(denaEliteIntake.status, "submitted"), exists(authorized)))
+    .orderBy(asc(denaEliteIntake.submittedAt), asc(denaEliteIntake.id)).limit(50);
+}
+
+export async function reviewEliteIntake(reviewerId: string, applicationId: string) {
+  return getDb().transaction(async (tx) => {
+    const [active] = await tx.select({ id: memberships.id }).from(memberships)
+      .where(and(eq(memberships.userId, reviewerId), eq(memberships.role, "admin"),
+        eq(memberships.status, "active"))).limit(1).for("share");
+    if (!active) throw new EliteIntakeError(403);
+    const [application] = await tx.select().from(denaEliteIntake)
+      .where(eq(denaEliteIntake.id, applicationId)).limit(1).for("update");
+    if (!application) throw new EliteIntakeError(404);
+    if (application.studentUserId === reviewerId) throw new EliteIntakeError(403);
+    if (application.status !== "submitted") throw new EliteIntakeError(409);
+    const [student] = await tx.select({ id: memberships.id }).from(memberships)
+      .where(and(eq(memberships.userId, application.studentUserId), eq(memberships.role, "student"),
+        eq(memberships.status, "active"))).limit(1).for("share");
+    if (!student) throw new EliteIntakeError(409);
+    await tx.update(denaEliteIntake).set({
+      status: "reviewed", reviewedBy: reviewerId, reviewedAt: sql`greatest(now(), ${denaEliteIntake.submittedAt})`,
+    }).where(eq(denaEliteIntake.id, applicationId));
+  });
+}

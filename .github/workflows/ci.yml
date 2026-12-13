@@ -80,6 +80,8 @@ jobs:
       DENA_LIVEKIT_ROOM_CONTROL_ENABLED: "0"
       DENA_LIVEKIT_QUOTA_SWEEP_URL: https://calls.example.test/api/internal/livekit-quota/sweep
       DENA_DB_INTEGRATION: "1"
+      # Only the disposable authentication shard exercises the club intake pilot.
+      DENA_ELITE_INTAKE_ENABLED: ${{ matrix.shard == 'auth' && '1' || '0' }}
       DENA_SMS_ENABLED: "1"
       DENA_MEDIA_ENABLED: "1"
       DENA_INGEST_ENABLED: "1"
