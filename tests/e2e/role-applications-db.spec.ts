@@ -84,6 +84,31 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     await db.delete(user).where(inArray(user.id, Object.values(ids)));
   });
 
+
+  test("admin browser landing is reachable only by the active administrator", async ({ page }) => {
+    const heading = page.getByRole("heading", { name: "نمای کلی فضای مدیریتی" });
+    await page.goto("http://localhost:3000/admin");
+    await expect(page).toHaveURL(/\/login(?:\?|$)/);
+
+    const setSession = async (as: keyof typeof token) => {
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", token[as], process.env.BETTER_AUTH_SECRET!,
+      );
+      await page.context().addCookies([{
+        name: "better-auth.session_token",
+        value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+    };
+
+    await setSession("outsider");
+    await page.goto("http://localhost:3000/admin");
+    await expect(heading).toHaveCount(0);
+    await setSession("reviewer");
+    await page.goto("http://localhost:3000/admin");
+    await expect(heading).toBeVisible();
+  });
+
   test("anonymous and student cannot review; applicant cannot select admin or scope", async () => {
     const anonymous = await client();
     expect((await anonymous.get("/api/admin/role-applications")).status()).toBe(401);
