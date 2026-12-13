@@ -2,7 +2,9 @@
 
 This implementation only registers one review request per active authenticated
 student and allows an active Dena admin to mark it reviewed (not their own).
-Students can only see the reference and status of their own request. The
+Students can only see the reference and status of their own request.
+Suspended applicants and the reviewer's own application stay out of that
+reviewer's queue. The
 database stores no new profile, identity document, score, or free-text data.
 The review record captures actor and time; it does not grant membership,
 eligibility, funds, notifications, or access roles. The two preview experiences

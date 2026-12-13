@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, sql } from "drizzle-orm";
+import { and, asc, eq, exists, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { denaEliteIntake, memberships } from "@/db/schema";
 
@@ -44,8 +44,12 @@ export async function listPendingEliteIntake(reviewerId: string) {
   const authorized = db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, reviewerId), eq(memberships.role, "admin"),
       eq(memberships.status, "active")));
+  const activeApplicant = db.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.userId, denaEliteIntake.studentUserId), eq(memberships.role, "student"),
+      eq(memberships.status, "active")));
   return db.select({ id: denaEliteIntake.id, submittedAt: denaEliteIntake.submittedAt })
-    .from(denaEliteIntake).where(and(eq(denaEliteIntake.status, "submitted"), exists(authorized)))
+    .from(denaEliteIntake).where(and(eq(denaEliteIntake.status, "submitted"),
+      ne(denaEliteIntake.studentUserId, reviewerId), exists(authorized), exists(activeApplicant)))
     .orderBy(asc(denaEliteIntake.submittedAt), asc(denaEliteIntake.id)).limit(50);
 }
 
