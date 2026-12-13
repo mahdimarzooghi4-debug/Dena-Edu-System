@@ -1,8 +1,8 @@
-\\set ON_ERROR_STOP on
-\\getenv app_role DENA_APP_DB_USER
-\\getenv owner_role POSTGRES_USER
+\set ON_ERROR_STOP on
+\getenv app_role DENA_APP_DB_USER
+\getenv owner_role POSTGRES_USER
 
-GRANT CONNECT ON DATABASE dena TO :"app_role";
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'app_role') \gexec
 GRANT USAGE ON SCHEMA public TO :"app_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_role";
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO :"app_role";

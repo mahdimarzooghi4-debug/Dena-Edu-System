@@ -67,7 +67,7 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 4. پس از restore، اسکریپت مجوزدهی را روی جدول‌های بازیابی‌شده نیز اجرا کنید تا نقش برنامه فقط DML لازم را داشته باشد: `docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U dena_owner -d dena -f /docker-entrypoint-initdb.d/02-grant-app-access.sql`. سپس مهاجرت را از سرویس `migrate` با کاربر مالک اجرا کنید، سلامت `/api/health/ready` را بررسی کنید و تست ورود و عملیات مهم را با حساب Stage انجام دهید.
 5. پس از آماده‌شدن دامنهٔ Production، DNS را تغییر دهید. Render و snapshot آن را تا پایان دورهٔ اطمینان نگه دارید تا rollback ممکن باشد؛ پس از تغییر DNS هر دو دیتابیس هم‌زمان قابل نوشتن نباشند.
 
-دستور restore دقیق باید بر اساس نسخهٔ PostgreSQL، schema و نوع دسترسی دیتابیس مبدأ در پنجرهٔ انتقال نهایی شود. این راهنما هنوز به هیچ Render service یا VPS وصل نشده و هیچ داده‌ای را کپی/حذف نکرده است.
+دستور restore دقیق باید بر اساس نسخهٔ PostgreSQL، schema و نوع دسترسی دیتابیس مبدأ در پنجرهٔ انتقال نهایی شود. این راهنما هنوز به هیچ Render service یا VPS وصل نشده و هیچ داده‌ای را کپی/حذف نکرده است. تنظیمات role جداگانه فقط پس از restore آزمایشی و تأیید مالکیت جدول‌ها، ACLها و اتصال role محدود برنامه قابل استفاده است.
 
 پس از استقرار و آزمون LiveKit، `DENA_LIVEKIT_ENABLED=1` و `DENA_LIVEKIT_ROOM_CONTROL_ENABLED=1` را در `app.env` قرار دهید و worker را با `docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile livekit up -d livekit-quota-worker` اجرا کنید. تا پیش از آماده‌شدن webhook، سرور رسانه و تست تماس از دو شبکه، این flagها را روشن نکنید.
 
