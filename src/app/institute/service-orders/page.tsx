@@ -14,6 +14,8 @@ import {
 } from "../../../server/institute/service-orders";
 import { formatServiceDuration } from "../../../server/institute/service-time-format";
 
+import { counselingCasesEnabled, counselingManagerPageScope } from "@/server/institute/counseling-cases";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "درخواست‌های خدمات | دنا", robots: { index: false, follow: false } };
@@ -62,6 +64,9 @@ export default async function InstituteServiceOrdersPage({
     listServiceRefunds(actor.userId, "institute"),
   ]);
   if (!result.institutes.length) notFound();
+  const counselingEnabled = counselingCasesEnabled();
+  const managedCounselingCases = counselingEnabled
+    ? await counselingManagerPageScope(actor.userId, result.orders.map(({ id }) => id)) : null;
 
   const ordersHref = (next?: string) => {
     const query = new URLSearchParams();
@@ -97,6 +102,7 @@ export default async function InstituteServiceOrdersPage({
     </section>
     <section aria-labelledby="service-order-queue" className="space-y-4">
     <h2 id="service-order-queue" className="text-lg font-extrabold text-dena-deep">صف درخواست‌های خدمات</h2>
+    {counselingEnabled && !managedCounselingCases && <p className="text-sm text-dena-muted">تخصیص مشاور برای این حساب فعال نیست؛ این اختیار فقط برای مدیر تأییدشدهٔ مؤسسه در دسترس است.</p>}
     <form action="/institute/service-orders" method="get" className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1 text-sm font-bold">
         <label htmlFor="service-queue-category">نوع خدمت</label>
@@ -127,6 +133,8 @@ export default async function InstituteServiceOrdersPage({
               <h3 className="mt-2 text-lg font-extrabold text-dena-deep">{order.title}</h3></div>
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${statusClass[order.status]}`}>{statusLabel[order.status]}</span>
           </div>
+          {managedCounselingCases?.has(order.id) &&
+            <Link href={`/institute/service-orders/${order.id}/counseling`} className="inline-flex min-h-11 items-center text-sm font-bold text-dena-brand">تخصیص مشاور</Link>}
           <dl className="grid gap-3 rounded-xl bg-dena-bg p-4 text-sm">
             <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">قیمت زمان ثبت درخواست</dt><dd className="font-bold text-dena-deep">{order.priceToman.toLocaleString("fa-IR")} تومان</dd></div>
             <div className="flex flex-wrap justify-between gap-3"><dt className="text-dena-muted">رضایت سرپرست</dt><dd className="font-bold text-dena-deep">{!order.guardianConsentRequired ? "در تعریف خدمت الزامی نیست" : order.guardianConsentConfirmedAt ? "تأیید مؤسسه ثبت شده" : "در انتظار تأیید مؤسسه"}</dd></div>
