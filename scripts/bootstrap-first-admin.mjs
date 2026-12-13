@@ -34,7 +34,7 @@ function readConfig() {
   if (!approvalPattern.test(approvalReference)) {
     throw new Error("invalid_approval_reference");
   }
-  return { databaseUrl, ca, operatorId, targetUserId };
+  return { databaseUrl, ca, operatorId, targetUserId, approvalReference };
 }
 
 async function main() {
@@ -91,7 +91,7 @@ async function main() {
       `;
     });
 
-    process.stdout.write("First admin bootstrap completed. Record the approved change reference in the restricted operations log.\n");
+    process.stdout.write(`First admin bootstrap completed. Approved change reference: ${config.approvalReference}\n`);
   } finally {
     await sql.end({ timeout: 5 });
   }
