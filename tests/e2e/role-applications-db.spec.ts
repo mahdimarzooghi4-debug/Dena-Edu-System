@@ -87,7 +87,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
 
   test("admin browser landing is reachable only by the active administrator", async ({ page }) => {
     const heading = page.getByRole("heading", { name: "نمای کلی فضای مدیریتی" });
-    await page.goto("/admin");
+    await page.goto("http://localhost:3000/admin");
     await expect(page).toHaveURL(/\/login(?:\?|$)/);
 
     const setSession = async (as: keyof typeof token) => {
@@ -97,15 +97,15 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
       await page.context().addCookies([{
         name: "better-auth.session_token",
         value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
-        url: "http://localhost:3000",
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
       }]);
     };
 
     await setSession("outsider");
-    await page.goto("/admin");
+    await page.goto("http://localhost:3000/admin");
     await expect(heading).toHaveCount(0);
     await setSession("reviewer");
-    await page.goto("/admin");
+    await page.goto("http://localhost:3000/admin");
     await expect(heading).toBeVisible();
   });
 

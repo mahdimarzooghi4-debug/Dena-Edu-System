@@ -93,7 +93,7 @@ test.describe("provider collaboration withdrawal", () => {
     const path = collaborationPath(collaborationId);
 
     const detail = `/provider/collaborations/${collaborationId}`;
-    await page.goto(detail);
+    await page.goto("http://localhost:3000" + detail);
     await expect(page).toHaveURL(/\/login(?:\?|$)/);
     const setSession = async (as: keyof typeof tokens) => {
       const signed = await serializeSignedCookie(
@@ -102,18 +102,18 @@ test.describe("provider collaboration withdrawal", () => {
       await page.context().addCookies([{
         name: "better-auth.session_token",
         value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
-        url: "http://localhost:3000",
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
       }]);
     };
     await setSession("institute");
-    await page.goto(detail);
+    await page.goto("http://localhost:3000" + detail);
     await expect(page.getByRole("heading", { name: "وضعیت درخواست همکاری" })).toHaveCount(0);
     await expect(page.getByText("withdrawal institute", { exact: false })).toHaveCount(0);
 
     await setSession("provider");
-    await page.goto("/provider");
+    await page.goto("http://localhost:3000/provider");
     await page.locator(`a[href="${detail}"]`).click();
-    await expect(page).toHaveURL(detail);
+    await expect(page).toHaveURL("http://localhost:3000" + detail);
     await expect(page.getByRole("heading", { name: "وضعیت درخواست همکاری" })).toBeVisible();
     await expect(page.getByText("withdrawal institute", { exact: false })).toBeVisible();
 
