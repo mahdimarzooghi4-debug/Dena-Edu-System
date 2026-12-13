@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "خدمات مؤسسه | دنا", robots: { index: false, follow: false } };
 
 const categoryLabel: Record<string, string> = {
+  private_tutoring: "تدریس خصوصی",
   consultation: "مشاوره", career_guidance: "انتخاب رشته و مسیر شغلی",
   assessment: "ارزیابی آموزشی", support: "پشتیبانی آموزشی", other: "سایر خدمات",
 };
@@ -27,6 +28,7 @@ export default async function InstituteServicesPage() {
   return <main id="main-content" dir="rtl" className="min-h-screen bg-[#f8f7fc]">
     <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-4 border-b border-dena-border bg-white px-5 py-4 md:px-8">
       <h1 className="text-xl font-extrabold text-dena-deep">کاتالوگ خدمات مؤسسه</h1>
+      <Link href="/institute/private-teacher-bookings" className="font-bold text-dena-brand">نوبت‌های تدریس خصوصی</Link>
       <Link href="/account" className="rounded-lg border border-dena-border bg-dena-bg px-4 py-2 text-sm font-bold text-dena-brand">حساب من</Link>
     </header>
     <div className="space-y-6 p-5 md:p-8">

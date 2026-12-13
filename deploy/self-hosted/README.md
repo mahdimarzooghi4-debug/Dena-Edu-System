@@ -2,6 +2,8 @@
 
 این بسته، برنامهٔ Next.js، PostgreSQL با TLS داخلی، اجرای migration، reverse proxy با TLS عمومی و worker تماس را روی Docker Compose آماده می‌کند. هیچ داده‌ای از Render حذف یا جابه‌جا نمی‌شود تا سرور مقصد آماده و بررسی شود. LiveKit از راهنمای مستقل [`../livekit/README.md`](../livekit/README.md) نصب می‌شود؛ برای رسانهٔ زنده، سرور/شبکه باید UDP عمومی داشته باشد.
 
+برای سرویس اختیاری معلم Qwen، [راهنمای پایلوتِ شبکهٔ داخلی](QWEN_PILOT.md) را ببینید. پیش‌فرض دنا بدون سرویس مدل نصب می‌شود.
+
 ## سرور پایلوت
 
 - Linux x86_64 با دسترسی root، Docker Engine و Docker Compose v2.
