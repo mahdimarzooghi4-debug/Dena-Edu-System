@@ -512,6 +512,13 @@
       "when": 1793973069125,
       "tag": "0074_dena_elite_membership_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1793973069126,
+      "tag": "0075_dena_private_teacher_duration",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,7 @@ export default async function StudentServiceOrderDetailPage({ params }: { params
         <h2 className="font-extrabold">نوبت تدریس خصوصی</h2>
         <p>معلم: {privateAppointment.teacherName}</p>
         <p>زمان تهران: {date(privateAppointment.scheduledAt)}</p>
+        <p>{privateAppointment.durationMinutes === null ? "مدت ثبت نشده" : "مدت: " + privateAppointment.durationMinutes.toLocaleString("fa-IR") + " دقیقه"}</p>
         <p className="text-sm text-dena-muted">این نوبت هنوز امکان ورود به تماس تصویری ندارد.</p>
       </Card>}
       <Link href="/student/services/orders" className="text-sm font-bold text-dena-brand hover:underline">بازگشت به درخواست‌های من</Link>

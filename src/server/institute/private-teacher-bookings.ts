@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
@@ -10,6 +10,7 @@ import type { FinancialJournalTransaction } from "@/server/finance/ledger";
 
 export const privateBookingInput = z.object({
   orderId: z.uuid(), affiliationId: z.uuid(), localTime: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+  durationMinutes: z.number().int().min(1).max(100_000),
 }).strict();
 
 export class PrivateTeacherBookingError extends Error {
@@ -46,14 +47,15 @@ async function member(tx: FinancialJournalTransaction, actor: string, instituteI
 export async function schedulePrivateTeacher(actor: string, input: unknown, now = new Date()) {
   const parsed = privateBookingInput.parse(input);
   const at = bookingTimeTehran(parsed.localTime, now);
+  const end = new Date(Number(at) + parsed.durationMinutes * 60_000);
   return getDb().transaction(async (tx) => {
     const [context] = await tx.select().from(order).where(and(eq(order.id, parsed.orderId),
       eq(order.categorySnapshot, "private_tutoring"))).limit(1).for("update");
     if (!context) throw new PrivateTeacherBookingError("unavailable");
     await member(tx, actor, context.instituteId);
-    if (context.status !== "paid" || !ready(context, at)) throw new PrivateTeacherBookingError("unavailable");
+    if (context.status !== "paid" || !ready(context, end)) throw new PrivateTeacherBookingError("unavailable");
     const [balance] = await tx.select({ seconds: sql<number>`coalesce(sum(case when ${serviceTimeLedger.eventType} = 'grant' then ${serviceTimeLedger.seconds} else -${serviceTimeLedger.seconds} end), 0)::int` }).from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, context.id));
-    if (!balance || balance.seconds <= 0) throw new PrivateTeacherBookingError("unavailable");
+    if (!balance || balance.seconds < parsed.durationMinutes * 60) throw new PrivateTeacherBookingError("unavailable");
     const [teacher] = await tx.select({ id: affiliation.id, profileId: educator.id })
       .from(affiliation).innerJoin(educator, eq(educator.id, affiliation.educatorProfileId))
       .innerJoin(memberships, and(eq(memberships.userId, educator.userId), eq(memberships.status, "active"), eq(memberships.role, "student")))
@@ -61,11 +63,25 @@ export async function schedulePrivateTeacher(actor: string, input: unknown, now 
         eq(affiliation.status, "approved"), sql`${educator.userId} <> ${context.studentUserId}`))
       .limit(1).for("share", { of: [affiliation, memberships] });
     if (!teacher) throw new PrivateTeacherBookingError("unavailable");
+    // All appointments for this educator serialize across institute scopes.
+    // The overlap SELECT is a separate statement after the transaction lock.
+    // Conflicting records are never returned to the calling institute.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"dena-private-teacher-booking-v1:" + teacher.profileId}, 0))`);
     const [current] = await tx.select().from(booking).where(and(eq(booking.orderId, context.id), isNull(booking.cancelledAt))).limit(1);
-    if (current?.affiliationId === teacher.id && Number(current.scheduledAt) === Number(at)) return current.id;
+    if (current?.affiliationId === teacher.id && Number(current.scheduledAt) === Number(at) && current.durationMinutes === parsed.durationMinutes) return current.id;
     if (current) throw new PrivateTeacherBookingError("busy");
+    const [overlap] = await tx.select({ id: booking.id }).from(booking).where(and(
+      eq(booking.educatorProfileId, teacher.profileId), isNull(booking.cancelledAt), lt(booking.scheduledAt, end),
+      or(
+        // Historical appointments have no known duration: do not infer one or
+        // book across an outstanding legacy start. Past legacy starts do not block.
+        and(isNull(booking.durationMinutes), gte(booking.scheduledAt, now)),
+        sql`${booking.scheduledAt} + (${booking.durationMinutes} * interval '1 minute') > ${at.toISOString()}::timestamptz`,
+      ),
+    )).limit(1);
+    if (overlap) throw new PrivateTeacherBookingError("busy");
     const [created] = await tx.insert(booking).values({
-      orderId: context.id, affiliationId: teacher.id, educatorProfileId: teacher.profileId, scheduledAt: at,
+      orderId: context.id, affiliationId: teacher.id, educatorProfileId: teacher.profileId, scheduledAt: at, durationMinutes: parsed.durationMinutes,
     }).onConflictDoNothing().returning({ id: booking.id });
     if (!created) throw new PrivateTeacherBookingError("busy");
     await tx.insert(auditLogs).values(auditLogRecord({
@@ -106,7 +122,7 @@ export async function getPrivateTeacherInstituteWorkspace(actor: string) {
       eq(memberships.status, "active"), eq(verifiedEntities.role, "institute")));
   const orders = await db.select({
     id: order.id, instituteId: order.instituteId, serviceTitle: order.serviceTitleSnapshot,
-    createdAt: order.createdAt, bookingId: booking.id, scheduledAt: booking.scheduledAt, teacherName: educator.displayName,
+    createdAt: order.createdAt, bookingId: booking.id, scheduledAt: booking.scheduledAt, durationMinutes: booking.durationMinutes, teacherName: educator.displayName,
     affiliationStatus: affiliation.status,
   }).from(order).leftJoin(booking, and(eq(booking.orderId, order.id), isNull(booking.cancelledAt)))
     .leftJoin(affiliation, and(eq(affiliation.id, booking.affiliationId), eq(affiliation.instituteId, order.instituteId)))
@@ -126,7 +142,7 @@ export async function getPrivateTeacherInstituteWorkspace(actor: string) {
 export async function getPrivateTeacherAppointments(actor: string) {
   const db = getDb();
   return db.select({
-    id: booking.id, scheduledAt: booking.scheduledAt, serviceTitle: order.serviceTitleSnapshot,
+    id: booking.id, scheduledAt: booking.scheduledAt, durationMinutes: booking.durationMinutes, serviceTitle: order.serviceTitleSnapshot,
   }).from(booking).innerJoin(order, eq(booking.orderId, order.id))
     .innerJoin(affiliation, and(eq(booking.affiliationId, affiliation.id), eq(affiliation.instituteId, order.instituteId),
       eq(affiliation.educatorProfileId, booking.educatorProfileId)))
@@ -140,7 +156,7 @@ export async function getPrivateTeacherAppointments(actor: string) {
 
 export async function getStudentPrivateTeacherAppointment(actor: string, orderId: string) {
   const [result] = await getDb().select({
-    id: booking.id, teacherName: educator.displayName, scheduledAt: booking.scheduledAt,
+    id: booking.id, teacherName: educator.displayName, scheduledAt: booking.scheduledAt, durationMinutes: booking.durationMinutes,
   }).from(booking).innerJoin(order, eq(booking.orderId, order.id))
     .innerJoin(affiliation, and(eq(booking.affiliationId, affiliation.id), eq(affiliation.instituteId, order.instituteId),
       eq(affiliation.educatorProfileId, booking.educatorProfileId)))
