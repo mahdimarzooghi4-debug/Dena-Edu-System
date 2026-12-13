@@ -1,0 +1,71 @@
+name: Self-hosted offline image bundle
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/self-hosted/**"
+      - ".github/workflows/self-hosted-offline.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate script and export committed release images
+        shell: bash
+        run: |
+          bash -n deploy/self-hosted/offline-images.sh
+          bash deploy/self-hosted/offline-images.sh pack "$GITHUB_SHA" "$RUNNER_TEMP/dena-offline"
+      - name: Reject untrusted checksum and then import verified images
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          trusted="$(sha256sum "$bundle/SHA256SUMS" | cut -d' ' -f1)"
+          if bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$(printf '%064d' 0)"; then
+            echo "Unsafe acceptance of unmatched checksum" >&2
+            exit 1
+          fi
+          docker image rm "dena-offline-web:$GITHUB_SHA" "dena-offline-migrate:$GITHUB_SHA" "dena-offline-postgres:$GITHUB_SHA" "dena-offline-caddy:$GITHUB_SHA"
+          bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$trusted"
+      - name: Validate imported installation files and no-pull Compose configuration
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          destination="$RUNNER_TEMP/dena-install-test"
+          mkdir "$destination"
+          tar -xzf "$bundle/install-files.tar.gz" -C "$destination"
+          cd "$destination"
+          dir=deploy/self-hosted
+          cp "$dir/app.env.example" "$dir/app.env"
+          cp "$dir/.env.example" "$dir/.env"
+          printf '\nDENA_OFFLINE_REVISION=%s\n' "$GITHUB_SHA" >> "$dir/.env"
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" config --format json > "$RUNNER_TEMP/dena-compose.json"
+          python3 - "$RUNNER_TEMP/dena-compose.json" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as file:
+              services = json.load(file)["services"]
+          for service, image in {"db":"postgres", "web":"web", "caddy":"caddy"}.items():
+              value = services[service]
+              assert value["image"] == f"dena-offline-{image}:{sys.argv[2]}"
+              assert value["pull_policy"] == "never"
+              assert value["platform"] == "linux/amd64"
+          assert any(v["target"] == "/etc/caddy/Caddyfile" and v["source"].endswith("Caddyfile.offline")
+                     for v in services["caddy"]["volumes"])
+          PY
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" --profile ops config --format json \
+            | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["migrate"]; assert v["pull_policy"] == "never"; assert v["image"] == f"dena-offline-migrate:{sys.argv[1]}"' "$GITHUB_SHA"
+          mkdir -p "$dir/secrets/edge"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' \
+            -keyout "$dir/secrets/edge/privkey.pem" -out "$dir/secrets/edge/fullchain.pem"
+          docker run --rm --pull=never --network=none --entrypoint caddy \
+            -e DENA_DOMAIN=dena.example.ir \
+            -v "$PWD/$dir/Caddyfile.offline:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/$dir/secrets/edge:/run/dena-edge-tls:ro" \
+            "dena-offline-caddy:$GITHUB_SHA" validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" create --no-build --pull never db web caddy

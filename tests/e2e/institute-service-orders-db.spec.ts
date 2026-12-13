@@ -15,6 +15,7 @@ import { captureInstituteServiceOrderPayment } from "../../src/server/finance/se
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
+import { inspectPrivateTeacherMediaEligibility } from "../../src/server/institute/private-teacher-media-preflight";
 import { getPrivateTeacherInstituteWorkspace, schedulePrivateTeacher } from "../../src/server/institute/private-teacher-bookings";
 import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
@@ -1225,6 +1226,27 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     const bookings = await db.select().from(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
     expect(bookings).toHaveLength(1);
     expect(bookings[0].durationMinutes).toBe(30);
+    const mediaStart = bookings[0].scheduledAt;
+    const mediaEnd = new Date(+mediaStart + 30 * 60_000);
+    const cursor = bookings[0].id;
+    const inspect = (actor: string, at = mediaStart) => inspectPrivateTeacherMediaEligibility(actor, cursor, at);
+    await expect(inspect(ids.student)).resolves.toMatchObject({ side: "student", endsAt: mediaEnd });
+    await expect(inspect(ids.teacher)).resolves.toMatchObject({ side: "assigned_educator", endsAt: mediaEnd });
+    await expect(inspect(ids.manager)).resolves.toBeNull();
+    await expect(inspect(ids.outsider)).resolves.toBeNull();
+    await expect(inspect(ids.student, new Date(+mediaStart - 1))).resolves.toBeNull();
+    await expect(inspect(ids.teacher, mediaEnd)).resolves.toBeNull();
+    await db.update(educatorInstituteAffiliations).set({ status: "revoked", endedAt: new Date() })
+      .where(eq(educatorInstituteAffiliations.id, affiliationId));
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
+    await expect(inspect(ids.student)).resolves.toBeNull();
+    await db.update(educatorInstituteAffiliations).set({ status: "approved", endedAt: null })
+      .where(eq(educatorInstituteAffiliations.id, affiliationId));
+    const consumptionKey = "booking-preflight-consume-" + orderId;
+    await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: consumptionKey,
+      eventType: "consume", seconds: 2000, serviceSessionId: randomUUID() });
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
+    await db.delete(serviceTimeLedger).where(eq(serviceTimeLedger.eventKey, consumptionKey));
     expect(await schedulePrivateTeacher(ids.manager, input)).toBe(bookings[0].id);
     expect(await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.serviceOrderId, orderId))).toEqual([]);
     await signAs("teacher");
@@ -1244,6 +1266,7 @@ test("book a named affiliated teacher, scope both views and cancel without openi
     await page.goto(path);
     await page.getByRole("button", { name: "لغو نوبت" }).click();
     await expect(page.getByRole("status")).toHaveText("نوبت لغو شد.");
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
     await signAs("teacher");
     await page.goto(workbench);
     await expect(page.getByText(serviceTitle)).toHaveCount(0);
