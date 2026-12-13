@@ -118,7 +118,15 @@ async function main() {
   }
 }
 
-main().catch(() => {
-  process.stderr.write("First admin bootstrap failed; no database details were written to the log. Check configuration and eligibility, then review the restricted operations record.\n");
+main().catch((error) => {
+  // Keep credentials, connection strings, SQL, and host details out of logs,
+  // while making the failure actionable for operators.
+  const rawReason = error && typeof error === "object" && "code" in error
+    ? String(error.code)
+    : error instanceof Error ? error.message : "unknown_error";
+  const reason = /^[A-Za-z0-9_]{1,48}$/.test(rawReason)
+    ? rawReason
+    : "operation_failed";
+  process.stderr.write(`First admin bootstrap failed (${reason}); no database details were written to the log. Check configuration and eligibility, then review the restricted operations record.\n`);
   process.exitCode = 1;
 });
