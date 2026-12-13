@@ -45,7 +45,12 @@ docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.
 
 ```sh
 docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml \
-  run --rm migrate npm run admin:bootstrap:first
+  run --rm \
+  -e DENA_ADMIN_BOOTSTRAP_CONFIRM \
+  -e DENA_ADMIN_OPERATOR_ID \
+  -e DENA_ADMIN_TARGET_USER_ID \
+  -e DENA_ADMIN_APPROVAL_REFERENCE \
+  migrate npm run admin:bootstrap:first
 ```
 
 فرمان بالا فقط وقتی متغیرهای `DENA_ADMIN_BOOTSTRAP_CONFIRM`، `DENA_ADMIN_OPERATOR_ID`، `DENA_ADMIN_TARGET_USER_ID` و `DENA_ADMIN_APPROVAL_REFERENCE` در محیط همان فرمان تنظیم شده باشند موفق می‌شود. ابزار در اولین رویداد bootstrap ممیزی یا هر عضویت مدیر قبلی، دوباره اجرا را رد می‌کند. اجرای موفق، مرجع تغییر را چاپ می‌کند؛ خروجی را در سامانهٔ محدود لاگ عملیات نگه دارید.
