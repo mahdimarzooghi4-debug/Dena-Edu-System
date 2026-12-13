@@ -74,6 +74,7 @@ export default async function StudentExamDetailsPage({
           <p className="whitespace-pre-wrap break-words text-sm leading-8 text-dena-muted">{exam.instructions}</p>
         </div>
         <p className="text-xs leading-6 text-dena-muted">
+          {exam.passingCorrectCount !== null && <>حدنصاب: {exam.passingCorrectCount.toLocaleString("fa-IR")} پاسخ درست.{" "}</>}
           پاسخ‌ها پس از تأیید ذخیره از سرور ثبت می‌شوند. با پایان زمان، پاسخ‌های ذخیره‌شده مبنای نتیجه هستند.
           {exam.attemptNumber !== null && <> تلاش {exam.attemptNumber.toLocaleString("fa-IR")} از {exam.attemptLimit.toLocaleString("fa-IR")}.</>}
         </p>

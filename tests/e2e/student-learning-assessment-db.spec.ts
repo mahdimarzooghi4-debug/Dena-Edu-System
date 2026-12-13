@@ -109,7 +109,7 @@ test.describe("student learning assessment lifecycle", () => {
         ownerType: "institute", ownerId: instituteId, bankId: instituteBankId,
         courseId, title: "آزمون مؤسسه", instructions: "آزمون آزمایشی",
         startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 30,
-        attemptLimit: 1, status: "published", createdByUserId: users.admin },
+        attemptLimit: 1, passingCorrectCount: 1, status: "published", createdByUserId: users.admin },
       { id: uiExamId, examType: "dena_coordinated",
         ownerType: "dena", ownerId: denaOwnerId, bankId: denaBankId,
         courseId: null, title: "آزمون رابط کاربری",
@@ -247,6 +247,7 @@ test.describe("student learning assessment lifecycle", () => {
     };
     let id: string | undefined;
     try {
+      expect((await post(institute, root, { ...input, passingCorrectCount: 2 })).status()).toBe(400);
       const created = await post(institute, root, input);
       expect(created.status()).toBe(201);
       id = (await created.json()).exam.id as string;
@@ -258,7 +259,7 @@ test.describe("student learning assessment lifecycle", () => {
       expect((await institute.put(path, { data: { ...changed, questionIds: [denaExamQuestionIds[0]] }, headers: origin })).status()).toBe(422);
       expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(200);
       const [edited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
-      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft" });
+      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft", passingCorrectCount: null });
       const snapshots = await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, id));
       expect(snapshots).toHaveLength(1);
       expect(snapshots[0].bankQuestionId).toBe(instituteExamQuestionId);
@@ -277,16 +278,22 @@ test.describe("student learning assessment lifecycle", () => {
       await expect(page.getByRole("checkbox", { name: /پرسش آزمون مؤسسه چیست/ })).toBeChecked();
       await expect(page.getByRole("button", { name: "ذخیره تغییرات آزمون" })).toBeDisabled();
       await page.getByLabel("عنوان آزمون").fill("ویرایش واقعی از مرورگر");
+      const threshold = page.getByLabel("حداقل پاسخ درست (اختیاری)");
+      await expect(threshold).toHaveValue("");
+      await threshold.fill("1");
       await page.getByRole("checkbox", { name: /تأیید می‌کنم نسخه/ }).check();
       const saved = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "PUT");
       await page.getByRole("button", { name: "ذخیره تغییرات آزمون" }).click();
       expect((await saved).status()).toBe(200);
       await expect(page).toHaveURL("http://localhost:3000/institute/exams/" + id);
       const [browserEdited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
-      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt) });
+      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt), passingCorrectCount: 1 });
+      await expect(page.getByText("حدنصاب: ۱ پاسخ درست")).toBeVisible();
       expect((await institute.patch(path, { data: { status: "published" }, headers: origin })).status()).toBe(200);
       expect((await institute.put(path, { data: { ...changed, startsAt: new Date(Date.now() - 60_000).toISOString() }, headers: origin })).status()).toBe(409);
       expect((await institute.put(path, { data: { ...changed, title: "ویرایش پیش از شروع" }, headers: origin })).status()).toBe(200);
+      const [legacyEdit] = await db.select({ threshold: assessmentExams.passingCorrectCount }).from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(legacyEdit.threshold).toBe(1);
       expect((await institute.put(root + "/" + instituteExamId, { data: changed, headers: origin })).status()).toBe(409);
       expect((await institute.put(root + "/" + denaExamId, { data: changed, headers: origin })).status()).toBe(409);
       expect((await institute.patch(path, { data: { status: "cancelled" }, headers: origin })).status()).toBe(200);
@@ -1062,6 +1069,7 @@ test.describe("student learning assessment lifecycle", () => {
     const submitted = await post(student, attemptPath, {});
     expect(submitted.status()).toBe(200);
     const result = await submitted.json();
+    expect(result).not.toHaveProperty("passingThreshold");
     expect(result).toMatchObject({
       id: attemptId, status: "submitted", correctCount: 1,
       totalPoints: 2, earnedPoints: 1,
@@ -2119,4 +2127,60 @@ test.describe("student learning assessment lifecycle", () => {
     expect(cancelledGrowthHtml).not.toContain(`/student/courses/${courseId}`);
     await other.dispose();
   });
+  test("institute exam freezes its explicit threshold per attempt and shows only the student's outcome", async ({ page }) => {
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", tokens.browserStudent, process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    const separator = cookie.indexOf("=");
+    await page.context().addCookies([{
+      name: cookie.slice(0, separator), value: cookie.slice(separator + 1), url: "http://localhost:3000",
+    }]);
+    const learner = await client("browserStudent");
+    const wrongLearner = await client("student");
+    const root = `/api/student/exams/${instituteExamId}/attempts`;
+    try {
+      await page.goto(`http://localhost:3000/student/exams/${instituteExamId}`);
+      await expect(page.getByText(/حدنصاب: ۱ پاسخ درست/)).toBeVisible();
+      const started = await post(learner, root, {});
+      expect(started.status()).toBe(201);
+      const { attemptId } = await started.json() as { attemptId: string };
+      const path = `${root}/${attemptId}`;
+      const [snapshot] = await db.select({ threshold: assessmentExamAttempts.passingCorrectCount })
+        .from(assessmentExamAttempts).where(eq(assessmentExamAttempts.id, attemptId));
+      expect(snapshot.threshold).toBe(1);
+      const active = await learner.get(path);
+      expect(active.status()).toBe(200);
+      const detail = await active.json() as { questions: Array<{ id: string }> };
+      expect(detail).not.toHaveProperty("passingThreshold");
+      expect(JSON.stringify(detail)).not.toContain("correctOption");
+      expect((await wrongLearner.get(path)).status()).toBe(404);
+      const saved = await learner.patch(`${path}/answers`, {
+        headers: { Origin: "http://localhost:3000" },
+        data: { answers: [{ questionId: detail.questions[0].id, selectedOption: 0 }] },
+      });
+      expect(saved.status()).toBe(200);
+      const submitted = await post(learner, path, {});
+      expect(submitted.status()).toBe(200);
+      expect(await submitted.json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: true } });
+      await page.goto(`http://localhost:3000/student/exams/${instituteExamId}/attempt/${attemptId}`);
+      await expect(page.getByText(/حدنصاب را کسب کردی/)).toBeVisible();
+      await expect(db.update(assessmentExamAttempts).set({ passingCorrectCount: null })
+        .where(eq(assessmentExamAttempts.id, attemptId))).rejects.toThrow();
+      expect(await (await learner.get(path)).json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: true } });
+
+      const wrongStart = await post(wrongLearner, root, {});
+      expect(wrongStart.status()).toBe(201);
+      const { attemptId: wrongId } = await wrongStart.json() as { attemptId: string };
+      const wrongPath = `${root}/${wrongId}`;
+      const wrongDetails = await (await wrongLearner.get(wrongPath)).json() as { questions: Array<{ id: string }> };
+      expect((await wrongLearner.patch(`${wrongPath}/answers`, {
+        headers: { Origin: "http://localhost:3000" },
+        data: { answers: [{ questionId: wrongDetails.questions[0].id, selectedOption: 1 }] },
+      })).status()).toBe(200);
+      const below = await post(wrongLearner, wrongPath, {});
+      expect(below.status()).toBe(200);
+      expect(await below.json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: false } });
+    } finally { await learner.dispose(); await wrongLearner.dispose(); }
+  });
+
 });
