@@ -293,6 +293,41 @@ test.describe("shared technical support tickets", () => {
     } finally { await operator.dispose(); }
   });
 
+  test("requester can see and mark older delivered support notifications", async ({ page }) => {
+    const ids = Array.from({ length: 12 }, () => randomUUID());
+    try {
+      await db.insert(technicalSupportNotifications).values(ids.map((id, index) => ({
+        id, ticketId, recipientUserId: users.requester, kind: "support_replied",
+        createdAt: new Date(Date.now() + (12 - index) * 1000),
+      })));
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens.requester, process.env.BETTER_AUTH_SECRET!,
+      );
+      const cookie = signed.split(";")[0];
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1),
+        url: "http://localhost:3000",
+      }]);
+      await page.goto("http://localhost:3000/support");
+      const notices = page.getByRole("list", { name: "فهرست اعلان‌های پشتیبانی" }).getByRole("listitem");
+      await expect(notices).toHaveCount(10);
+      await page.getByRole("button", { name: "نمایش اعلان‌های قدیمی‌تر" }).click();
+      const lastFixture = notices.nth(11);
+      await expect(lastFixture.getByRole("link")).toHaveAttribute("href", "/support/" + ticketId);
+      const markPath = "/api/support/notifications/" + ids[11];
+      const marked = page.waitForResponse((response) =>
+        response.url().endsWith(markPath) && response.request().method() === "PATCH");
+      await lastFixture.getByRole("button", { name: "خواندم" }).click();
+      expect((await marked).ok()).toBe(true);
+      await expect(lastFixture.getByRole("button", { name: "خواندم" })).toHaveCount(0);
+      const [stored] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, ids[11]));
+      expect(stored?.readAt).toBeInstanceOf(Date);
+    } finally {
+      await db.delete(technicalSupportNotifications).where(inArray(technicalSupportNotifications.id, ids));
+    }
+  });
+
   test("institute support uses own tickets and persisted notification read state", async ({ page }) => {
     const institute = await client("institute");
     const operator = await client("operator");

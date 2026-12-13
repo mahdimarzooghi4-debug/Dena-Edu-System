@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "../ui/button";
 
-type Category = "consultation" | "career_guidance" | "assessment" | "support" | "other";
+type Category = "consultation" | "career_guidance" | "assessment" | "support" | "other" | "private_tutoring";
 export type InstituteServiceFormRow = {
   id: string; instituteId: string; title: string; category: string;
   description: string; priceToman: number; includedMinutes: number | null;
@@ -15,7 +15,7 @@ export type InstituteServiceFormRow = {
 export type ServiceInstitute = { id: string; name: string };
 
 const categories: Array<[Category, string]> = [
-  ["consultation", "مشاوره"], ["career_guidance", "انتخاب رشته و مسیر شغلی"],
+  ["private_tutoring", "تدریس خصوصی"], ["consultation", "مشاوره"], ["career_guidance", "انتخاب رشته و مسیر شغلی"],
   ["assessment", "ارزیابی آموزشی"], ["support", "پشتیبانی آموزشی"], ["other", "سایر خدمات"],
 ];
 

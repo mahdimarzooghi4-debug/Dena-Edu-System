@@ -9,7 +9,7 @@ const safeText = (min: number, max: number) => z.string().trim().min(min).max(ma
   .refine((value) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value));
 const serviceFields = {
   title: safeText(3, 120),
-  category: z.enum(["consultation", "career_guidance", "assessment", "support", "other"]),
+  category: z.enum(["consultation", "career_guidance", "assessment", "support", "other", "private_tutoring"]),
   description: safeText(10, 2000),
   priceToman: z.number().int().min(1).max(1_000_000_000_000),
   includedMinutes: z.number().int().min(5).max(100_000).nullable(),

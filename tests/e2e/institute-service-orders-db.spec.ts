@@ -9,11 +9,14 @@ import {
   instituteServiceCalls, instituteServiceOrders, memberships, serviceCallFollowUps,
   serviceCallMediaEvents, serviceTimeLedger, serviceOrderMessages,
   serviceOrderAttachments, session, user, verifiedEntities,
+  educatorInstituteAffiliations, independentEducatorProfiles, privateTeacherBookings,
 } from "../../src/db/schema";
 import { captureInstituteServiceOrderPayment } from "../../src/server/finance/service-order-payments";
 import { endInstituteServiceCall, startInstituteServiceCall } from "../../src/server/institute/service-calls";
 import { recordInstituteServiceCallUsage } from "../../src/server/institute/service-call-usage";
 import { recordLiveKitPresenceEvent } from "../../src/server/institute/livekit-usage";
+import { inspectPrivateTeacherMediaEligibility } from "../../src/server/institute/private-teacher-media-preflight";
+import { getPrivateTeacherInstituteWorkspace, schedulePrivateTeacher } from "../../src/server/institute/private-teacher-bookings";
 import { getAdminCallReconciliation } from "../../src/server/admin/service-call-reconciliation";
 
 test.describe.configure({ mode: "serial" });
@@ -274,6 +277,73 @@ test.describe("institute service order guardian consent", () => {
     expect(noLongerPending.headers().location).toBe("/student/services/orders/" + orderId);
     await studentAfter.dispose();
     await institute.dispose();
+  });
+
+  test("pages and filters the scoped consultation and support queue in the browser", async ({ page }) => {
+    const foreignServiceId = randomUUID();
+    const foreignOrderId = randomUUID();
+    const fixtures = Array.from({ length: 32 }, (_, index) => ({
+      id: randomUUID(), idempotencyKey: randomUUID(), studentUserId: users.student,
+      serviceId: noConsentServiceId, instituteId, categorySnapshot: "support",
+      serviceTitleSnapshot: `درخواست پشتیبانی صف ${index}`, status: "cancelled" as const,
+      priceToman: 50_000, grossRials: 500_000, denaShareRials: 50_000, instituteShareRials: 450_000,
+      guardianConsentRequired: false,
+      // Identical timestamps deliberately exercise the UUID tie-break.
+      createdAt: new Date("2026-01-01T10:00:00Z"),
+    }));
+    try {
+      await db.insert(instituteServiceCatalog).values({
+        id: foreignServiceId, instituteId: otherInstituteId, createdByUserId: users.otherInstitute,
+        title: "پشتیبانی مؤسسه دیگر", category: "support", description: "خدمت آزمایشی مؤسسه دیگر",
+        priceToman: 50_000, guardianConsentRequired: false, cancellationPolicy: "درخواست قابل لغو است.",
+        status: "active",
+      });
+      await db.insert(instituteServiceOrders).values([
+        ...fixtures,
+        {
+          ...fixtures[0], id: foreignOrderId, idempotencyKey: randomUUID(), instituteId: otherInstituteId,
+          serviceId: foreignServiceId, serviceTitleSnapshot: "درخواست مؤسسه دیگر",
+        },
+      ]);
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!,
+      );
+      const cookie = signed.split(";")[0];
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1),
+        url: "http://localhost:3000",
+      }]);
+      const origin = "http://localhost:3000/institute/service-orders";
+      await page.goto(origin);
+      await page.getByLabel("نوع خدمت", { exact: true }).selectOption("support");
+      await page.getByLabel("وضعیت درخواست", { exact: true }).selectOption("cancelled");
+      await page.getByRole("button", { name: "اعمال فیلترها" }).click();
+      const queueItems = page.getByRole("list", { name: "درخواست‌های این صفحه" }).getByRole("heading", { level: 3 });
+      await expect(queueItems).toHaveCount(30);
+      const firstTitles = await queueItems.allTextContents();
+      expect(firstTitles.every((title) => title.startsWith("درخواست پشتیبانی صف "))).toBe(true);
+      await page.getByRole("link", { name: "درخواست‌های قدیمی‌تر" }).click();
+      await expect(page.getByLabel("نوع خدمت", { exact: true })).toHaveValue("support");
+      await expect(page.getByLabel("وضعیت درخواست", { exact: true })).toHaveValue("cancelled");
+      await expect(queueItems).toHaveCount(2);
+      expect(new Set([...firstTitles, ...await queueItems.allTextContents()]).size).toBe(32);
+      await expect(page.getByRole("link", { name: "درخواست‌های قدیمی‌تر" })).toHaveCount(0);
+
+      await page.goto(origin + `?category=support&status=cancelled&before=${foreignOrderId}`);
+      await expect(page.getByText("درخواست قدیمی‌تری پیدا نشد.")).toBeVisible();
+      await expect(queueItems).toHaveCount(0);
+      await expect(page.getByText("درخواست مؤسسه دیگر", { exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "درخواست‌های جدیدتر" }).click();
+      await expect(queueItems).toHaveCount(30);
+      await page.getByLabel("نوع خدمت", { exact: true }).selectOption("consultation");
+      await page.getByRole("button", { name: "اعمال فیلترها" }).click();
+      await expect(page.getByText("درخواستی مطابق فیلترها پیدا نشد.")).toBeVisible();
+    } finally {
+      await db.delete(instituteServiceOrders).where(inArray(
+        instituteServiceOrders.id, [...fixtures.map(item => item.id), foreignOrderId],
+      ));
+      await db.delete(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, foreignServiceId));
+    }
   });
 
   test("captures a verified payment once with an atomic balanced journal", async ({ page }) => {
@@ -1079,4 +1149,169 @@ test.describe("institute service order guardian consent", () => {
     }
     await student.dispose();
   });
+});
+
+test("book a named affiliated teacher, scope both views and cancel without opening media", async ({ page }) => {
+  const db = getDb();
+  const ids = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
+  const tenant = randomUUID(), otherTenant = randomUUID(), profile = randomUUID(), affiliationId = randomUUID();
+  const catalog = randomUUID(), orderId = randomUUID(), otherCatalog = randomUUID(), otherOrderId = randomUUID();
+  const otherAffiliationId = randomUUID();
+  const serviceTitle = "تدریس خصوصی آزمایشی هندسه";
+  const memberTokens = { manager: randomUUID(), outsider: randomUUID(), teacher: randomUUID(), student: randomUUID() };
+  const expire = new Date(Date.now() + 3_600_000);
+  async function signAs(as: keyof typeof memberTokens) {
+    await page.context().clearCookies();
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", memberTokens[as], process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://localhost:3000",
+    }]);
+  }
+  try {
+    await db.insert(user).values(Object.entries(ids).map(([name, id]) => ({ name, id, email: id + "@booking.example.test" })));
+    await db.insert(verifiedEntities).values([tenant, otherTenant].map((id) => ({
+      id, role: "institute" as const, name: "مؤسسه آزمایشی", evidenceReference: id, verifiedByUserId: ids.manager,
+    })));
+    await db.insert(memberships).values([
+      { userId: ids.manager, role: "institute", instituteId: tenant },
+      { userId: ids.outsider, role: "institute", instituteId: otherTenant },
+      { userId: ids.teacher, role: "student" }, { userId: ids.student, role: "student" },
+    ]);
+    await db.insert(session).values(Object.entries(memberTokens).map(([name, token]) => ({
+      userId: ids[name as keyof typeof ids], token, expiresAt: expire,
+    })));
+    await db.insert(independentEducatorProfiles).values({ id: profile, userId: ids.teacher, displayName: "معلم آزمایشی هندسه" });
+    await db.insert(educatorInstituteAffiliations).values({
+      id: affiliationId, educatorProfileId: profile, instituteId: tenant, requestedByUserId: ids.teacher,
+      clientRequestId: randomUUID(), displayNameSnapshot: "معلم آزمایشی هندسه", statement: "درخواست آموزشی آزمایشی",
+      status: "approved", reviewedByUserId: ids.manager, reviewedAt: new Date(), decisionReason: "همکاری آموزشی آزمایشی تأیید شد.",
+    });
+    await db.insert(instituteServiceCatalog).values({
+      id: catalog, instituteId: tenant, createdByUserId: ids.manager, title: serviceTitle, category: "private_tutoring",
+      description: "شرح خدمت آزمایشی تدریس خصوصی هندسه", priceToman: 200_000, includedMinutes: 60,
+      validityDays: 30, guardianConsentRequired: false, cancellationPolicy: "سیاست لغو آزمایشی", status: "active",
+    });
+    await db.insert(instituteServiceOrders).values({
+      id: orderId, idempotencyKey: randomUUID(), studentUserId: ids.student, serviceId: catalog, instituteId: tenant,
+      serviceTitleSnapshot: serviceTitle, categorySnapshot: "private_tutoring", priceToman: 200_000,
+      grossRials: 2_000_000, denaShareRials: 200_000, instituteShareRials: 1_800_000,
+      commissionBasisPoints: 1_000, includedMinutes: 60, validityDays: 30,
+      guardianConsentRequired: false, status: "awaiting_payment",
+    });
+    const tomorrowLocal = new Date(Date.now() + 86_400_000 + 210 * 60_000).toISOString().slice(0, 16);
+    const input = { orderId, affiliationId, localTime: tomorrowLocal, durationMinutes: 30 };
+    await expect(schedulePrivateTeacher(ids.manager, input)).rejects.toMatchObject({ code: "unavailable" });
+    const paidAt = new Date();
+    await db.update(instituteServiceOrders).set({ status: "paid", paidAt }).where(eq(instituteServiceOrders.id, orderId));
+    await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: "booking-grant-" + orderId, eventType: "grant", seconds: 3600 });
+    await expect(schedulePrivateTeacher(ids.outsider, input)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, affiliationId: randomUUID() })).rejects.toMatchObject({ code: "unavailable" });
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, durationMinutes: 61 })).rejects.toMatchObject({ code: "unavailable" });
+    const nearExpiry = new Date(+paidAt + 30 * 86_400_000 + (210 - 10) * 60_000).toISOString().slice(0, 16);
+    await expect(schedulePrivateTeacher(ids.manager, { ...input, localTime: nearExpiry })).rejects.toMatchObject({ code: "unavailable" });
+    const workspace = await getPrivateTeacherInstituteWorkspace(ids.manager);
+    expect(workspace.orders.map((record) => record.id)).toContain(orderId);
+    expect(workspace.teachers.map((teacher) => teacher.id)).toContain(affiliationId);
+    await signAs("manager");
+    const path = "http://localhost:3000/institute/private-teacher-bookings";
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "نوبت‌های تدریس خصوصی" })).toBeVisible();
+    await page.getByRole("combobox", { name: "معلم", exact: true }).selectOption(affiliationId);
+    await page.getByLabel("زمان تهران").fill(tomorrowLocal);
+    await page.getByLabel("مدت (دقیقه)").fill("30");
+    await page.getByRole("button", { name: "ثبت نوبت" }).click();
+    await expect(page.getByRole("status")).toHaveText("نوبت ثبت شد.");
+    const bookings = await db.select().from(privateTeacherBookings).where(eq(privateTeacherBookings.orderId, orderId));
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0].durationMinutes).toBe(30);
+    const mediaStart = bookings[0].scheduledAt;
+    const mediaEnd = new Date(+mediaStart + 30 * 60_000);
+    const cursor = bookings[0].id;
+    const inspect = (actor: string, at = mediaStart) => inspectPrivateTeacherMediaEligibility(actor, cursor, at);
+    await expect(inspect(ids.student)).resolves.toMatchObject({ side: "student", endsAt: mediaEnd });
+    await expect(inspect(ids.teacher)).resolves.toMatchObject({ side: "assigned_educator", endsAt: mediaEnd });
+    await expect(inspect(ids.manager)).resolves.toBeNull();
+    await expect(inspect(ids.outsider)).resolves.toBeNull();
+    await expect(inspect(ids.student, new Date(+mediaStart - 1))).resolves.toBeNull();
+    await expect(inspect(ids.teacher, mediaEnd)).resolves.toBeNull();
+    await db.update(educatorInstituteAffiliations).set({ status: "revoked", endedAt: new Date() })
+      .where(eq(educatorInstituteAffiliations.id, affiliationId));
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
+    await expect(inspect(ids.student)).resolves.toBeNull();
+    await db.update(educatorInstituteAffiliations).set({ status: "approved", endedAt: null })
+      .where(eq(educatorInstituteAffiliations.id, affiliationId));
+    const consumptionKey = "booking-preflight-consume-" + orderId;
+    await db.insert(serviceTimeLedger).values({ serviceOrderId: orderId, eventKey: consumptionKey,
+      eventType: "consume", seconds: 2000, serviceSessionId: randomUUID() });
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
+    await db.delete(serviceTimeLedger).where(eq(serviceTimeLedger.eventKey, consumptionKey));
+    expect(await schedulePrivateTeacher(ids.manager, input)).toBe(bookings[0].id);
+    expect(await db.select().from(instituteServiceCalls).where(eq(instituteServiceCalls.serviceOrderId, orderId))).toEqual([]);
+    await signAs("teacher");
+    const workbench = "http://localhost:3000/account/independent-educator/appointments";
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toBeVisible();
+    await expect(page.getByText("مدت: ۳۰ دقیقه")).toBeVisible();
+    await expect(page.getByText(ids.student)).toHaveCount(0);
+    await signAs("student");
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toHaveCount(0);
+    await page.goto("http://localhost:3000/student/services/orders/" + orderId);
+    await expect(page.getByRole("heading", { name: "نوبت تدریس خصوصی" })).toBeVisible();
+    await expect(page.getByText("معلم: معلم آزمایشی هندسه")).toBeVisible();
+    await expect(page.getByText("مدت: ۳۰ دقیقه")).toBeVisible();
+    await signAs("manager");
+    await page.goto(path);
+    await page.getByRole("button", { name: "لغو نوبت" }).click();
+    await expect(page.getByRole("status")).toHaveText("نوبت لغو شد.");
+    await expect(inspect(ids.teacher)).resolves.toBeNull();
+    await signAs("teacher");
+    await page.goto(workbench);
+    await expect(page.getByText(serviceTitle)).toHaveCount(0);
+
+    // Independent paid scopes can book the same educator concurrently.
+    // Different start times still overlap and must not both commit.
+    const [mainCatalog] = await db.select().from(instituteServiceCatalog).where(eq(instituteServiceCatalog.id, catalog));
+    const [firstOrder] = await db.select().from(instituteServiceOrders).where(eq(instituteServiceOrders.id, orderId));
+    await db.insert(educatorInstituteAffiliations).values({
+      id: otherAffiliationId, educatorProfileId: profile, instituteId: otherTenant, requestedByUserId: ids.teacher,
+      clientRequestId: randomUUID(), displayNameSnapshot: "معلم آزمایشی هندسه", statement: "درخواست آموزشی آزمایشی",
+      status: "approved", reviewedByUserId: ids.outsider, reviewedAt: new Date(), decisionReason: "همکاری آموزشی آزمایشی تأیید شد.",
+    });
+    await db.insert(instituteServiceCatalog).values({
+      ...mainCatalog, id: otherCatalog, instituteId: otherTenant, createdByUserId: ids.outsider,
+    });
+    await db.insert(instituteServiceOrders).values({
+      ...firstOrder, id: otherOrderId, instituteId: otherTenant, serviceId: otherCatalog, idempotencyKey: randomUUID(),
+    });
+    await db.insert(serviceTimeLedger).values({
+      serviceOrderId: otherOrderId, eventKey: "booking-grant-" + otherOrderId, eventType: "grant", seconds: 3600,
+    });
+    const plus = (local: string, minutes: number) => new Date(Number(new Date(local + ":00Z")) + minutes * 60_000).toISOString().slice(0, 16);
+    const later = { ...input, orderId: otherOrderId, affiliationId: otherAffiliationId, localTime: plus(tomorrowLocal, 15) };
+    const candidates = [{ manager: ids.manager, details: input }, { manager: ids.outsider, details: later }];
+    const attempts = await Promise.allSettled(candidates.map((c) => schedulePrivateTeacher(c.manager, c.details)));
+    const winner = attempts.findIndex((a) => a.status === "fulfilled");
+    expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
+    expect(attempts[1 - winner]).toMatchObject({ status: "rejected", reason: { code: "busy" } });
+    const loser = candidates[1 - winner];
+    const edge = plus(candidates[winner].details.localTime, 30);
+    expect(await schedulePrivateTeacher(loser.manager, { ...loser.details, localTime: edge })).toBeTruthy();
+    const ledger = await db.select().from(serviceTimeLedger).where(inArray(serviceTimeLedger.serviceOrderId, [orderId, otherOrderId]));
+    expect(ledger.map((entry) => entry.eventType)).toEqual(["grant", "grant"]);
+  } finally {
+    await db.delete(auditLogs).where(inArray(auditLogs.entityId, [orderId, otherOrderId]));
+    await db.delete(privateTeacherBookings).where(inArray(privateTeacherBookings.orderId, [orderId, otherOrderId]));
+    await db.delete(serviceTimeLedger).where(inArray(serviceTimeLedger.serviceOrderId, [orderId, otherOrderId]));
+    await db.delete(instituteServiceOrders).where(inArray(instituteServiceOrders.id, [orderId, otherOrderId]));
+    await db.delete(instituteServiceCatalog).where(inArray(instituteServiceCatalog.id, [catalog, otherCatalog]));
+    await db.delete(educatorInstituteAffiliations).where(inArray(educatorInstituteAffiliations.id, [affiliationId, otherAffiliationId]));
+    await db.delete(independentEducatorProfiles).where(eq(independentEducatorProfiles.id, profile));
+    await db.delete(session).where(inArray(session.userId, Object.values(ids)));
+    await db.delete(memberships).where(inArray(memberships.userId, Object.values(ids)));
+    await db.delete(verifiedEntities).where(inArray(verifiedEntities.id, [tenant, otherTenant]));
+    await db.delete(user).where(inArray(user.id, Object.values(ids)));
+  }
 });

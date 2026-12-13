@@ -1197,8 +1197,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await expect(page.getByRole("heading", {
       name: "دوره رایگان با محتوای خصوصی",
     })).toBeVisible();
-    await expect(page.getByText("verified provider")).toBeVisible();
-    await expect(page.getByText("verified institute")).toBeVisible();
+    await expect(page.getByText("verified provider").last()).toBeVisible();
+    await expect(page.getByText("verified institute").last()).toBeVisible();
     await expect(page.getByText("بخش اول دوره")).toHaveCount(0);
     const enrolling = page.waitForResponse((response) =>
       response.url().endsWith(enrollPath(ids.live)) &&
@@ -1219,7 +1219,7 @@ test.describe("free enrollment and private video access must stay course-scoped"
     // Verify authorized, self-reported progress filters on the actual student route.
     await page.goto("http://localhost:3000/student/courses?status=learning");
     await expect(page.getByRole("heading", {
-      name: "دوره‌های ثبت‌نام‌شده",
+      name: "دوره‌های من", exact: true, level: 2,
     })).toBeVisible();
     const ownCourse = page.locator('[aria-labelledby="student-my-courses"] li')
       .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
@@ -1232,6 +1232,68 @@ test.describe("free enrollment and private video access must stay course-scoped"
       name: "دوره‌ای با این وضعیت پیدا نشد",
     })).toBeVisible();
     const previousViewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("http://localhost:3000/student/courses?status=learning");
+    await expect(page.getByRole("heading", {
+      name: "دوره‌های من", exact: true, level: 2,
+    })).toBeVisible();
+    const mobileCourse = page.locator('[aria-labelledby="student-my-courses"] li')
+      .filter({ hasText: "دوره رایگان با محتوای خصوصی" });
+    await expect(mobileCourse).toContainText("۰ از ۱");
+    const mobileCard = mobileCourse.locator("section[dir='ltr']").first();
+    await expect(mobileCard).toHaveCSS("display", "grid");
+    await expect(mobileCard).toHaveCSS("grid-template-columns", /^48px/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-courses-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-courses-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
+    await page.goto(`http://localhost:3000/student/courses/${ids.live}`);
+    await expect(page.getByRole("heading", {
+      name: "دوره رایگان با محتوای خصوصی", exact: true, level: 2,
+    })).toBeVisible();
+    await expect(page.getByRole("link", {
+      name: "ادامه یادگیری", exact: true,
+    })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-course-detail-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.screenshot({
+      path: test.info().outputPath("student-course-detail-mobile-390-full.png"),
+      fullPage: true, animations: "disabled",
+    });
+    await page.goto(`http://localhost:3000/student/courses/${ids.live}/watch?video=${videoIds.ready}`);
+    await expect(page.getByRole("tab", { name: "جلسات دوره" })).toBeVisible();
+    await expect(page.locator("video")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-recorded-learning-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.getByRole("tab", { name: "یادداشت من" }).click();
+    await expect(page.locator("#student-video-notes-panel")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-recorded-learning-notes-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    await page.goto("http://localhost:3000/student/assessments");
+    await expect(page.getByRole("heading", {
+      name: "تمرین‌ها و آزمون‌ها", exact: true,
+    })).toBeVisible();
+    await expect(page.getByRole("navigation", {
+      name: "فیلتر وضعیت فعالیت",
+    })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(2);
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     for (const route of ["/student", "/student/courses", `/student/courses/${ids.live}`, `/student/courses/${ids.live}/watch`]) {
       await page.goto("http://localhost:3000" + route);
@@ -1246,7 +1308,10 @@ test.describe("free enrollment and private video access must stay course-scoped"
       ["/student/ai-tutor", "معلم هوشمند، در مسیر یادگیری تو"],
     ]) {
       await page.goto("http://localhost:3000" + route);
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      const target = route === "/student/assessments"
+        ? page.getByText(heading, { exact: true }).last()
+        : page.getByRole("heading", { name: heading, exact: true });
+      await expect(target).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     }
     for (const [route, heading] of [["/student/profile", "اعلان‌ها و پشتیبانی"], ["/student/notifications", "اعلان‌های پشتیبانی"], ["/student/privacy", "مدیریت یادداشت‌های شخصی"]]) {
