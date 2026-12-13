@@ -62,18 +62,60 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: JVM tests and fail-closed Android debug APK
         run: gradle -p android-student --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify target release with a disposable signer (never upload)
+        run: |
+          set -euo pipefail
+          fixture_dir="$(mktemp -d)"
+          trap 'rm -rf "$fixture_dir" android-student/app/build/outputs/apk/release' EXIT
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0"
+          target=https://student.example.test/student
+          expect_gate() {
+            local expected="$1"
+            shift
+            if gradle -p android-student --no-daemon preReleaseBuild "$@" >"$fixture_dir/gate.log" 2>&1; then
+              echo "Release accepted an invalid configuration"
+              exit 1
+            fi
+            grep -F "$expected" "$fixture_dir/gate.log"
+          }
+          expect_gate "Release requires exactly"
+          expect_gate "Release requires exactly" -PdenaStudentUrl=https://student.example.test/student-demo
+          expect_gate "Release requires exactly" -PdenaStudentUrl=https://student.example.test/student/../student-demo
+          expect_gate "Release requires exactly" -PdenaStudentUrl=https://dena-student-demo.onrender.com/student
+          expect_gate "Release requires all four" "-PdenaStudentUrl=$target"
+
+          export DENA_ANDROID_RELEASE_KEYSTORE="$fixture_dir/fixture.jks"
+          export DENA_ANDROID_RELEASE_STORE_PASSWORD=disposable-ci-only
+          export DENA_ANDROID_RELEASE_KEY_ALIAS=ci-fixture
+          export DENA_ANDROID_RELEASE_KEY_PASSWORD=disposable-ci-only
+          keytool -genkeypair -storetype JKS -keystore "$DENA_ANDROID_RELEASE_KEYSTORE" \
+            -storepass "$DENA_ANDROID_RELEASE_STORE_PASSWORD" -alias "$DENA_ANDROID_RELEASE_KEY_ALIAS" \
+            -keypass "$DENA_ANDROID_RELEASE_KEY_PASSWORD" -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Dena disposable CI"
+          gradle -p android-student --no-daemon "-PdenaStudentUrl=$target" assembleRelease
+
+          apk=android-student/app/build/outputs/apk/release/app-release.apk
+          digest="$(keytool -exportcert -keystore "$DENA_ANDROID_RELEASE_KEYSTORE" \
+            -storepass "$DENA_ANDROID_RELEASE_STORE_PASSWORD" -alias "$DENA_ANDROID_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          "$sdk/apksigner" verify --print-certs "$apk" >"$fixture_dir/signature"
+          grep -Fi "certificate SHA-256 digest: $digest" "$fixture_dir/signature"
+          "$sdk/aapt" dump badging "$apk" >"$fixture_dir/badging"
+          grep "^package: name='ir.dena.student' " "$fixture_dir/badging"
+          grep -R -F "STUDENT_START_URL = \"$target\"" android-student/app/build/generated/source/buildConfig/release
       - name: Build Figma-aligned Android preview APK
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         run: |
           gradle -p android-student --no-daemon --rerun-tasks \
             -PdenaStudentUrl=https://dena-student-demo.onrender.com/student-demo \
             assembleDebug
       - name: Publish Android debug APK artifact
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         uses: actions/upload-artifact@v4
         with:
           name: dena-student-android-showcase-${{ github.sha }}
           path: android-student/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Verify the student app entry page is reachable
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         env:
           STUDENT_URL: https://dena-student-demo.onrender.com/student-demo
         run: |
@@ -90,6 +132,7 @@ jobs:
           done
           grep -Fq 'سلام محمد' /tmp/dena-student-entry.html
       - name: Enable KVM for hardware-accelerated Android emulators
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         run: |
           test -e /dev/kvm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -98,7 +141,24 @@ jobs:
           # Some hosted runners do not apply udev rules to the existing node.
           if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
           test -r /dev/kvm && test -w /dev/kvm
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: "22"
+      - name: Verify the Android WebView against a private HTTPS fixture
+        if: github.event_name == 'pull_request'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: bash android-student/scripts/smoke-private-https.sh
       - name: Install and launch on Android 9 emulator (API 28)
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -111,6 +171,7 @@ jobs:
           disable-animations: true
           script: bash android-student/scripts/smoke-emulator.sh 28
       - name: Install and launch on Android 15 emulator (API 35)
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -124,7 +185,7 @@ jobs:
           script: bash android-student/scripts/smoke-emulator.sh 35
       - name: Upload Android emulator screenshots
         uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-') }}
         with:
           name: dena-android-emulator-screenshots-${{ github.sha }}
           path: |
@@ -132,11 +193,12 @@ jobs:
             dena-android-api*-runtime.log
           if-no-files-found: warn
       - name: Prepare versioned preview APK and checksum
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-')
         run: |
           cp android-student/app/build/outputs/apk/debug/app-debug.apk dena-student-android-demo.apk
           sha256sum dena-student-android-demo.apk > dena-student-android-demo.apk.sha256
       - name: Publish public demo APK as a GitHub pre-release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref_name, 'integration/dena-private-operator-') && inputs.publish_preview == true }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -147,7 +209,7 @@ jobs:
             exit 1
           fi
           gh release create "$tag" dena-student-android-demo.apk dena-student-android-demo.apk.sha256 \
-            --target "${{ github.event.pull_request.head.sha }}" \
+            --target "${{ github.sha }}" \
             --prerelease \
             --title "Dena Student Android — demo 0.1.4 (Figma-aligned launcher and runtime)" \
             --notes "Preview APK for the Dena Student App V2 showcase. Uses the Figma-aligned student web experience at dena-student-demo.onrender.com. Synthetic preview data only; no real account, payments or SMS. Internet connection required. Signed with a one-run Android debug certificate; uninstall an older preview APK before installing this version if Android reports a signature conflict."

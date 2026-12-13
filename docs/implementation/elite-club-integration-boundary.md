@@ -22,3 +22,12 @@ Activation is deferred until an authorized business/technical contract and
 real backend data, access policies, assessment governance, application lifecycle,
 support allocation and tests exist. No production deployment is authorized
 by this reconciliation.
+
+## Demo navigation regression check
+
+The separate synthetic registration confirmation links to
+`/student-demo/elite-club/evaluation`. The no-segment evaluation route must open
+the evaluation introduction rather than falling back to the club welcome page.
+Only the six known question numbers are routable; unsupported steps return 404.
+The browser scenario follows registration through the synthetic pending state
+without making any write requests. It does not activate or verify membership.

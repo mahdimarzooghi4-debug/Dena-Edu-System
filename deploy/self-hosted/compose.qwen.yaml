@@ -1,0 +1,38 @@
+# Pass as an additional -f only for a controlled local Qwen pilot.
+services:
+  qwen:
+    image: dena-qwen-vllm:approved
+    pull_policy: never
+    restart: unless-stopped
+    gpus: all
+    ipc: private
+    shm_size: 1gb
+    env_file: ./qwen.env
+    environment:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      VLLM_NO_USAGE_STATS: "1"
+    command:
+      - /models/dena-qwen
+      - --served-model-name
+      - dena-qwen
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --max-model-len
+      - "4096"
+      - --max-num-seqs
+      - "2"
+      - --disable-log-requests
+    volumes:
+      - ./models/dena-qwen:/models/dena-qwen:ro
+    networks: [model]
+
+  web:
+    networks: [model]
+
+networks:
+  model:
+    internal: true
