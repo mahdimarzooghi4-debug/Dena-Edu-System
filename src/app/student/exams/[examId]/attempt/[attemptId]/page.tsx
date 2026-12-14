@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { studentExamReauthenticationUrl } from "@/lib/auth-continuation";
 import { StudentExamAttempt } from "../../../../../../components/student/student-exam-attempt";
 import { StudentShell } from "../../../../../../components/student/student-shell";
 import { getServerAccessContext } from "../../../../../../server/access/actor";
@@ -13,10 +14,10 @@ type Props = { params: Promise<{ examId: string; attemptId: string }> };
 
 export default async function StudentExamAttemptPage({ params }: Props) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
-  const actor = await getServerAccessContext();
-  if (!actor) redirect("/login");
-  if (!actor.memberships.some((item) => item.role === "student")) notFound();
   const { examId, attemptId } = await params;
+  const actor = await getServerAccessContext();
+  if (!actor) redirect(studentExamReauthenticationUrl(examId, attemptId));
+  if (!actor.memberships.some((item) => item.role === "student")) notFound();
   let attempt;
   try {
     attempt = await getStudentExamAttempt(actor.userId, examId, attemptId);

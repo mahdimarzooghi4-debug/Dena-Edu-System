@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
@@ -42,6 +42,7 @@ test.describe("student learning assessment lifecycle", () => {
   const denaExamId = randomUUID();
   const instituteExamId = randomUUID();
   const uiExamId = randomUUID();
+  const resumeStudentPhone = `+989${String(randomInt(1_000_000_000)).padStart(9, "0")}`;
   const denaExamQuestionIds = [randomUUID(), randomUUID()];
   const instituteExamQuestionId = randomUUID();
   const denaOwnerId = "00000000-0000-0000-0000-000000000001";
@@ -61,6 +62,7 @@ test.describe("student learning assessment lifecycle", () => {
   test.beforeAll(async () => {
     await db.insert(user).values(Object.entries(users).map(([name, id]) => ({
       id, name, email: `${id}@assessment.example.test`,
+      ...(name === "student" ? { phoneNumber: resumeStudentPhone, phoneNumberVerified: true } : {}),
     })));
     await db.insert(verifiedEntities).values([
       { id: providerId, role: "provider", name: "assessment provider",
@@ -756,7 +758,8 @@ test.describe("student learning assessment lifecycle", () => {
     await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390-full.png"), fullPage: true, animations: "disabled" });
   });
 
-  test("student can resume saved answers and submit one exam through the browser", async ({ page }) => {
+  test("student can resume saved answers across OTP reauthentication and submit once", async ({ page }) => {
+    test.setTimeout(60_000);
     const cookie = await serializeSignedCookie(
       "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
     );
@@ -848,6 +851,37 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "سوال قبلی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await expect(firstAnswer).toBeChecked();
+    expect(await attemptsForExam()).toEqual(attempts);
+    expect(finalizations).toBe(0);
+
+    // Losing the browser session must not strand the student in /account.
+    // Use the real OTP UI and the localhost-only SMS double, not a copied cookie.
+    await page.context().clearCookies();
+    expect((await page.request.get("http://localhost:3000/api/access/me")).status()).toBe(401);
+    await page.goto(attemptUrl);
+    const requested = new URL(attemptUrl).pathname;
+    await expect(page).toHaveURL("http://localhost:3000/login?next=" + encodeURIComponent(requested));
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveCount(0);
+    const smsToken = process.env.DENA_SMS_GATEWAY_TOKEN;
+    if (process.env.DENA_DB_INTEGRATION !== "1" || !smsToken) throw new Error("OTP mock is required");
+    await page.getByLabel("شماره موبایل").fill("0" + resumeStudentPhone.slice(3));
+    await page.getByRole("button", { name: "دریافت کد تأیید" }).click();
+    await expect(page.getByLabel("کد تأیید")).toBeVisible();
+    const message = await fetch(
+      `http://127.0.0.1:4317/__test__/code?phone=${encodeURIComponent(resumeStudentPhone)}`,
+      { headers: { Authorization: `Bearer ${smsToken}` } },
+    );
+    expect(message.status).toBe(200);
+    const { code } = await message.json() as { code: string };
+    await page.getByLabel("کد تأیید").fill(code);
+    await page.getByRole("button", { name: "تأیید و ورود" }).click();
+    await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await page.getByRole("button", { name: "سوال قبلی" }).click();
+    await expect(firstAnswer).toBeChecked();
+    const reauthenticated = await page.request.get("http://localhost:3000/api/access/me");
+    expect(reauthenticated.status()).toBe(200);
+    expect(await reauthenticated.json()).toMatchObject({ userId: users.student, memberships: [{ role: "student" }] });
     expect(await attemptsForExam()).toEqual(attempts);
     expect(finalizations).toBe(0);
 
