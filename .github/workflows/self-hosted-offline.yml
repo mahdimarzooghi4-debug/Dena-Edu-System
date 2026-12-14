@@ -68,6 +68,41 @@ jobs:
             -v "$PWD/$dir/Caddyfile.offline:/etc/caddy/Caddyfile:ro" \
             -v "$PWD/$dir/secrets/edge:/run/dena-edge-tls:ro" \
             "dena-offline-caddy:$GITHUB_SHA" validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Verify the imported edge TLS preflight with private fixture certificates
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/dena-install-test"
+          dir=deploy/self-hosted
+          fixture="$RUNNER_TEMP/dena-edge-preflight-fixture"
+          mkdir "$fixture"
+          cp "$dir/secrets/edge/privkey.pem" "$fixture/matched.pem"
+          cp "$dir/secrets/edge/fullchain.pem" "$fixture/trusted.pem"
+
+          reject() {
+            if bash "$dir/verify-edge-tls.sh" "$@"; then
+              echo "Unsafe acceptance by edge TLS preflight" >&2
+              exit 1
+            fi
+          }
+          bash -n "$dir/verify-edge-tls.sh"
+          bash "$dir/verify-edge-tls.sh" dena.example.ir "$fixture/trusted.pem"
+          reject wrong.example.ir "$fixture/trusted.pem"
+          reject https://dena.example.ir "$fixture/trusted.pem"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=other.example.ir' \
+            -keyout "$fixture/wrong-key.pem" -out "$fixture/wrong-ca.pem" 2>/dev/null
+          reject dena.example.ir "$fixture/wrong-ca.pem"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' \
+            -keyout "$fixture/no-san-key.pem" -out "$fixture/no-san.pem" 2>/dev/null
+          cp "$fixture/no-san.pem" "$dir/secrets/edge/fullchain.pem"
+          cp "$fixture/no-san-key.pem" "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/no-san.pem"
+          cp "$fixture/trusted.pem" "$dir/secrets/edge/fullchain.pem"
+          cp "$fixture/wrong-key.pem" "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/trusted.pem"
+          rm -- "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/trusted.pem"
+          mv "$fixture/matched.pem" "$dir/secrets/edge/privkey.pem"
+          bash "$dir/verify-edge-tls.sh" dena.example.ir "$fixture/trusted.pem"
       - name: Boot the imported stack, migrate PostgreSQL and verify TLS without egress
         shell: bash
         run: |

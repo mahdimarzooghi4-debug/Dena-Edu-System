@@ -78,6 +78,19 @@ cd "$NEW_INSTALL_DIRECTORY"
 با دسترسی محدود نگه دارید. این حالت از CA خارجی خودکار گواهی نمی‌گیرد و
 تمدید گواهی از قبل بر عهدهٔ اپراتور است.
 
+پیش از بالا آوردن Docker، با OpenSSL 3 اعتبار زمانی، نام دامنه، زنجیرهٔ
+مورد اعتماد میزبان و تطابق کلید را بررسی کنید. به‌جای نمونه، همان
+`DENA_DOMAIN` مقصد را بگذارید:
+
+```bash
+bash deploy/self-hosted/verify-edge-tls.sh <DENA_DOMAIN>
+```
+
+برای CA خصوصی، مسیر فایل CA مورد اعتماد را به‌عنوان آرگومان دوم بدهید؛
+فایل گواهی سرور را به‌جای یک CA تأییدشدهٔ مستقل استفاده نکنید. این
+بررسی محلی است و رسیدن DNS، اعتماد دستگاه کاربران یا HTTPS از شبکهٔ
+مقصد را تأیید نمی‌کند. اگر خطا داد، قبل از نصب آن را برطرف کنید.
+
 ```bash
 compose=(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml -f deploy/self-hosted/compose.offline.yaml)
 "${compose[@]}" config --quiet
