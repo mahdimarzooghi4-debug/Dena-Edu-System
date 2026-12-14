@@ -756,7 +756,7 @@ test.describe("student learning assessment lifecycle", () => {
     await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390-full.png"), fullPage: true, animations: "disabled" });
   });
 
-  test("student can start, answer, and submit an exam through the browser", async ({ page }) => {
+  test("student can resume saved answers and submit one exam through the browser", async ({ page }) => {
     const cookie = await serializeSignedCookie(
       "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
     );
@@ -784,7 +784,10 @@ test.describe("student learning assessment lifecycle", () => {
       path: test.info().outputPath("student-assessments-detail-mobile-390.png"),
       fullPage: false, animations: "disabled",
     });
-    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id, status: assessmentExamAttempts.status }).from(assessmentExamAttempts)
+    const attemptsForExam = () => db.select({
+      id: assessmentExamAttempts.id, status: assessmentExamAttempts.status,
+      deadlineAt: assessmentExamAttempts.deadlineAt, correctCount: assessmentExamAttempts.correctCount,
+    }).from(assessmentExamAttempts)
       .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
     expect(await attemptsForExam()).toHaveLength(0);
     await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
@@ -830,6 +833,21 @@ test.describe("student learning assessment lifecycle", () => {
         eq(assessmentExamAttemptAnswers.selectedOption, 0),
       )), { message: "first answer is persisted before opening the question map" }).toHaveLength(1);
     await expect(firstAnswer).toBeChecked();
+
+    // Leave the document entirely; a browser refresh must not depend on
+    // retained React or router state to retrieve this unfinished attempt.
+    const attemptUrl = page.url();
+    await page.goto(`http://localhost:3000/student/exams/${uiExamId}`);
+    const resume = page.getByRole("link", { name: "ادامه آزمون", exact: true });
+    await expect(resume).toHaveAttribute("href", new URL(attemptUrl).pathname);
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
+    await resume.click();
+    await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await expect(firstAnswer).toBeChecked();
+    expect(await attemptsForExam()).toEqual(attempts);
+    expect(finalizations).toBe(0);
+
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const mapDiagnostics = async () => page.evaluate(() => {
@@ -880,7 +898,13 @@ test.describe("student learning assessment lifecycle", () => {
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const secondQuestionAnswer = page.getByRole("radio").nth(1);
-    await secondQuestionAnswer.locator("..").click();
+    const [savedSecondAnswer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "PATCH" &&
+        new URL(response.url()).pathname === finalizePath + "/answers"),
+      secondQuestionAnswer.locator("..").click(),
+    ]);
+    expect(savedSecondAnswer.status()).toBe(200);
     await expect(secondQuestionAnswer).toBeChecked();
     expect(finalizations, "question navigation must not submit the exam").toBe(0);
     expect((await attemptsForExam())[0].status).toBe("in_progress");
@@ -890,6 +914,13 @@ test.describe("student learning assessment lifecycle", () => {
     expect(finalizations, "only the explicit final submission is sent").toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
+    const [storedResult] = await attemptsForExam();
+    expect(storedResult).toEqual({ ...attempts[0], status: "submitted", correctCount: 1 });
+    await page.reload();
+    await expect(page).toHaveURL(resultUrl);
+    await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
+    expect(await attemptsForExam()).toEqual([storedResult]);
+    expect(finalizations, "reloading the stored result must not send another submission").toBe(1);
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
     await expect(page.getByRole("link", { name: "رفتن به مسیر رشد" })).toHaveAttribute("href", "/student/growth");
     await page.getByRole("link", { name: "بازگشت به جزئیات آزمون" }).click();
