@@ -1172,7 +1172,8 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await student.dispose();
   });
 
-  test("real student UI enrolls, displays private URL and cancellation closes access", async ({ page }) => {
+  test("real student UI enrolls, plays private media and cancellation closes access", async ({ page }) => {
+    test.setTimeout(60_000);
     const cookie = await signed("otherStudent");
     await page.context().addCookies([{
       name: "better-auth.session_token",
@@ -1215,7 +1216,28 @@ test.describe("free enrollment and private video access must stay course-scoped"
     await expect(page.getByRole("progressbar", { name: /نسبت جلسات فهرست‌شده/ })).toHaveAttribute("aria-valuenow", "0");
     await page.getByRole("link", { name: /بخش اول دوره.*مشاهده جلسه/ }).click();
     await expect(page).toHaveURL(new RegExp(`/student/courses/${ids.live}/watch\\?video=${videoIds.ready}$`));
-    await expect(page.locator("video")).toHaveAttribute("src", mediaPath(ids.live, videoIds.ready));
+    const lessonPlayer = page.locator("video");
+    const path = mediaPath(ids.live, videoIds.ready);
+    await expect(lessonPlayer).toHaveAttribute("src", path);
+    const lessonResponse = page.waitForResponse((response) =>
+      response.url() === "http://localhost:3000" + path &&
+      response.request().resourceType() === "media",
+    );
+    const [media] = await Promise.all([
+      lessonResponse,
+      lessonPlayer.evaluate(async (element) => {
+        const video = element as HTMLVideoElement;
+        video.muted = true;
+        await video.play();
+      }),
+    ]);
+    expect([200, 206]).toContain(media.status());
+    expect(media.headers()["content-type"]).toContain("video/mp4");
+    await expect.poll(() => lessonPlayer.evaluate((element) => {
+      const video = element as HTMLVideoElement;
+      return video.error === null && video.videoWidth === 32 && video.currentTime > 0.15;
+    })).toBe(true);
+    await lessonPlayer.evaluate((element) => (element as HTMLVideoElement).pause());
     // Verify authorized, self-reported progress filters on the actual student route.
     await page.goto("http://localhost:3000/student/courses?status=learning");
     await expect(page.getByRole("heading", {
