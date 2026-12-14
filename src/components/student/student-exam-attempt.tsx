@@ -95,14 +95,6 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     return () => { document.body.style.overflow = previousOverflow; };
   }, [mapOpen, result]);
 
-  useEffect(() => {
-    if (!timeUp || result || submitting || saving || authRequired || automaticSubmitStarted.current) return;
-    automaticSubmitStarted.current = true;
-    void submit();
-    // The deadline, not local state, is the authority for final submission.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeUp, result, submitting, saving, authRequired]);
-
   async function choose(questionId: string, selectedOption: number) {
     if (saving || submitting || result || timeUp || authRequired) return;
     setSaving(true); setMessage("");
@@ -166,6 +158,14 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
       setSubmitting(false);
     }
   }
+
+  useEffect(() => {
+    if (!timeUp || result || submitting || saving || authRequired || automaticSubmitStarted.current) return;
+    automaticSubmitStarted.current = true;
+    void submit();
+    // The deadline, not local state, is the authority for final submission.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp, result, submitting, saving, authRequired]);
 
   if (authRequired) return <section role="status" className="space-y-3 rounded-2xl border border-dena-border bg-white p-4 md:p-6">
     <h2 className="text-xl font-extrabold text-dena-deep">برای ادامهٔ آزمون دوباره وارد شو</h2>
