@@ -6,7 +6,7 @@ die() { printf '%s\n' "$1" >&2; exit 1; }
 mode=${1:-}
 revision=${2:-}
 bundle=${3:-}
-[[ $revision =~ ^[0-9a-f]{40}$ && -n $bundle ]] || die 'Usage: offline-images.sh pack|import COMMIT BUNDLE_DIR [TRUSTED_MANIFEST_SHA256]'
+[[ $revision =~ ^[0-9a-f]{40}$ && -n $bundle ]] || die 'Usage: offline-images.sh pack|import|verify COMMIT BUNDLE_DIR [TRUSTED_MANIFEST_SHA256]'
 images=("dena-offline-web:$revision" "dena-offline-migrate:$revision" "dena-offline-postgres:$revision" "dena-offline-caddy:$revision")
 
 inventory() {
@@ -15,6 +15,20 @@ inventory() {
     docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$image" \
       | awk -v ref="$image" '$2 == "linux/amd64" && $1 ~ /^sha256:[0-9a-f]+$/ && length($1)==71 { print $1 " " $2 " " ref; found=1 } END { if (!found) exit 1 }'
   done
+}
+
+verify_manifest() {
+  local expected=$1 actual
+  actual=$(sha256sum -- SHA256SUMS)
+  [[ ${actual%% *} == "$expected" ]] || die 'Manifest does not match the trusted hash'
+  [[ $(awk '{ print $2 }' SHA256SUMS) == $'images.lock\nimages.tar\ninstall-files.tar.gz' ]] || die 'Unexpected manifest entries'
+}
+
+verify_inventory() {
+  local actual expected
+  actual=$(inventory) || die 'Installed images do not match the selected commit/platform'
+  expected=$(cat images.lock)
+  [[ -n $expected && $actual == "$expected" ]] || die 'Installed images do not match the selected commit/platform'
 }
 
 case $mode in
@@ -36,15 +50,22 @@ case $mode in
     ;;
   import)
     [[ $# -eq 4 && $4 =~ ^[0-9a-f]{64}$ ]] || die 'Set the trusted SHA256SUMS hash from the build host'
-    expected=$4
     cd -- "$bundle"
-    actual=$(sha256sum -- SHA256SUMS)
-    [[ ${actual%% *} == "$expected" ]] || die 'Manifest does not match the trusted hash'
-    [[ $(awk '{ print $2 }' SHA256SUMS) == $'images.lock\nimages.tar\ninstall-files.tar.gz' ]] || die 'Unexpected manifest entries'
+    verify_manifest "$4"
     sha256sum --check --strict -- SHA256SUMS
     docker image load -i images.tar
-    [[ $(inventory) == "$(cat images.lock)" ]] || die 'Imported images do not match the selected commit/platform'
+    verify_inventory
     printf '%s\n' 'Offline images verified. No containers started.'
     ;;
-  *) die 'Mode must be pack or import';;
+  verify)
+    [[ $# -eq 4 && $4 =~ ^[0-9a-f]{64}$ ]] || die 'Set the trusted SHA256SUMS hash from the build host'
+    cd -- "$bundle"
+    verify_manifest "$4"
+    # No large image archive read: only the authenticated lock matters for
+    # comparing the already-installed image IDs. Import verifies all bytes.
+    head -n 1 -- SHA256SUMS | sha256sum --check --status --strict - || die 'Image lock does not match the trusted manifest'
+    verify_inventory
+    printf '%s\n' 'Installed offline images match the trusted lock. No images loaded or services started.'
+    ;;
+  *) die 'Mode must be pack, import or verify';;
 esac

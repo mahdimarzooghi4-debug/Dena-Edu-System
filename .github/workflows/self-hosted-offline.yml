@@ -33,6 +33,36 @@ jobs:
           fi
           docker image rm "dena-offline-web:$GITHUB_SHA" "dena-offline-migrate:$GITHUB_SHA" "dena-offline-postgres:$GITHUB_SHA" "dena-offline-caddy:$GITHUB_SHA"
           bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$trusted"
+      - name: Reject installed offline image identity drift before startup
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          trusted="$(sha256sum "$bundle/SHA256SUMS" | cut -d' ' -f1)"
+          verify() { bash deploy/self-hosted/offline-images.sh verify "$GITHUB_SHA" "$bundle" "$1"; }
+          reject() {
+            local expected=$1 output
+            shift
+            if output=$("$@" 2>&1) || [[ $output != "$expected" ]]; then
+              echo "Offline recheck did not reject the requested fixture: $expected" >&2
+              exit 1
+            fi
+          }
+          verify "$trusted"
+          reject 'Manifest does not match the trusted hash' verify "$(printf '%064d' 0)"
+          cp "$bundle/images.lock" "$RUNNER_TEMP/dena-original-images.lock"
+          printf '\n' >> "$bundle/images.lock"
+          reject 'Image lock does not match the trusted manifest' verify "$trusted"
+          mv "$RUNNER_TEMP/dena-original-images.lock" "$bundle/images.lock"
+
+          web="dena-offline-web:$GITHUB_SHA"
+          expected="$(docker image inspect --format '{{.Id}}' "$web")"
+          other="dena-offline-postgres:$GITHUB_SHA"
+          docker image tag "$other" "$web"
+          reject 'Installed images do not match the selected commit/platform' verify "$trusted"
+          # The read-only failure does not silently reload or fix the tag.
+          test "$(docker image inspect --format '{{.Id}}' "$web")" = "$(docker image inspect --format '{{.Id}}' "$other")"
+          docker image tag "$expected" "$web"
+          verify "$trusted"
       - name: Validate imported installation files and no-pull Compose configuration
         shell: bash
         run: |

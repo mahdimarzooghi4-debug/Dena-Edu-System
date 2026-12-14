@@ -106,6 +106,20 @@ python3 deploy/self-hosted/verify-offline-config.py "$REVISION" "$STAGE_DOMAIN"
 در فایل‌های نمونه است؛ جایگزین تفکیک نقش‌های Production، گواهی HTTPS و
 تست واقعی مقصد نیست. فعال‌کردن اتصال‌ها مرحله‌ای جداست.
 
+روی میزبان مقصد، درست پیش از راه‌اندازی، شناسهٔ تصاویر محلی را دوباره
+با فهرست معتبر بسته تطبیق دهید. نام و tag یکسان کافی نیست. اگر این
+فرمان خطا داد، هیچ سرویسی را بالا نیاورید و از بستهٔ معتبر دوباره وارد کنید:
+
+```bash
+bash /path/to/verified/offline-images.sh verify "$REVISION" "$BUNDLE_DIRECTORY" "$TRUSTED_MANIFEST_SHA256"
+```
+
+این فرمان فهرستِ تصاویر را با هشِ معتبر و شناسهٔ واقعی تصویرهای واردشده
+می‌سنجد؛ image جدید وارد یا اجرا نمی‌کند. جایگزین بررسی کاملِ زمان
+`import` یا نگه‌داری امنِ فایل‌های استخراج‌شده نیست. اپراتور باید همان
+بایت‌های آزموده‌شده را خصوصی نگه دارد؛ ساخت دوباره
+از همان کامیت ممکن است به‌دلیل پایه‌های رجیستری یکسانِ بایت‌به‌بایت نباشد.
+
 ```bash
 compose=(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml -f deploy/self-hosted/compose.offline.yaml)
 "${compose[@]}" config --quiet
