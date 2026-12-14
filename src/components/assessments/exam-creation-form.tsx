@@ -30,6 +30,7 @@ export function ExamCreationForm({ kind }: { kind: "institute" | "dena" }) {
   const [endsAt, setEndsAt] = useState(localDate(27));
   const [duration, setDuration] = useState(60);
   const [attemptLimit, setAttemptLimit] = useState(1);
+  const [passingThreshold, setPassingThreshold] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [loadingBank, setLoadingBank] = useState(true);
@@ -84,6 +85,11 @@ export function ExamCreationForm({ kind }: { kind: "institute" | "dena" }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !canSubmit) return;
+    const passingCorrectCount = passingThreshold === "" ? null : Number(passingThreshold);
+    if (kind === "institute" && passingCorrectCount !== null &&
+        (!Number.isInteger(passingCorrectCount) || passingCorrectCount < 1 || passingCorrectCount > selected.length)) {
+      setMessage("حدنصاب باید عدد صحیحی بین یک و تعداد سؤال‌های انتخاب‌شده باشد."); return;
+    }
     if (!Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(endsAt)) || Date.parse(endsAt) <= Date.parse(startsAt)) {
       setMessage("زمان پایان باید بعد از زمان شروع باشد."); return;
     }
@@ -93,7 +99,7 @@ export function ExamCreationForm({ kind }: { kind: "institute" | "dena" }) {
         title, instructions, startsAt: new Date(startsAt).toISOString(),
         endsAt: new Date(endsAt).toISOString(), durationMinutes: duration,
         attemptLimit, questionIds: selected,
-        ...(kind === "institute" ? { courseId } : {}),
+        ...(kind === "institute" ? { courseId, passingCorrectCount } : {}),
       };
       const response = await fetch(kind === "institute" ? "/api/institute/exams" : "/api/admin/exams", {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -141,6 +147,13 @@ export function ExamCreationForm({ kind }: { kind: "institute" | "dena" }) {
           onChange={(event) => setDuration(Number(event.target.value))} className="min-h-11 w-full rounded-lg border border-dena-border px-3 font-normal" /></label>
         <label className="space-y-2 text-sm font-bold"><span>تعداد دفعات مجاز برای هر دانش‌آموز</span><input type="number" min={1} max={20} required value={attemptLimit}
           onChange={(event) => setAttemptLimit(Number(event.target.value))} className="min-h-11 w-full rounded-lg border border-dena-border px-3 font-normal" /></label>
+        {kind === "institute" && <label className="space-y-2 text-sm font-bold">
+          حداقل پاسخ درست (اختیاری)
+          <input type="number" min={1} max={Math.max(selected.length, 1)} step={1} value={passingThreshold}
+            onChange={(event) => setPassingThreshold(event.target.value)} aria-describedby="passing-threshold-help"
+            className="min-h-11 w-full rounded-lg border border-dena-border px-3 font-normal" />
+          <span id="passing-threshold-help" className="block text-xs font-normal text-dena-muted">اگر خالی بماند، فقط امتیاز نمایش داده می‌شود.</span>
+        </label>}
       </div>
 
       <section className="space-y-3" aria-labelledby="pick-questions">

@@ -228,6 +228,7 @@ async function requireUsablePaidOrder(tx: FinancialJournalTransaction, orderId: 
     id: instituteServiceOrders.id,
     instituteId: instituteServiceOrders.instituteId,
     includedMinutes: instituteServiceOrders.includedMinutes,
+    category: instituteServiceOrders.categorySnapshot,
     status: instituteServiceOrders.status,
     guardianConsentRequired: instituteServiceOrders.guardianConsentRequired,
     guardianConsentConfirmedAt: instituteServiceOrders.guardianConsentConfirmedAt,
@@ -238,7 +239,9 @@ async function requireUsablePaidOrder(tx: FinancialJournalTransaction, orderId: 
   if (order.status !== "paid" || (order.guardianConsentRequired && !order.guardianConsentConfirmedAt)) {
     throw new InstituteServiceCallError("service_not_ready");
   }
-  if (order.includedMinutes === null) throw new InstituteServiceCallError("service_not_ready");
+  if (order.includedMinutes === null || order.category === "private_tutoring") {
+    throw new InstituteServiceCallError("service_not_ready");
+  }
   const [balance] = await tx.select({
     seconds: sql<number>`coalesce(sum(case when ${serviceTimeLedger.eventType} = 'grant' then ${serviceTimeLedger.seconds} else -${serviceTimeLedger.seconds} end), 0)::int`,
   }).from(serviceTimeLedger).where(eq(serviceTimeLedger.serviceOrderId, order.id));

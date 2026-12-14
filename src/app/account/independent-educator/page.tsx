@@ -7,6 +7,8 @@ import { getServerAccessContext } from "../../../server/access/actor";
 import { getIndependentEducatorWorkspace } from "../../../server/independent-educators/affiliations";
 import { getIndependentEducatorCourses } from "../../../server/independent-educators/course-workflow";
 
+import { counselingCasesEnabled } from "@/server/institute/counseling-cases";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -28,6 +30,8 @@ export default async function IndependentEducatorPage() {
   return (
     <main id="main-content" className="mx-auto min-h-screen min-w-0 w-full max-w-4xl space-y-6 px-4 py-6 md:px-7 md:py-8">
       <Link href="/account" className="inline-flex text-sm font-bold text-dena-brand hover:underline">بازگشت به حساب من</Link>
+      <Link href="/account/independent-educator/appointments" className="text-sm font-bold text-dena-brand hover:underline">برنامهٔ تدریس خصوصی من</Link>
+      {counselingCasesEnabled() && <Link href="/account/independent-educator/counseling-cases" className="text-sm font-bold text-dena-brand hover:underline">پرونده‌های مشاورهٔ من</Link>}
       <header className="rounded-xl border border-dena-border bg-white px-5 py-6 md:px-8">
         <p className="text-sm font-bold text-dena-brand">مسیر همکاری مستقل</p>
         <h1 className="mt-2 text-2xl font-extrabold text-dena-deep">

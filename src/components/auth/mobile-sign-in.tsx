@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/button";
 import { normalizeDigits, normalizeIranMobile } from "../../lib/phone-number";
+import { safePostAuthDestination } from "../../lib/auth-continuation";
 
 type Stage = "phone" | "code";
 type Submission = "idle" | "busy";
@@ -16,12 +17,6 @@ async function apiPost(url: string, body: object): Promise<Response> {
     body: JSON.stringify(body),
     cache: "no-store",
   });
-}
-
-function postAuthDestination(): string {
-  const requested = new URLSearchParams(window.location.search).get("next");
-  // Only this known local destination is allowed; never trust arbitrary redirect URLs.
-  return requested === "/account/role-applications" ? requested : "/account";
 }
 
 function explain(status: number, stage: Stage): string {
@@ -107,7 +102,7 @@ export function MobileSignIn({ enabled }: { enabled: boolean }) {
         setError("تأیید دسترسی کامل نشد. دوباره تلاش کنید.");
         return;
       }
-      router.replace(postAuthDestination());
+      router.replace(safePostAuthDestination(new URLSearchParams(window.location.search).get("next")));
       router.refresh();
     } catch {
       setError("ارتباط برقرار نشد. مجدداً تلاش کنید.");

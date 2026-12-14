@@ -5,6 +5,7 @@ import { z } from "zod";
 import { StudentShell } from "../../../components/student/student-shell";
 import { InstituteShell } from "../../../components/institute/institute-shell";
 import { Card } from "../../../components/ui/card";
+import { SupportThreadHistoryLinks } from "@/components/support/thread-history-links";
 import { TicketReplyForm } from "../../../components/support/ticket-reply-form";
 import { TicketOperationsForm } from "../../../components/support/ticket-operations-form";
 import { TicketAttachments } from "../../../components/support/ticket-attachments";
@@ -15,7 +16,7 @@ import { listSupportTicketAttachments, supportAttachmentUploadAvailable } from "
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "درخواست پشتیبانی | دنا", robots: { index: false, follow: false } };
-type Props = { params: Promise<{ ticketId: string }> };
+type Props = { params: Promise<{ ticketId: string }>; searchParams: Promise<{ before?: string | string[] }> };
 const statusLabels: Record<string, string> = {
   new: "جدید",
   in_progress: "در حال رسیدگی",
@@ -27,14 +28,16 @@ const priorityLabels: Record<string, string> = {
   low: "پایین", normal: "عادی", high: "بالا", urgent: "فوری",
 };
 
-export default async function SupportTicketPage({ params }: Props) {
+export default async function SupportTicketPage({ params, searchParams }: Props) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   const { ticketId } = await params;
   if (!z.uuid().safeParse(ticketId).success) notFound();
-  const ticket = await readTechnicalSupportTicket(actor.userId, ticketId);
+  const { before } = await searchParams;
+  if (Array.isArray(before)) notFound();
+  const ticket = await readTechnicalSupportTicket(actor.userId, ticketId, false, before);
   if (!ticket) notFound();
   const attachments = await listSupportTicketAttachments(actor.userId, ticketId);
   if (!attachments) notFound();
@@ -58,7 +61,7 @@ export default async function SupportTicketPage({ params }: Props) {
             {canReply && <> · اولویت: {priorityLabels[ticket.priority] ?? "نامشخص"}</>}
           </p>
         </header>
-        {canReply && (
+        {canReply && before === undefined && (
           <Card>
             <h2 className="mb-4 text-lg font-bold">رسیدگی به تیکت</h2>
             <TicketOperationsForm ticketId={ticket.id}
@@ -66,6 +69,7 @@ export default async function SupportTicketPage({ params }: Props) {
               initialPriority={ticket.priority as "low" | "normal" | "high" | "urgent"} />
           </Card>
         )}
+        <SupportThreadHistoryLinks href={"/support/" + ticket.id} olderCursor={ticket.olderMessageCursor} viewingOlder={before !== undefined} />
         <section aria-label="گفت‌وگوی تیکت" className="space-y-3">
           {ticket.messages.map((message) => (
             <Card key={message.id} className={message.fromSupport ? "border-dena-brand/30" : ""}>
@@ -76,6 +80,7 @@ export default async function SupportTicketPage({ params }: Props) {
             </Card>
           ))}
         </section>
+        {before === undefined && <>
         <Card>
           <TicketAttachments ticketId={ticket.id} attachments={attachments}
             uploadAvailable={supportAttachmentUploadAvailable()}
@@ -85,6 +90,7 @@ export default async function SupportTicketPage({ params }: Props) {
           <h2 className="mb-4 text-lg font-bold">افزودن پیام</h2>
           <TicketReplyForm ticketId={ticket.id} />
         </Card>
+        </>}
         {canReply && <p className="text-xs text-dena-muted">این حساب مجوز اپراتوری پشتیبانی دارد.</p>}
       </div>
   );
