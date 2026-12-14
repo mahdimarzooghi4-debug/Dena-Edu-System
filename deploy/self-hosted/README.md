@@ -91,6 +91,21 @@ bash deploy/self-hosted/verify-edge-tls.sh <DENA_DOMAIN>
 بررسی محلی است و رسیدن DNS، اعتماد دستگاه کاربران یا HTTPS از شبکهٔ
 مقصد را تأیید نمی‌کند. اگر خطا داد، قبل از نصب آن را برطرف کنید.
 
+برای نصب پایهٔ Stage، پیش از راه‌اندازی، تنظیمات نهایی Compose را با
+Python 3 بررسی کنید. به‌جای نمونه‌ها، همان شناسهٔ کامل بسته و دامنهٔ
+تأییدشدهٔ Stage را وارد کنید:
+
+```bash
+python3 deploy/self-hosted/verify-offline-config.py "$REVISION" "$STAGE_DOMAIN"
+```
+
+این بررسی اختلاف دامنهٔ پراکسی و ورود، مقادیر نمونهٔ رمز، عدم تطابق
+اتصال دیتابیس و TLS، تصویر نامرتبط، پورت ناخواستهٔ سرویس داخلی، و روشن
+بودن اتصال‌های اختیاری را رد می‌کند. خروجی تنظیمات و رمز چاپ نمی‌شود و
+هیچ سرویسی بالا نمی‌آید. این گیت مخصوص Stage پایه با همان کاربر دیتابیس
+در فایل‌های نمونه است؛ جایگزین تفکیک نقش‌های Production، گواهی HTTPS و
+تست واقعی مقصد نیست. فعال‌کردن اتصال‌ها مرحله‌ای جداست.
+
 ```bash
 compose=(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml -f deploy/self-hosted/compose.offline.yaml)
 "${compose[@]}" config --quiet

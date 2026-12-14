@@ -158,6 +158,39 @@ jobs:
           sed -e "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$auth_secret|" \
             -e "s|URL_ENCODED_PASSWORD|$db_password|" "$dir/app.env.example" > "$dir/app.env"
 
+          # Exercise the archived operator entry point with resolved, private
+          # fixture settings before the first container starts.
+          check_config() { python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir; }
+          reject_config() {
+            local expected=$1 output
+            shift
+            if output=$("$@" 2>&1) || [[ $output != "Offline configuration rejected: $expected" ]]; then
+              echo "Offline configuration did not reject the requested fixture: $expected" >&2
+              exit 1
+            fi
+          }
+          check_config
+          reject_config IMAGE_REVISION env DENA_OFFLINE_REVISION="$(printf '%040d' 0)" \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          reject_config EDGE_DOMAIN env DENA_DOMAIN=wrong.example.ir \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          reject_config DB_PASSWORD env POSTGRES_PASSWORD=replace-with-a-long-random-password \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          cp "$dir/app.env" "$dir/app.env.valid"
+          sed 's|^BETTER_AUTH_URL=.*|BETTER_AUTH_URL=https://wrong.example.ir|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config AUTH_ORIGIN check_config
+          sed 's|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=replace-with-a-unique-random-secret-of-at-least-32-characters|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config AUTH_SECRET check_config
+          cp "$dir/app.env.valid" "$dir/app.env"
+          reject_config DB_CONNECTION env POSTGRES_PASSWORD="$(printf '%064d' 1)" \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          sed 's|verify-full|require|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config DB_CONNECTION check_config
+          sed 's|^DENA_SMS_ENABLED=0$|DENA_SMS_ENABLED=1|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config BASELINE_FLAGS_OFF check_config
+          mv "$dir/app.env.valid" "$dir/app.env"
+          check_config
+
           "${compose[@]}" config --format json > "$RUNNER_TEMP/dena-ci-compose.json"
           python3 - "$RUNNER_TEMP/dena-ci-compose.json" <<'PY'
           import json, sys

@@ -133,7 +133,7 @@ jobs:
       - name: Generate reviewed Drizzle migration candidate
         run: npx drizzle-kit generate
       - name: Preserve generated migration for review
-        if: ${{ !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') }}
+        if: ${{ !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') && !startsWith(github.head_ref || github.ref_name, 'integration/dena-offline-') }}
         uses: actions/upload-artifact@v4
         with:
           name: drizzle-migration-candidate-${{ matrix.shard }}
@@ -205,7 +205,7 @@ jobs:
         id: db-tests
         run: npm run test:e2e:db:${{ matrix.shard }}
       - name: Upload student home Figma comparison screenshots
-        if: always() && !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') && matrix.shard == 'course' && steps.db-tests.outcome == 'success'
+        if: always() && !startsWith(github.head_ref || github.ref_name, 'integration/dena-private-operator-') && !startsWith(github.head_ref || github.ref_name, 'integration/dena-offline-') && matrix.shard == 'course' && steps.db-tests.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: student-home-figma-comparison-${{ github.sha }}
