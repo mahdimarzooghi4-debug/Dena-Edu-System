@@ -3,10 +3,12 @@ plugins {
 }
 
 def studentUrl = providers.gradleProperty('denaStudentUrl').orElse('').get().trim()
+def configuredUri = null
 if (!studentUrl.isEmpty()) {
     def uri
     try { uri = new URI(studentUrl) }
     catch (Exception e) { throw new GradleException('denaStudentUrl must be a valid HTTPS URL') }
+    configuredUri = uri
     def path = uri.path ?: ''
     if (uri.scheme != 'https' || !uri.host || uri.userInfo != null || uri.query != null ||
         uri.fragment != null || !(uri.port == -1 || uri.port == 443) ||
@@ -18,6 +20,26 @@ if (!studentUrl.isEmpty()) {
         uri.host.toLowerCase(java.util.Locale.ROOT).endsWith('.internal') ||
         uri.host.toLowerCase(java.util.Locale.ROOT).endsWith('.invalid')) {
         throw new GradleException('denaStudentUrl must be an HTTPS student route on a DNS host, without credentials, query or fragment')
+    }
+}
+
+def releaseSigning = [
+    store: providers.environmentVariable('DENA_ANDROID_RELEASE_KEYSTORE').orNull,
+    storePassword: providers.environmentVariable('DENA_ANDROID_RELEASE_STORE_PASSWORD').orNull,
+    alias: providers.environmentVariable('DENA_ANDROID_RELEASE_KEY_ALIAS').orNull,
+    keyPassword: providers.environmentVariable('DENA_ANDROID_RELEASE_KEY_PASSWORD').orNull,
+]
+def signingReady = releaseSigning.values().every { it != null && !it.isEmpty() }
+def checkReleaseInputs = {
+    if (configuredUri == null || configuredUri.rawPath != '/student' ||
+        configuredUri.host.toLowerCase(java.util.Locale.ROOT).endsWith('.onrender.com')) {
+        throw new GradleException('Release requires exactly https://<approved-target-host>/student; Render preview hosts are not allowed')
+    }
+    if (!signingReady) {
+        throw new GradleException('Release requires all four DENA_ANDROID_RELEASE_* signing variables')
+    }
+    if (!file(releaseSigning.store).isFile()) {
+        throw new GradleException('Release keystore file was not found')
     }
 }
 
@@ -34,12 +56,27 @@ android {
         buildConfigField 'String', 'STUDENT_START_URL', groovy.json.JsonOutput.toJson(studentUrl)
     }
 
+
+    signingConfigs {
+        if (signingReady) {
+            targetRelease {
+                storeFile file(releaseSigning.store)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.alias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix '.debug'
             versionNameSuffix '-debug'
         }
         release {
+            if (signingReady) signingConfig signingConfigs.targetRelease
+            // Branding PNG files are already optimized; keep their packaged bytes intact.
+            crunchPngs false
             minifyEnabled false
         }
     }
@@ -55,14 +92,10 @@ android {
 }
 
 // A debug APK may be built without a server and displays a configuration notice.
-// Never allow a release variant to be assembled with a missing endpoint.
+// Assemble/bundle release only after verifying the target route and private signer.
 tasks.configureEach { task ->
     if (task.name == 'preReleaseBuild') {
-        task.doFirst {
-            if (studentUrl.isEmpty()) {
-                throw new GradleException('Release requires -PdenaStudentUrl=https://<approved-host>/student')
-            }
-        }
+        task.doFirst { checkReleaseInputs() }
     }
 }
 

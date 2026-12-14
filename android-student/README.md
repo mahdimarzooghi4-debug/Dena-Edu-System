@@ -17,3 +17,10 @@ gradle -p android-student assembleDebug -PdenaStudentUrl=https://dena-student-de
 ```
 
 The app requires internet access. It uses synthetic preview data only; it is not a production account or payment app.
+
+## Build for the approved server (not the preview)
+
+- Confirm the chosen HTTPS DNS origin, valid certificate and ordinary **same-origin** authenticated web routes. Build the release using exactly `https://<approved-target-host>/student`; the host stays fixed in the APK. The old Render preview APK does not migrate itself.
+- Store the organization’s retained Android signing keystore outside this checkout. Load `DENA_ANDROID_RELEASE_KEYSTORE`, `DENA_ANDROID_RELEASE_STORE_PASSWORD`, `DENA_ANDROID_RELEASE_KEY_ALIAS` and `DENA_ANDROID_RELEASE_KEY_PASSWORD` through the local secure build environment. Do not commit any signing material or put passwords in Gradle command arguments. Keep the same signing identity for updates.
+- Run `gradle -p android-student -PdenaStudentUrl=https://<approved-target-host>/student assembleRelease` and verify the APK with SDK `apksigner verify --print-certs` before any separately approved distribution. The pull-request CI target fixture is signed temporarily, verified and deleted; it is not a distributable APK. The old Render-dependent preview emulator and artifact checks are manual only.
+- A target browser test is still required: actual Android WebView over the intended network, login/OTP, course access, and same-origin assets and media. This release lane does not prove native camera/mic calls. Third-party login or assets cannot be treated as approved merely because they work in a separate browser.

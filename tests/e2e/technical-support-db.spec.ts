@@ -293,6 +293,41 @@ test.describe("shared technical support tickets", () => {
     } finally { await operator.dispose(); }
   });
 
+  test("requester can see and mark older delivered support notifications", async ({ page }) => {
+    const ids = Array.from({ length: 12 }, () => randomUUID());
+    try {
+      await db.insert(technicalSupportNotifications).values(ids.map((id, index) => ({
+        id, ticketId, recipientUserId: users.requester, kind: "support_replied",
+        createdAt: new Date(Date.now() + (12 - index) * 1000),
+      })));
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens.requester, process.env.BETTER_AUTH_SECRET!,
+      );
+      const cookie = signed.split(";")[0];
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1),
+        url: "http://localhost:3000",
+      }]);
+      await page.goto("http://localhost:3000/support");
+      const notices = page.getByRole("list", { name: "فهرست اعلان‌های پشتیبانی" }).getByRole("listitem");
+      await expect(notices).toHaveCount(10);
+      await page.getByRole("button", { name: "نمایش اعلان‌های قدیمی‌تر" }).click();
+      const lastFixture = notices.nth(11);
+      await expect(lastFixture.getByRole("link")).toHaveAttribute("href", "/support/" + ticketId);
+      const markPath = "/api/support/notifications/" + ids[11];
+      const marked = page.waitForResponse((response) =>
+        response.url().endsWith(markPath) && response.request().method() === "PATCH");
+      await lastFixture.getByRole("button", { name: "خواندم" }).click();
+      expect((await marked).ok()).toBe(true);
+      await expect(lastFixture.getByRole("button", { name: "خواندم" })).toHaveCount(0);
+      const [stored] = await db.select({ readAt: technicalSupportNotifications.readAt })
+        .from(technicalSupportNotifications).where(eq(technicalSupportNotifications.id, ids[11]));
+      expect(stored?.readAt).toBeInstanceOf(Date);
+    } finally {
+      await db.delete(technicalSupportNotifications).where(inArray(technicalSupportNotifications.id, ids));
+    }
+  });
+
   test("institute support uses own tickets and persisted notification read state", async ({ page }) => {
     const institute = await client("institute");
     const operator = await client("operator");
@@ -402,4 +437,64 @@ test.describe("shared technical support tickets", () => {
     await expect(page.getByText(operatorReply)).toBeVisible();
     await expect(page.getByText(/وضعیت: در حال رسیدگی/)).toBeVisible();
   });
+  test("authorized users can page older persisted support messages without crossing tickets", async ({ page }) => {
+    const owner = await client("requester");
+    const outsider = await client("other");
+    const operator = await client("operator");
+    try {
+      const initial = "نخستین پیام محفوظ در پرونده پشتیبانی";
+      const requestTicket = (subject: string, body: string) => owner.post("/api/support/tickets", {
+        data: { subject, body }, headers: { Origin: origin },
+      });
+      const created = await requestTicket("تاریخچهٔ طولانی پشتیبانی", initial);
+      expect(created.status()).toBe(201);
+      const id: string = (await created.json()).ticket.id;
+      const second = await requestTicket("تیکت دیگر برای آزمون", "پیام مستقل در پرونده دیگر.");
+      expect(second.status()).toBe(201);
+      const secondId: string = (await second.json()).ticket.id;
+      const [foreign] = await db.select({ id: technicalSupportMessages.id })
+        .from(technicalSupportMessages).where(eq(technicalSupportMessages.ticketId, secondId));
+      // All 103 replies share a timestamp; the UUID tie-breaker must split
+      // the pages without skipping or duplicating any persisted message.
+      const createdAt = new Date(Date.now() + 60_000);
+      await db.insert(technicalSupportMessages).values(Array.from({ length: 103 }, (_, i) => ({
+        ticketId: id, authorUserId: i % 2 ? users.operator : users.requester, body: `پیام آزمون ${i + 1}`, createdAt,
+      })));
+      const path = `/api/support/tickets/${id}`;
+      const firstResponse = await owner.get(path);
+      expect(firstResponse.status()).toBe(200);
+      expect(firstResponse.headers()["cache-control"]).toContain("no-store");
+      const first = (await firstResponse.json()).ticket;
+      expect(first.messages).toHaveLength(100);
+      expect(first.olderMessageCursor).toBe(first.messages[0].id);
+      expect(first.messages).not.toContainEqual(expect.objectContaining({ body: initial }));
+      const archive = path + "?before=" + first.olderMessageCursor;
+      expect((await outsider.get(archive)).status()).toBe(404);
+      expect((await owner.get(path + "?before=" + foreign.id)).status()).toBe(404);
+      expect((await owner.get(path + "?before=invalid")).status()).toBe(404);
+      const olderResponse = await operator.get(archive);
+      expect(olderResponse.status()).toBe(200);
+      const older = (await olderResponse.json()).ticket;
+      expect(older.messages).toHaveLength(4);
+      expect(older.olderMessageCursor).toBeNull();
+      expect(older.messages[0].body).toBe(initial);
+      for (const message of [...first.messages, ...older.messages]) expect(message).not.toHaveProperty("authorUserId");
+      expect(new Set([...first.messages, ...older.messages].map(({ id: messageId }) => messageId)).size).toBe(104);
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens.requester, process.env.BETTER_AUTH_SECRET!,
+      );
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: signed.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/support/" + id);
+      await expect(page.getByText(initial, { exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "مشاهدهٔ پیام‌های قدیمی‌تر" }).click();
+      await expect(page.getByText(initial, { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "ارسال پیام" })).toHaveCount(0);
+      await page.getByRole("link", { name: "بازگشت به آخرین پیام‌ها" }).click();
+      await expect(page.getByRole("button", { name: "ارسال پیام" })).toBeVisible();
+    } finally { await Promise.all([owner.dispose(), outsider.dispose(), operator.dispose()]); }
+  });
+
 });

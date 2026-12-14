@@ -77,7 +77,7 @@ test.describe("provider collaboration withdrawal", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
-  test("only the request owner can withdraw while institute review is pending", async () => {
+  test("only the request owner can withdraw while institute review is pending", async ({ page }) => {
     const anonymous = await client();
     expect((await anonymous.delete(collaborationPath(randomUUID()), {
       headers: { Origin: "http://localhost:3000" },
@@ -91,6 +91,32 @@ test.describe("provider collaboration withdrawal", () => {
     expect(created.status()).toBe(201);
     collaborationId = (await created.json() as { id: string }).id;
     const path = collaborationPath(collaborationId);
+
+    const detail = `/provider/collaborations/${collaborationId}`;
+    await page.goto("http://localhost:3000" + detail);
+    await expect(page).toHaveURL(/\/login(?:\?|$)/);
+    const setSession = async (as: keyof typeof tokens) => {
+      const signed = await serializeSignedCookie(
+        "better-auth.session_token", tokens[as], process.env.BETTER_AUTH_SECRET!,
+      );
+      await page.context().addCookies([{
+        name: "better-auth.session_token",
+        value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+    };
+    await setSession("institute");
+    await page.goto("http://localhost:3000" + detail);
+    await expect(page.getByRole("heading", { name: "وضعیت درخواست همکاری" })).toHaveCount(0);
+    await expect(page.getByText("withdrawal institute", { exact: false })).toHaveCount(0);
+
+    await setSession("provider");
+    await page.goto("http://localhost:3000/provider");
+    await page.locator(`a[href="${detail}"]`).click();
+    await expect(page).toHaveURL("http://localhost:3000" + detail);
+    await expect(page.getByRole("heading", { name: "وضعیت درخواست همکاری" })).toBeVisible();
+    await expect(page.getByText("withdrawal institute", { exact: false })).toBeVisible();
+
 
     expect((await provider.delete(path, {
       headers: { Origin: "https://attacker.invalid" },
