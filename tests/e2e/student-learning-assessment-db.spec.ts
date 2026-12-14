@@ -843,6 +843,9 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
     await resume.click();
     await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await expect(page.getByRole("radio").first()).not.toBeChecked();
+    await page.getByRole("button", { name: "سوال قبلی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
     await expect(firstAnswer).toBeChecked();
     expect(await attemptsForExam()).toEqual(attempts);
