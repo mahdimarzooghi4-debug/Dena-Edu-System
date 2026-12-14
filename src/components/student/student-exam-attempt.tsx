@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button";
+import { studentExamReauthenticationUrl } from "../../lib/auth-continuation";
 
 type Question = {
   id: string; prompt: string; option0: string; option1: string;
@@ -80,6 +81,7 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
   const result = attempt.status !== "in_progress";
   const answeredCount = useMemo(() => Object.keys(answers).length, [answers]);
   const question = attempt.questions[currentIndex];
@@ -93,16 +95,8 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
     return () => { document.body.style.overflow = previousOverflow; };
   }, [mapOpen, result]);
 
-  useEffect(() => {
-    if (!timeUp || result || submitting || saving || automaticSubmitStarted.current) return;
-    automaticSubmitStarted.current = true;
-    void submit();
-    // The deadline, not local state, is the authority for final submission.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeUp, result, submitting, saving]);
-
   async function choose(questionId: string, selectedOption: number) {
-    if (saving || submitting || result || timeUp) return;
+    if (saving || submitting || result || timeUp || authRequired) return;
     setSaving(true); setMessage("");
     const next = { ...answers, [questionId]: selectedOption };
     try {
@@ -112,6 +106,11 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ answers: [{ questionId, selectedOption }] }),
       });
+      if (response.status === 401) {
+        closeQuestionMap();
+        setAuthRequired(true);
+        return;
+      }
       if (!response.ok) {
         setMessage("ذخیرهٔ پاسخ انجام نشد؛ اتصال را بررسی کنید.");
         router.refresh();
@@ -134,13 +133,19 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
   }
 
   async function submit() {
-    if (submitting || result) return;
+    if (submitting || result || authRequired) return;
     setSubmitting(true); setMessage("");
     try {
       const response = await fetch("/api/student/exams/" + encodeURIComponent(examId) +
         "/attempts/" + encodeURIComponent(attempt.id), {
         method: "POST", credentials: "same-origin", cache: "no-store",
       });
+      if (response.status === 401) {
+        closeQuestionMap();
+        setAuthRequired(true);
+        setSubmitting(false);
+        return;
+      }
       if (!response.ok) throw new Error("submit_failed");
       const receipt: { status?: string } = await response.json();
       if (receipt.status !== "submitted" && receipt.status !== "expired") {
@@ -153,6 +158,22 @@ export function StudentExamAttempt({ examId, attempt }: { examId: string; attemp
       setSubmitting(false);
     }
   }
+
+  useEffect(() => {
+    if (!timeUp || result || submitting || saving || authRequired || automaticSubmitStarted.current) return;
+    automaticSubmitStarted.current = true;
+    void submit();
+    // The deadline, not local state, is the authority for final submission.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp, result, submitting, saving, authRequired]);
+
+  if (authRequired) return <section role="status" className="space-y-3 rounded-2xl border border-dena-border bg-white p-4 md:p-6">
+    <h2 className="text-xl font-extrabold text-dena-deep">برای ادامهٔ آزمون دوباره وارد شو</h2>
+    <p>درخواست آخر ثبت نشد. پاسخ‌های ذخیره‌شده باقی مانده‌اند و زمان آزمون متوقف نمی‌شود.</p>
+    <Link href={studentExamReauthenticationUrl(examId, attempt.id)} className="inline-flex min-h-11 items-center text-sm font-bold text-dena-brand hover:underline">
+      ورود دوباره و بازگشت به آزمون
+    </Link>
+  </section>;
 
   if (result) return <section aria-live="polite" className="min-w-0 break-words rounded-2xl border border-dena-border bg-white p-4 md:p-6">
     <p className="text-sm font-bold text-dena-brand">{attempt.status === "expired" ? "زمان آزمون به پایان رسید" : "آزمون ثبت شد"}</p>

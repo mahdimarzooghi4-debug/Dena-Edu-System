@@ -854,37 +854,6 @@ test.describe("student learning assessment lifecycle", () => {
     expect(await attemptsForExam()).toEqual(attempts);
     expect(finalizations).toBe(0);
 
-    // Losing the browser session must not strand the student in /account.
-    // Use the real OTP UI and the localhost-only SMS double, not a copied cookie.
-    await page.context().clearCookies();
-    expect((await page.request.get("http://localhost:3000/api/access/me")).status()).toBe(401);
-    await page.goto(attemptUrl);
-    const requested = new URL(attemptUrl).pathname;
-    await expect(page).toHaveURL("http://localhost:3000/login?next=" + encodeURIComponent(requested));
-    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveCount(0);
-    const smsToken = process.env.DENA_SMS_GATEWAY_TOKEN;
-    if (process.env.DENA_DB_INTEGRATION !== "1" || !smsToken) throw new Error("OTP mock is required");
-    await page.getByLabel("شماره موبایل").fill("0" + resumeStudentPhone.slice(3));
-    await page.getByRole("button", { name: "دریافت کد تأیید" }).click();
-    await expect(page.getByLabel("کد تأیید")).toBeVisible();
-    const message = await fetch(
-      `http://127.0.0.1:4317/__test__/code?phone=${encodeURIComponent(resumeStudentPhone)}`,
-      { headers: { Authorization: `Bearer ${smsToken}` } },
-    );
-    expect(message.status).toBe(200);
-    const { code } = await message.json() as { code: string };
-    await page.getByLabel("کد تأیید").fill(code);
-    await page.getByRole("button", { name: "تأیید و ورود" }).click();
-    await expect(page).toHaveURL(attemptUrl);
-    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
-    await page.getByRole("button", { name: "سوال قبلی" }).click();
-    await expect(firstAnswer).toBeChecked();
-    const reauthenticated = await page.request.get("http://localhost:3000/api/access/me");
-    expect(reauthenticated.status()).toBe(200);
-    expect(await reauthenticated.json()).toMatchObject({ userId: users.student, memberships: [{ role: "student" }] });
-    expect(await attemptsForExam()).toEqual(attempts);
-    expect(finalizations).toBe(0);
-
     await page.getByRole("button", { name: "سوال بعدی" }).click();
     await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
     const mapDiagnostics = async () => page.evaluate(() => {
@@ -945,10 +914,60 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(secondQuestionAnswer).toBeChecked();
     expect(finalizations, "question navigation must not submit the exam").toBe(0);
     expect((await attemptsForExam())[0].status).toBe("in_progress");
+
+    // Losing the browser session must not strand the student in /account.
+    // Use the real OTP UI and the localhost-only SMS double, not a copied cookie.
+    await page.context().clearCookies();
+    expect((await page.request.get("http://localhost:3000/api/access/me")).status()).toBe(401);
+    const requested = new URL(attemptUrl).pathname;
+    const signIn = "/login?next=" + encodeURIComponent(requested);
+    const anonymousAttempt = await page.request.get(attemptUrl, { maxRedirects: 0 });
+    expect(anonymousAttempt.status()).toBe(307);
+    expect(new URL(anonymousAttempt.headers().location, attemptUrl).pathname +
+      new URL(anonymousAttempt.headers().location, attemptUrl).search).toBe(signIn);
+    const unauthorizedSubmission = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === finalizePath);
     await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
+    expect((await unauthorizedSubmission).status()).toBe(401);
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toHaveCount(0);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveCount(0);
+    const signInLink = page.getByRole("link", { name: "ورود دوباره و بازگشت به آزمون" });
+    await expect(signInLink).toHaveAttribute("href", signIn);
+    expect(await attemptsForExam()).toEqual(attempts);
+    await signInLink.click();
+    await expect(page).toHaveURL("http://localhost:3000" + signIn);
+    const smsToken = process.env.DENA_SMS_GATEWAY_TOKEN;
+    if (process.env.DENA_DB_INTEGRATION !== "1" || !smsToken) throw new Error("OTP mock is required");
+    await page.getByLabel("شماره موبایل").fill("0" + resumeStudentPhone.slice(3));
+    await page.getByRole("button", { name: "دریافت کد تأیید" }).click();
+    await expect(page.getByLabel("کد تأیید")).toBeVisible();
+    const message = await fetch(
+      `http://127.0.0.1:4317/__test__/code?phone=${encodeURIComponent(resumeStudentPhone)}`,
+      { headers: { Authorization: `Bearer ${smsToken}` } },
+    );
+    expect(message.status).toBe(200);
+    const { code } = await message.json() as { code: string };
+    await page.getByLabel("کد تأیید").fill(code);
+    await page.getByRole("button", { name: "تأیید و ورود" }).click();
+    await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await page.getByRole("button", { name: "سوال قبلی" }).click();
+    await expect(firstAnswer).toBeChecked();
+    const reauthenticated = await page.request.get("http://localhost:3000/api/access/me");
+    expect(reauthenticated.status()).toBe(200);
+    expect(await reauthenticated.json()).toMatchObject({ userId: users.student, memberships: [{ role: "student" }] });
+    expect(await attemptsForExam()).toEqual(attempts);
+    expect(finalizations, "there is no automatic replay of the failed submission").toBe(1);
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(secondQuestionAnswer).toBeChecked();
+
+    const successfulSubmission = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === finalizePath);
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
+    expect((await successfulSubmission).status()).toBe(200);
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
     await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
-    expect(finalizations, "only the explicit final submission is sent").toBe(1);
+    expect(finalizations, "only the denied and accepted explicit submission requests are sent").toBe(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
     const [storedResult] = await attemptsForExam();
@@ -957,7 +976,7 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(page).toHaveURL(resultUrl);
     await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
     expect(await attemptsForExam()).toEqual([storedResult]);
-    expect(finalizations, "reloading the stored result must not send another submission").toBe(1);
+    expect(finalizations, "reloading the stored result must not send another submission").toBe(2);
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
     await expect(page.getByRole("link", { name: "رفتن به مسیر رشد" })).toHaveAttribute("href", "/student/growth");
     await page.getByRole("link", { name: "بازگشت به جزئیات آزمون" }).click();
