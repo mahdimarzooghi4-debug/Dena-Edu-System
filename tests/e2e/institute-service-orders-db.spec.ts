@@ -1444,7 +1444,9 @@ test.describe("explicit same-institute counseling case assignment", () => {
       expect((await postAs(page, ownOrder, affiliations.foreign)).status()).toBe(404);
       expect((await postAs(page, ownOrder, affiliations.manager)).status()).toBe(404);
       expect((await postAs(page, ownOrder, affiliations.courseOnly)).status()).toBe(404);
-      await advisorPage.goto(origin + workbench);
+      await advisorPage.goto(origin + "/account/independent-educator");
+      await advisorPage.getByRole("link", { name: "پرونده‌های مشاورهٔ من", exact: true }).click();
+      await expect(advisorPage).toHaveURL(origin + workbench);
       await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
 
       await page.getByLabel("تخصیص مشاور").selectOption(affiliations.first);
@@ -1476,10 +1478,33 @@ test.describe("explicit same-institute counseling case assignment", () => {
       await advisorPage.reload();
       await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
 
+      // An affiliation revoke removes counselor visibility, but the manager must
+      // still be able to close the stored assignment from the real form.
+      await page.reload();
+      await expect(page.getByText("تخصیص فعلی ثبت شده؛ وضعیت دسترسی همکار از فهرست مجاز تأیید نشد.")).toBeVisible();
+      const revoked = await db.select().from(counselingCaseAssignments)
+        .where(and(eq(counselingCaseAssignments.orderId, ownOrder),
+          eq(counselingCaseAssignments.affiliationId, affiliations.second)));
+      expect(revoked).toHaveLength(1);
+      expect(revoked[0].endedAt).toBeNull();
+      expect((await postAs(page, ownOrder, null, old.id)).status()).toBe(409);
+      await page.getByLabel("تخصیص مشاور").selectOption("remove");
+      await page.getByRole("button", { name: "ذخیرهٔ تخصیص" }).click();
+      await expect(page.getByRole("status")).toHaveText("تخصیص به‌روزرسانی شد.");
+      await expect(page.getByText("هنوز مشاوری تخصیص نیافته است.")).toBeVisible();
+      await expect(page.getByRole("option", { name: "لغو تخصیص فعلی" })).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByText("هنوز مشاوری تخصیص نیافته است.")).toBeVisible();
+      await advisorPage.reload();
+      await expect(advisorPage.getByText("پروندهٔ تخصیص‌یافتهٔ فعالی در این صفحه نیست.")).toBeVisible();
+      const [ended] = await db.select().from(counselingCaseAssignments).where(eq(counselingCaseAssignments.id, revoked[0].id));
+      expect(ended.endedByUserId).toBe(id.manager);
+      expect(ended.endedAt).toBeInstanceOf(Date);
+
       const caseEvents = await db.select().from(auditLogs).where(eq(auditLogs.entityId, ownOrder));
       expect(caseEvents.map(({ action }) => action).sort()).toEqual([
         "institute.counseling_case.assigned", "institute.counseling_case.assigned",
-        "institute.counseling_case.assignment_ended",
+        "institute.counseling_case.assignment_ended", "institute.counseling_case.assignment_ended",
       ]);
       await db.update(memberships).set({ status: "suspended" })
         .where(and(eq(memberships.userId, id.manager), eq(memberships.role, "institute")));
