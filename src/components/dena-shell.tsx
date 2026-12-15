@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { navigation, sharedTechnicalSupport, type Role } from "@/lib/navigation";
@@ -72,7 +72,7 @@ export function DenaShell({ role, currentHref, title, children }: Props) {
     <div className="min-h-screen min-w-0 bg-dena-bg lg:flex">
       <aside className="min-w-0 border-b border-dena-border bg-white px-5 py-5 lg:sticky lg:top-0 lg:h-screen lg:w-[272px] lg:shrink-0 lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-l lg:py-6">
         <Link href="/" className="inline-flex items-center" aria-label="دنا، صفحهٔ اصلی">
-          <Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} priority />
+          <DenaBrandLogo width={83} height={48} priority />
         </Link>
         <p className="mt-3 text-sm text-dena-muted">
           {role ? "فضای " + roleLabels[role] + " دنا" : "پشتیبانی فنی مشترک"}

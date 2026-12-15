@@ -5,6 +5,7 @@ import { getOrganizationScopes } from "../../../../server/organization/scopes";
 import {
   OrganizationStudentError, createOrganizationStudent, listOrganizationStudents,
 } from "../../../../server/organization/students";
+import { organizationGradePilotEnabled } from "@/server/organization/grade-report-pilot";
 import { studentInputSchema } from "../../../../server/organization/student-contracts";
 
 export const runtime = "nodejs";
@@ -64,8 +65,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Not found" }, { status: 404, headers: noStore });
   }
   const body: unknown = await request.json().catch(() => null);
-  const parsed = z.object({ organizationId: z.string().uuid(), student: studentInputSchema, guardianConsentConfirmed: z.literal(true) }).strict().safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Invalid student record" }, { status: 400, headers: noStore });
+  const parsed = z.object({ organizationId: z.string().uuid(), student: studentInputSchema, guardianConsentConfirmed: z.literal(true), gradeReportPurposeNoticeAcknowledged: z.literal(true).optional() }).strict().safeParse(body);
+  if (!parsed.success || (parsed.data.gradeReportPurposeNoticeAcknowledged && !organizationGradePilotEnabled())) return NextResponse.json({ error: "Invalid student record" }, { status: 400, headers: noStore });
   try {
     const student = await createOrganizationStudent({
       actorUserId: actor.userId,
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest) {
       record: parsed.data.student,
       source: "manual",
       guardianConsentConfirmed: true,
+      gradeReportPurposeNoticeAcknowledged: parsed.data.gradeReportPurposeNoticeAcknowledged,
     });
     return NextResponse.json({ student }, { status: 201, headers: noStore });
   } catch (error) {

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { buttonClassName } from "../../components/ui/button";
 import { getServerAccessContext } from "../../server/access/actor";
-import { getInstituteDashboardCourses } from "../../server/institute/dashboard";
+import { getInstituteDashboardCourses, getInstituteDashboardTotals } from "../../server/institute/dashboard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,31 +38,19 @@ export default async function InstituteHomePage() {
     item.role === "institute" ? [item.instituteId] : []))];
   if (!instituteIds.length) notFound();
 
-  const { courses, hasMore } = await getInstituteDashboardCourses(actor.userId, instituteIds);
-  // Only within the same visible, currently institute-scoped 20-course slice.
-  const pendingPractices = courses.filter((course) =>
-    course.supervisionStatus === "approved" &&
-    course.practiceReviewStatus === "pending").length;
-  const pendingLearningAssessments = courses
-    .filter((course) => course.supervisionStatus === "approved" &&
-      course.publicationStatus === "draft")
-    .reduce((total, course) => total +
-      course.learningAssessmentReviews.pending, 0);
-  const pendingSupervision = courses.filter((course) =>
-    course.supervisionStatus === "requested").length;
-  const publishedCourses = courses.filter((course) =>
-    course.supervisionStatus === "approved" &&
-    course.publicationStatus === "published").length;
-  const approvedEnrollmentCounts = courses.flatMap((course) =>
-    course.activeEnrollmentCount === null ? [] : [course.activeEnrollmentCount]);
-  const activeEnrollments = approvedEnrollmentCounts.reduce((total, count) => total + count, 0);
+  const [{ courses, hasMore }, {
+    pendingPractices, pendingLearningAssessments, pendingSupervision, publishedCourses, activeEnrollments,
+  }] = await Promise.all([
+    getInstituteDashboardCourses(actor.userId, instituteIds),
+    getInstituteDashboardTotals(actor.userId),
+  ]);
   const itemsNeedingAttention = pendingSupervision + pendingPractices +
     pendingLearningAssessments;
   const stats = [
     {
       label: "دوره‌های منتشرشده در فهرست نظارت",
       value: publishedCourses,
-      detail: "از حداکثر ۲۰ دورهٔ اخیر",
+      detail: "در کل محدودهٔ فعال مؤسسه",
       symbol: "▤",
       tone: "bg-[#eeeaff] text-[#5b4ce2]",
     },
@@ -135,7 +123,7 @@ export default async function InstituteHomePage() {
             <ul className="space-y-3">
               {pendingSupervision > 0 && (
                 <li>
-                  <Link href="/institute/providers" className="flex items-center justify-between gap-3 rounded-lg bg-[#f8f7fc] p-3 text-sm hover:bg-[#eeeaff]">
+                  <Link href="/institute/providers?status=requested" className="flex items-center justify-between gap-3 rounded-lg bg-[#f8f7fc] p-3 text-sm hover:bg-[#eeeaff]">
                     <span className="rounded bg-[#fff3df] px-2 py-1 text-[11px] font-bold text-[#b7791f]">بررسی</span>
                     <span className="text-right text-[#1e1a33]">{pendingSupervision.toLocaleString("fa-IR")} درخواست نظارت در انتظار تصمیم</span>
                   </Link>
@@ -159,12 +147,12 @@ export default async function InstituteHomePage() {
               )}
               {itemsNeedingAttention === 0 && (
                 <li className="rounded-lg bg-[#f8f7fc] p-4 text-sm leading-7 text-[#7e7a94]">
-                  در داده‌های همین فهرست، موردی برای بررسی وجود ندارد.
+                  در محدودهٔ فعال شما موردی برای بررسی وجود ندارد.
                 </li>
               )}
             </ul>
             <p className="mt-4 text-xs leading-6 text-[#7e7a94]">
-              موارد فقط از دوره‌های مرتبط با عضویت فعال شما و همین ۲۰ دورهٔ اخیر محاسبه شده‌اند.
+              شمارش شامل همهٔ دوره‌های مرتبط با عضویت فعال شماست.
             </p>
           </div>
 
@@ -185,7 +173,7 @@ export default async function InstituteHomePage() {
               </div>
             </div>
             <p className="mt-5 rounded-lg bg-[#f8f7fc] p-3 text-xs leading-6 text-[#7e7a94]">
-              آمار دانش‌آموزان کل مؤسسه و رویدادهای اخیر در داده‌های این داشبورد در دسترس نیست.
+              تعداد ثبت‌نام، تعداد افراد یکتا نیست؛ یک دانش‌آموز ممکن است در چند دوره ثبت‌نام داشته باشد.
             </p>
           </div>
         </section>

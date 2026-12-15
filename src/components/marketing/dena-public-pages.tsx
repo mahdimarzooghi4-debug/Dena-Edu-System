@@ -1,5 +1,5 @@
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Link from "next/link";
-import Image from "next/image";
 import { DenaPublicLayout, DenaRoleIcon } from "./dena-site-shell";
 import { DenaCatalogFilterBar, type DenaCatalogFilters } from "./dena-catalog-filters";
 import "./dena-course-covers.css";
@@ -171,7 +171,7 @@ export function DenaInstituteConfirmationPage() {
 export function DenaAccountInfoPage({ mode }: { mode: "signup" | "recovery" }) {
   const isSignup = mode === "signup";
   return <main id="main-content" className="dena-auth-page">
-    <header className="dena-auth-header"><Link href="/" aria-label="صفحهٔ اصلی دنا"><Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} /></Link><Link href="/" className="auth-back-link">بازگشت به صفحهٔ اصلی</Link></header>
+    <header className="dena-auth-header"><Link href="/" aria-label="صفحهٔ اصلی دنا"><DenaBrandLogo width={83} height={48} /></Link><Link href="/" className="auth-back-link">بازگشت به صفحهٔ اصلی</Link></header>
     <div className="dena-auth-stage">
       <section className="dena-auth-illustration" aria-label="اکوسیستم آموزشی دنا"><div className="auth-network-art" aria-hidden="true"><svg viewBox="0 0 520 420"><path className="auth-network-line" d="M260 96 122 186m138-90 138 90M122 186l44 136m88-226v226m138-136-44 136M122 186h276M166 322h188"/><circle className="auth-network-orbit" cx="260" cy="209" r="148"/><g className="auth-network-node auth-network-node--main"><circle cx="260" cy="96" r="43"/><path d="M242 99h36m-18-18v36"/><text x="260" y="158">یادگیری</text></g><g className="auth-network-node"><circle cx="122" cy="186" r="31"/><path d="M112 189h20m-10-10v20"/><text x="122" y="238">دانش‌آموز</text></g><g className="auth-network-node"><circle cx="398" cy="186" r="31"/><path d="M386 194h24m-20-14h16"/><text x="398" y="238">مؤسسه</text></g><g className="auth-network-node"><circle cx="166" cy="322" r="31"/><path d="M154 327h24m-12-15v20"/><text x="166" y="374">آزمون</text></g><g className="auth-network-node"><circle cx="354" cy="322" r="31"/><path d="m342 324 8 8 17-20"/><text x="354" y="374">رشد</text></g></svg></div><p>یادگیری تنها نیست؛ رشد همراه است.</p></section>
       <section className="dena-auth-card dena-auth-info-card" aria-labelledby="account-page-title">

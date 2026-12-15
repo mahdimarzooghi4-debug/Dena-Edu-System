@@ -21,6 +21,7 @@ export function InstituteExamEditForm({ exam, selectedIds, questions }: Props) {
   const [endsAt, setEndsAt] = useState(exam.endsAt.slice(0, -1));
   const [durationMinutes, setDuration] = useState(exam.durationMinutes);
   const [attemptLimit, setAttemptLimit] = useState(exam.attemptLimit);
+  const [passingThreshold, setPassingThreshold] = useState(exam.passingCorrectCount === null ? "" : String(exam.passingCorrectCount));
   const [selected, setSelected] = useState(selectedIds);
   const [acknowledged, setAcknowledged] = useState(false);
   const courses = new Map([[exam.courseId, exam.courseTitle], ...questions.map((q) => [q.courseId, q.courseTitle] as const)]);
@@ -37,6 +38,11 @@ export function InstituteExamEditForm({ exam, selectedIds, questions }: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || !canSave) return;
+    const passingCorrectCount = passingThreshold === "" ? null : Number(passingThreshold);
+    if (passingCorrectCount !== null &&
+        (!Number.isInteger(passingCorrectCount) || passingCorrectCount < 1 || passingCorrectCount > selected.length)) {
+      setMessage("حدنصاب باید عدد صحیحی بین یک و تعداد سؤال‌های انتخاب‌شده باشد."); return;
+    }
     const start = new Date(startsAt + "Z");
     const end = new Date(endsAt + "Z");
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
@@ -48,7 +54,7 @@ export function InstituteExamEditForm({ exam, selectedIds, questions }: Props) {
         method: "PUT", credentials: "same-origin", cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, instructions, courseId, startsAt: start.toISOString(),
-          endsAt: end.toISOString(), durationMinutes, attemptLimit, questionIds: selected }),
+          endsAt: end.toISOString(), durationMinutes, attemptLimit, passingCorrectCount, questionIds: selected }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || body?.exam?.id !== exam.id) {
@@ -77,6 +83,11 @@ export function InstituteExamEditForm({ exam, selectedIds, questions }: Props) {
         <label className="text-sm font-bold">مدت (دقیقه)<input required type="number" min={5} max={300} value={durationMinutes} onChange={(e) => setDuration(Number(e.target.value))} className={field}/></label>
         <label className="text-sm font-bold">تعداد دفعات مجاز<input required type="number" min={1} max={20} value={attemptLimit} onChange={(e) => setAttemptLimit(Number(e.target.value))} className={field}/></label>
       </div>
+      <label className="block text-sm font-bold">حداقل پاسخ درست (اختیاری)
+        <input type="number" min={1} max={Math.max(selected.length, 1)} step={1} value={passingThreshold}
+          onChange={(event) => setPassingThreshold(event.target.value)} aria-describedby="passing-threshold-help" className={field} />
+        <span id="passing-threshold-help" className="mt-1 block text-xs font-normal text-dena-muted">اگر خالی بماند، فقط امتیاز نمایش داده می‌شود.</span>
+      </label>
       <p className="text-xs text-dena-muted">زمان‌ها به وقت جهانی UTC نمایش داده و ثبت می‌شوند، مستقل از منطقه زمانی دستگاه.</p>
     </fieldset>
     <fieldset disabled={busy} className="space-y-3 rounded-xl border border-dena-border bg-white p-5">

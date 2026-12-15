@@ -179,3 +179,43 @@ export async function getInstituteDashboardCourses(
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
+
+/** Whole-scope metadata, independent of dashboard preview pagination. The
+ * two assessment counts use the same actionable scope as the review queue. */
+export async function getInstituteDashboardTotals(actorUserId: string) {
+  const [row] = await getDb().execute<{
+    pending_supervision: number; pending_practice: number; pending_learning: number;
+    published_courses: number; active_enrollments: number;
+  }>(sql`
+    WITH owned_scope AS (
+      SELECT c.id, c.owner_type, c.publication_status, g.status
+      FROM dena_supervision_grants g
+      JOIN dena_courses c ON c.id = g.course_id AND c.responsible_institute_id = g.institute_id
+        AND c.owner_type = g.owner_type
+        AND c.provider_id IS NOT DISTINCT FROM g.provider_id
+        AND c.independent_educator_profile_id IS NOT DISTINCT FROM g.independent_educator_profile_id
+      JOIN dena_verified_entities i ON i.id = g.institute_id AND i.role = 'institute'
+      WHERE EXISTS (SELECT 1 FROM ${memberships} m WHERE m.user_id = ${actorUserId}
+        AND m.institute_id = i.id AND m.role = 'institute' AND m.status = 'active')
+    ), reviewable AS (
+      SELECT s.id FROM owned_scope s WHERE s.status = 'approved' AND s.publication_status = 'draft'
+        AND s.owner_type IN ('verified_provider', 'independent_educator')
+    )
+    SELECT
+      (SELECT count(*)::int FROM owned_scope WHERE status = 'requested') AS pending_supervision,
+      (SELECT count(*)::int FROM dena_course_practice_questions q JOIN reviewable r ON r.id = q.course_id
+        WHERE q.review_status = 'pending') AS pending_practice,
+      (SELECT count(*)::int FROM dena_course_learning_assessments a JOIN reviewable r ON r.id = a.course_id
+        WHERE a.review_status = 'pending') AS pending_learning,
+      (SELECT count(*)::int FROM owned_scope WHERE status = 'approved' AND publication_status = 'published') AS published_courses,
+      (SELECT count(*)::int FROM dena_student_enrollments e JOIN owned_scope s ON s.id = e.course_id
+        WHERE s.status = 'approved' AND e.status = 'active') AS active_enrollments
+  `);
+  return {
+    pendingSupervision: row?.pending_supervision ?? 0,
+    pendingPractices: row?.pending_practice ?? 0,
+    pendingLearningAssessments: row?.pending_learning ?? 0,
+    publishedCourses: row?.published_courses ?? 0,
+    activeEnrollments: row?.active_enrollments ?? 0,
+  };
+}

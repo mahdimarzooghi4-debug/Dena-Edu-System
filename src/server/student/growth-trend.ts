@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import {
   courseLearningAssessments, courses, studentLearningAssessmentAttempts,
@@ -15,6 +15,8 @@ export type AssessmentGrowthRow = {
   correctCount: number;
   outcome: "completed" | "needs_review";
   submittedAt: Date;
+  /** Internal only; never included in the student report. */
+  formKey?: string | null;
 };
 
 export type AssessmentGrowthPoint = {
@@ -24,6 +26,7 @@ export type AssessmentGrowthPoint = {
   questionCount: number;
   percentage: number;
   outcome: "completed" | "needs_review";
+  comparableToPrevious: boolean;
 };
 
 export type AssessmentGrowthSeries = {
@@ -32,17 +35,16 @@ export type AssessmentGrowthSeries = {
   assessmentId: string;
   assessmentTitle: string;
   points: AssessmentGrowthPoint[];
+  comparison: { before: number; after: number; deltaPoints: number } | null;
 };
 
-/**
- * Normalize only within one approved assessment: correct answers divided by
- * that assessment's fixed question count. Random question versions are assumed
- * to have comparable difficulty; this is a trend signal, not proof of learning.
- */
+/** Compare only submitted attempts with a complete matching question set. */
 export function buildAssessmentGrowthSeries(
   rows: AssessmentGrowthRow[],
 ): AssessmentGrowthSeries[] {
-  const groups = new Map<string, AssessmentGrowthSeries>();
+  const groups = new Map<string, Omit<AssessmentGrowthSeries, "comparison" | "points"> & {
+    points: Array<Omit<AssessmentGrowthPoint, "comparableToPrevious"> & { formKey: string | null }>;
+  }>();
   for (const row of rows) {
     if (!Number.isInteger(row.questionCount) || row.questionCount <= 0 ||
         !Number.isInteger(row.correctCount) || row.correctCount < 0 ||
@@ -72,14 +74,35 @@ export function buildAssessmentGrowthSeries(
       questionCount: row.questionCount,
       percentage: Math.round((row.correctCount / row.questionCount) * 1000) / 10,
       outcome: row.outcome,
+      formKey: row.formKey || null,
     });
   }
 
   return [...groups.values()]
-    .map((series) => ({
-      ...series,
-      points: series.points.sort((a, b) => a.attemptNumber - b.attemptNumber),
-    }))
+    .map((series): AssessmentGrowthSeries => {
+      const points = series.points.sort((a, b) => a.attemptNumber - b.attemptNumber);
+      function comparable(a: (typeof points)[number], b: (typeof points)[number]) {
+        return a.attemptNumber < b.attemptNumber && a.submittedAt < b.submittedAt && a.formKey !== null &&
+          a.formKey === b.formKey && a.questionCount === b.questionCount;
+      }
+      const first = points[0];
+      const latest = points[points.length - 1];
+      const comparison = first.attemptNumber === 1 && comparable(first, latest) ? {
+        before: first.percentage,
+        after: latest.percentage,
+        deltaPoints: Math.round((latest.percentage - first.percentage) * 10) / 10,
+      } : null;
+      return {
+        ...series,
+        points: points.map((point, i) => ({
+          attemptNumber: point.attemptNumber, submittedAt: point.submittedAt,
+          correctCount: point.correctCount, questionCount: point.questionCount,
+          percentage: point.percentage, outcome: point.outcome,
+          comparableToPrevious: i > 0 && comparable(points[i - 1], point),
+        })),
+        comparison,
+      };
+    })
     .sort((a, b) => a.courseTitle.localeCompare(b.courseTitle, "fa") ||
       a.assessmentTitle.localeCompare(b.assessmentTitle, "fa"));
 }
@@ -104,6 +127,12 @@ export async function getStudentAssessmentGrowth(studentUserId: string) {
     correctCount: studentLearningAssessmentAttempts.correctCount,
     outcome: studentLearningAssessmentAttempts.outcome,
     submittedAt: studentLearningAssessmentAttempts.submittedAt,
+    formKey: sql<string | null>`(
+      select case when count(*) = ${courseLearningAssessments.questionCount}
+        then string_agg(q.question_id::text, ',' order by q.question_id) else null end
+      from dena_student_learning_assessment_attempt_questions q
+      where q.attempt_id = ${studentLearningAssessmentAttempts.id}
+    )`,
   }).from(studentLearningAssessmentAttempts)
     .innerJoin(courseLearningAssessments, and(
       eq(courseLearningAssessments.id,

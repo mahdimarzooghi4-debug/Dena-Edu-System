@@ -1,6 +1,6 @@
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Card } from "../../components/ui/card";
 import { buttonClassName } from "../../components/ui/button";
@@ -34,7 +34,7 @@ export default async function AccountPage() {
     <main id="main-content" className="mx-auto min-h-screen max-w-4xl px-5 py-8 md:px-10 md:py-12">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/" aria-label="صفحه اصلی دنا">
-          <Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} priority />
+          <DenaBrandLogo width={83} height={48} priority />
         </Link>
         <SignOutButton />
       </header>

@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
@@ -92,7 +92,7 @@ export function InstituteShell({ children }: { children: ReactNode }) {
         <div className="border-b border-dena-border bg-white px-5 py-3 lg:hidden">
           <div className="flex items-center justify-between">
             <Link href={demoMode ? "/institute/demo" : "/institute"} aria-label="دنا، خانهٔ مؤسسه" className="inline-flex">
-              <Image src="/dena-app-logo.png" alt="دنا" width={72} height={40} priority />
+              <DenaBrandLogo width={72} height={40} priority />
             </Link>
             <Link href={demoMode ? "/institutes/request" : "/account"} className="text-sm font-semibold text-dena-brand">
               {demoMode ? "ثبت درخواست مؤسسه" : "حساب من"}

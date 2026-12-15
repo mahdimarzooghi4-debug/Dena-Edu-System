@@ -9,6 +9,7 @@ import {
   supervisionGrants, user, verifiedEntities,
 } from "../../db/schema";
 import { auditLogRecord } from "../admin/audit";
+import { summarizeScheduledScoreHistory, type RecordedExamScore } from "./scheduled-score-history";
 
 const clean = z.string().trim();
 const dateTime = z.string().datetime({ offset: true });
@@ -24,7 +25,13 @@ const commonInput = {
 export const instituteExamInput = z.object({
   ...commonInput,
   courseId: z.uuid(),
-}).strict().superRefine((input, ctx) => validateExamTiming(input, ctx));
+  passingCorrectCount: z.number().int().min(1).max(300).nullable().optional(),
+}).strict().superRefine((input, ctx) => {
+  validateExamTiming(input, ctx);
+  if (input.passingCorrectCount != null && input.passingCorrectCount > input.questionIds.length) {
+    ctx.addIssue({ code: "custom", path: ["passingCorrectCount"], message: "passing_threshold_out_of_range" });
+  }
+});
 export const denaExamInput = z.object(commonInput).strict()
   .superRefine((input, ctx) => validateExamTiming(input, ctx));
 function validateExamTiming(input: {
@@ -65,7 +72,7 @@ export class ExamManagementError extends Error {
   constructor(readonly kind: "scope_unavailable" | "course_unavailable" |
     "questions_unavailable" | "admin_unavailable" | "exam_unavailable" |
     "student_unavailable" | "not_enrolled" | "outside_schedule" |
-    "attempt_limit" | "attempt_unavailable" | "attempt_closed") { super(kind); }
+    "attempt_limit" | "attempt_unavailable" | "attempt_closed" | "passing_threshold_out_of_range") { super(kind); }
 }
 
 export type InstituteExamListStatus = "all" | "draft" | "published" | "completed" | "cancelled";
@@ -158,7 +165,7 @@ export async function getExamReport(
     let exam: {
       id: string; title: string; examType: "institute_planned" | "dena_coordinated";
       status: "draft" | "published" | "cancelled"; startsAt: Date; endsAt: Date;
-      durationMinutes: number; attemptLimit: number; courseTitle: string | null;
+      durationMinutes: number; attemptLimit: number; courseTitle: string | null; passingCorrectCount: number | null;
     } | undefined;
     if (role === "admin") {
       const [admin] = await db.select({ id: memberships.id }).from(memberships)
@@ -170,7 +177,8 @@ export async function getExamReport(
         examType: assessmentExams.examType, status: assessmentExams.status,
         startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
         durationMinutes: assessmentExams.durationMinutes,
-        attemptLimit: assessmentExams.attemptLimit, courseTitle: sql.raw("NULL").mapWith({
+        attemptLimit: assessmentExams.attemptLimit, passingCorrectCount: assessmentExams.passingCorrectCount,
+        courseTitle: sql.raw("NULL").mapWith({
           mapFromDriverValue: (value) => value === null ? null : String(value),
         }),
       }).from(assessmentExams).where(and(
@@ -184,7 +192,8 @@ export async function getExamReport(
         examType: assessmentExams.examType, status: assessmentExams.status,
         startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
         durationMinutes: assessmentExams.durationMinutes,
-        attemptLimit: assessmentExams.attemptLimit, courseTitle: courses.title,
+        attemptLimit: assessmentExams.attemptLimit, passingCorrectCount: assessmentExams.passingCorrectCount,
+        courseTitle: courses.title,
       }).from(assessmentExams).innerJoin(memberships, and(
         eq(memberships.instituteId, assessmentExams.ownerId),
         eq(memberships.userId, userId),
@@ -297,6 +306,7 @@ async function activeAdmin(tx: Parameters<Parameters<ReturnType<typeof getDb>["t
 }
 
 export async function createInstituteExam(userId: string, input: InstituteExamInput) {
+  input = instituteExamInput.parse(input);
   return getDb().transaction(async (tx) => {
     const [course] = await tx.select({
       id: courses.id, instituteId: courses.responsibleInstituteId,
@@ -338,7 +348,8 @@ export async function createInstituteExam(userId: string, input: InstituteExamIn
       bankId: bank.id, courseId: input.courseId, title: input.title,
       instructions: input.instructions, startsAt: new Date(input.startsAt),
       endsAt: new Date(input.endsAt), durationMinutes: input.durationMinutes,
-      attemptLimit: input.attemptLimit, createdByUserId: userId,
+      attemptLimit: input.attemptLimit, passingCorrectCount: input.passingCorrectCount ?? null,
+      createdByUserId: userId,
     }).returning({ id: assessmentExams.id });
     await saveQuestions(tx, exam!.id, bank.id, "institute", course.instituteId, questions, input.questionIds);
     await tx.insert(auditLogs).values(auditLogRecord({ actorId: userId,
@@ -434,7 +445,10 @@ export async function changeExamStatus(
   });
 }
 
-export async function getStudentExamCatalog(studentUserId: string) {
+export async function getStudentExamCatalog(
+  studentUserId: string,
+  options: { includeOwnScoreHistory?: boolean } = {},
+) {
   const db = getDb();
   const [student] = await db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, studentUserId),
@@ -449,8 +463,14 @@ export async function getStudentExamCatalog(studentUserId: string) {
         eq(studentEnrollments.status, "active"))),
   ]);
   const latestAttempt = new Map<string, typeof assessmentExamAttempts.$inferSelect>();
+  const recordedScores = new Map<string, RecordedExamScore[]>();
   for (const attempt of attemptRows) {
     if (!latestAttempt.has(attempt.examId)) latestAttempt.set(attempt.examId, attempt);
+    if (options.includeOwnScoreHistory && attempt.status === "submitted") {
+      const group = recordedScores.get(attempt.examId) ?? [];
+      if (group.length < 20) group.push(attempt);
+      recordedScores.set(attempt.examId, group);
+    }
   }
   const attemptedExamIds = [...latestAttempt.keys()];
   const enrollmentCourseIds = [...new Set(enrollmentRows.map((item) => item.courseId))];
@@ -461,6 +481,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
       instructions: assessmentExams.instructions, startsAt: assessmentExams.startsAt,
       endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
       attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
+      passingCorrectCount: assessmentExams.passingCorrectCount,
       questionCount: assessmentExamQuestions.id,
       courseId: assessmentExams.courseId,
       courseTitle: sql.raw("NULL").mapWith({
@@ -481,6 +502,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
         instructions: assessmentExams.instructions, startsAt: assessmentExams.startsAt,
         endsAt: assessmentExams.endsAt, durationMinutes: assessmentExams.durationMinutes,
         attemptLimit: assessmentExams.attemptLimit, status: assessmentExams.status,
+      passingCorrectCount: assessmentExams.passingCorrectCount,
         questionCount: assessmentExamQuestions.id, courseId: assessmentExams.courseId, courseTitle: courses.title,
       }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
         .leftJoin(assessmentExamQuestions, eq(assessmentExamQuestions.examId, assessmentExams.id))
@@ -510,6 +532,7 @@ export async function getStudentExamCatalog(studentUserId: string) {
       id: exam.id, title: exam.title, instructions: exam.instructions,
       startsAt: exam.startsAt, endsAt: exam.endsAt,
       durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
+      passingCorrectCount: exam.passingCorrectCount,
       status: exam.status,
       examType: exam.courseTitle ? "institute_planned" as const : "dena_coordinated" as const,
       courseId: exam.courseId, courseTitle: exam.courseTitle, questionCount: exam.questionCount,
@@ -519,6 +542,11 @@ export async function getStudentExamCatalog(studentUserId: string) {
       correctCount: attempt?.correctCount ?? null,
       totalPoints: attempt?.totalPoints ?? null, earnedPoints: attempt?.earnedPoints ?? null,
       eligible,
+      ...(options.includeOwnScoreHistory ? {
+        ownScoreHistory: eligible && exam.status === "published"
+          ? summarizeScheduledScoreHistory(recordedScores.get(exam.id) ?? [])
+          : null,
+      } : {}),
       canStart: eligible && exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
         (inProgress || (attempt?.attemptNumber ?? 0) < exam.attemptLimit),
     };
@@ -583,13 +611,16 @@ export async function startStudentExam(studentUserId: string, examId: string) {
       id: assessmentExamQuestions.id,
     }).from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, examId))
       .orderBy(asc(assessmentExamQuestions.position));
-    if (!questions.length) throw new ExamManagementError("exam_unavailable");
+    if (!questions.length || (exam.passingCorrectCount !== null && exam.passingCorrectCount > questions.length)) {
+      throw new ExamManagementError("exam_unavailable");
+    }
     const deadlineAt = new Date(Math.min(
       now.getTime() + exam.durationMinutes * 60_000, exam.endsAt.getTime(),
     ));
     const attemptNumber = (latest?.attemptNumber ?? 0) + 1;
     const [attempt] = await tx.insert(assessmentExamAttempts).values({
       examId, studentUserId, attemptNumber, questionCount: questions.length, deadlineAt,
+      passingCorrectCount: exam.passingCorrectCount,
     }).returning({ id: assessmentExamAttempts.id });
     await tx.insert(assessmentExamAttemptAnswers).values(questions.map((question) => ({
       attemptId: attempt!.id, examId, studentUserId, examQuestionId: question.id,
@@ -620,7 +651,15 @@ async function finalizeStudentExamAttempt(
   }).where(and(eq(assessmentExamAttempts.id, attempt.id),
     eq(assessmentExamAttempts.status, "in_progress")))
     .returning({ id: assessmentExamAttempts.id });
-  return { id: updated?.id ?? attempt.id, status, correctCount, totalPoints, earnedPoints };
+  return { id: updated?.id ?? attempt.id, status, correctCount, totalPoints, earnedPoints,
+    ...thresholdOutcome(attempt.passingCorrectCount, status, correctCount) };
+}
+
+// Expired, incomplete and historical attempts are not reclassified.
+function thresholdOutcome(passingCorrectCount: number | null, status: "in_progress" | "submitted" | "expired", correctCount: number | null) {
+  return passingCorrectCount !== null && status === "submitted" && correctCount !== null
+    ? { passingThreshold: { minCorrectCount: passingCorrectCount, met: correctCount >= passingCorrectCount } }
+    : {};
 }
 
 export function scoreExamAnswerRows(rows: Array<{
@@ -657,7 +696,8 @@ export async function getStudentExamAttempt(
       return {
         id: attempt.id, status: attempt.status, deadlineAt: attempt.deadlineAt,
         correctCount: attempt.correctCount, totalPoints: attempt.totalPoints,
-        earnedPoints: attempt.earnedPoints, title: exam!.title,
+        earnedPoints: attempt.earnedPoints,
+        ...thresholdOutcome(attempt.passingCorrectCount, attempt.status, attempt.correctCount), title: exam!.title,
         instructions: exam!.instructions, questions: [],
       };
     }
@@ -752,6 +792,7 @@ export async function submitStudentExamAttempt(
       return {
         id: attempt.id, status: attempt.status, correctCount: attempt.correctCount,
         totalPoints: attempt.totalPoints, earnedPoints: attempt.earnedPoints,
+        ...thresholdOutcome(attempt.passingCorrectCount, attempt.status, attempt.correctCount),
       };
     }
     return finalizeStudentExamAttempt(tx, attempt,
@@ -788,6 +829,7 @@ export async function updateInstituteExam(
       bankId: assessmentExams.bankId,
       status: assessmentExams.status,
       startsAt: assessmentExams.startsAt,
+      passingCorrectCount: assessmentExams.passingCorrectCount,
     }).from(assessmentExams).where(and(
       eq(assessmentExams.id, examId),
       eq(assessmentExams.examType, "institute_planned"),
@@ -813,6 +855,11 @@ export async function updateInstituteExam(
     const canEdit = current.status === "draft" ||
       (current.status === "published" && current.startsAt > new Date());
     if (!canEdit || attempt) throw new ExamManagementError("exam_unavailable");
+    const passingCorrectCount = input.passingCorrectCount === undefined
+      ? current.passingCorrectCount : input.passingCorrectCount;
+    if (passingCorrectCount !== null && passingCorrectCount > input.questionIds.length) {
+      throw new ExamManagementError("passing_threshold_out_of_range");
+    }
 
     const [course] = await tx.select({
       id: courses.id,
@@ -861,6 +908,7 @@ export async function updateInstituteExam(
       endsAt: new Date(input.endsAt),
       durationMinutes: input.durationMinutes,
       attemptLimit: input.attemptLimit,
+      passingCorrectCount,
       updatedAt: new Date(),
     }).where(eq(assessmentExams.id, examId))
       .returning({ id: assessmentExams.id });
@@ -889,7 +937,7 @@ export async function getInstituteExamEdit(userId: string, examId: string) {
       title: assessmentExams.title, instructions: assessmentExams.instructions,
       status: assessmentExams.status, startsAt: assessmentExams.startsAt, endsAt: assessmentExams.endsAt,
       durationMinutes: assessmentExams.durationMinutes, attemptLimit: assessmentExams.attemptLimit,
-      courseId: courses.id, courseTitle: courses.title,
+      passingCorrectCount: assessmentExams.passingCorrectCount, courseId: courses.id, courseTitle: courses.title,
     }).from(assessmentExams).innerJoin(courses, eq(courses.id, assessmentExams.courseId))
       .innerJoin(memberships, and(
         eq(memberships.instituteId, assessmentExams.ownerId), eq(memberships.userId, userId),
@@ -927,7 +975,7 @@ export async function getInstituteExamEdit(userId: string, examId: string) {
     const questions = [...new Map([...recent, ...existing].map((row) => [row.id, row])).values()];
     return { exam: { id: exam.id, title: exam.title, instructions: exam.instructions, status: exam.status,
       startsAt: exam.startsAt.toISOString(), endsAt: exam.endsAt.toISOString(),
-      durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit,
+      durationMinutes: exam.durationMinutes, attemptLimit: exam.attemptLimit, passingCorrectCount: exam.passingCorrectCount,
       courseId: exam.courseId, courseTitle: exam.courseTitle }, selectedIds, questions };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

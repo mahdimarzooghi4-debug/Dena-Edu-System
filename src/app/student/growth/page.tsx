@@ -29,9 +29,11 @@ function date(value: string) {
 function AssessmentTrend({
   title,
   points,
+  comparison,
 }: {
   title: string;
   points: Awaited<ReturnType<typeof getStudentAssessmentGrowth>>[number]["points"];
+  comparison: Awaited<ReturnType<typeof getStudentAssessmentGrowth>>[number]["comparison"];
 }) {
   const chartPoints = points.map((point, index) => {
     const x = points.length === 1 ? 320 : 44 +
@@ -39,21 +41,40 @@ function AssessmentTrend({
     const y = 18 + ((100 - point.percentage) / 100) * 124;
     return { x, y, ...point };
   });
-  const path = chartPoints.map((point, index) =>
-    `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`,
+  const path = chartPoints.map((point) =>
+    `${point.comparableToPrevious ? "L" : "M"} ${point.x} ${point.y}`,
   ).join(" ");
+  const number = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+  const direction = comparison && (comparison.deltaPoints > 0 ? "افزایش" :
+    comparison.deltaPoints < 0 ? "کاهش" : "بدون تغییر");
+  const delta = comparison ? number.format(Math.abs(comparison.deltaPoints)) : "";
 
   return (
     <Card className="min-w-0 space-y-5 rounded-[22px] p-4 md:p-7">
       <div>
         <h3 className="text-lg font-extrabold leading-8">{title}</h3>
-        {points.length < 2 && (
+        {!comparison && (
           <p className="mt-1 text-sm leading-7 text-dena-muted">
-            برای این ارزیابی فعلاً یک تلاش ثبت‌شده داری؛ روند با تلاش‌های بعدی شکل می‌گیرد.
+            {points.length < 2
+              ? "برای مقایسه هنوز دو تلاش قابل‌مقایسه ثبت نشده است."
+              : "تلاش اول و آخر با سؤال‌های یکسان ثبت نشده‌اند یا مبنای مقایسه در دسترس نیست؛ نتیجه‌ها جداگانه نمایش داده می‌شوند."}
           </p>
         )}
       </div>
 
+      {comparison && <dl className="grid gap-2 sm:grid-cols-3" aria-label="مقایسهٔ نتیجهٔ اول و آخر">
+        {[
+          ["تلاش اول", percent(comparison.before), date(points[0].submittedAt)],
+          ["آخرین تلاش", percent(comparison.after), date(points[points.length - 1].submittedAt)],
+          ["تغییر درصد پاسخ درست", direction + " · " + delta + " واحد درصد", "برای سؤال‌های یکسان"],
+        ].map(([label, value, note]) => (
+          <div className="min-w-0 rounded-xl bg-dena-bg px-4 py-3" key={label}>
+            <dt className="text-sm text-dena-muted">{label}</dt>
+            <dd className="mt-1 font-extrabold text-dena-deep">{value}</dd>
+            <dd className="mt-1 text-xs text-dena-muted">{note}</dd>
+          </div>
+        ))}
+      </dl>}
       <figure role="img" aria-label={`روند درصد پاسخ درست در ارزیابی ${title}`}>
         <svg viewBox="0 0 640 170" role="img" aria-hidden="true"
           className="h-auto w-full max-h-44">
@@ -78,7 +99,7 @@ function AssessmentTrend({
           ))}
         </svg>
         <figcaption className="sr-only">
-          درصد پاسخ درست هر تلاش در همین ارزیابی، به ترتیب شمارهٔ تلاش.
+          درصد پاسخ درست به ترتیب شمارهٔ تلاش؛ خط فقط تلاش‌هایی با سؤال‌های یکسان را وصل می‌کند.
         </figcaption>
       </figure>
 
@@ -102,6 +123,39 @@ function AssessmentTrend({
   );
 }
 
+type ScheduledHistory = NonNullable<NonNullable<Awaited<ReturnType<typeof getStudentExamCatalog>>>["exams"][number]["ownScoreHistory"]>;
+function ScheduledScoreHistory({ history }: { history: ScheduledHistory }) {
+  const { points, deltaPoints } = history;
+  const before = points[0];
+  const after = points[points.length - 1];
+  const number = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+  const direction = deltaPoints === null ? "" : deltaPoints > 0 ? "افزایش" :
+    deltaPoints < 0 ? "کاهش" : "بدون تغییر";
+  return (
+    <section className="min-w-0 space-y-3" aria-label="روند امتیاز همین آزمون">
+      {deltaPoints === null
+        ? <p className="text-sm text-dena-muted">برای مقایسهٔ قبل و بعدِ این آزمون، نتیجهٔ قابل‌مقایسهٔ کافی ثبت نشده است.</p>
+        : <p className="text-sm font-bold">
+          {direction} · {number.format(Math.abs(deltaPoints))} واحد درصد · از {percent(before.percentage)} به {percent(after.percentage)}
+        </p>}
+      <ol className="space-y-3" aria-label="امتیازهای ثبت‌شده به ترتیب تلاش">
+        {points.map((point) => (
+          <li key={point.attemptNumber} className="min-w-0 space-y-1">
+            <div className="flex flex-wrap justify-between gap-1 text-xs">
+              <span>تلاش {number.format(point.attemptNumber)} · {date(point.submittedAt)}</span>
+              <span>{number.format(point.earnedPoints)} از {number.format(point.totalPoints)} · {percent(point.percentage)}</span>
+            </div>
+            <div className="h-2 rounded-full bg-dena-lavender" aria-hidden="true">
+              <div className="h-2 rounded-full bg-dena-brand" style={{ width: `${point.percentage}%` }} />
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-dena-muted">تلاش‌های ناتمام و پایان‌یافته با اتمام زمان در این نمودار نیستند. تغییر امتیاز، اثبات یادگیری نیست.</p>
+    </section>
+  );
+}
+
 export default async function StudentGrowthPage() {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) redirect("/login");
@@ -113,10 +167,11 @@ export default async function StudentGrowthPage() {
   const [series, progress, examCatalog] = await Promise.all([
     getStudentAssessmentGrowth(actor.userId),
     getStudentProgressOverview(actor.userId),
-    getStudentExamCatalog(actor.userId),
+    getStudentExamCatalog(actor.userId, { includeOwnScoreHistory: true }),
   ]);
   const completedExams = (examCatalog?.exams ?? []).filter((exam) =>
-    exam.latestAttemptId && (exam.attemptStatus === "submitted" || exam.attemptStatus === "expired"));
+    exam.ownScoreHistory || (exam.latestAttemptId &&
+      (exam.attemptStatus === "submitted" || exam.attemptStatus === "expired")));
   return (
     <StudentShell active="growth" title="مسیر رشد">
       <div className="space-y-6">
@@ -127,9 +182,8 @@ export default async function StudentGrowthPage() {
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-8 text-dena-muted">
             درصد پاسخ درست از تلاش‌های ثبت‌شدهٔ خودت محاسبه می‌شود و فقط در
-            همان ارزیابی مقایسه می‌شود. برای مقایسه، فرض شده نسخه‌های تصادفی
-            سؤال‌ها دشواری هم‌تراز دارند؛ این روند به‌تنهایی اثبات یادگیری یا
-            نمرهٔ رسمی نیست.
+            همان ارزیابی و برای مجموعهٔ سؤال‌های یکسان مقایسه می‌شود. بهتر یا
+            بدتر شدن پاسخ‌ها به‌تنهایی اثبات رشد یادگیری یا نمرهٔ رسمی نیست.
           </p>
         </section>
 
@@ -178,15 +232,18 @@ export default async function StudentGrowthPage() {
         {completedExams.length > 0 && (
           <section aria-labelledby="student-growth-exams" className="space-y-4">
             <h2 id="student-growth-exams" className="text-xl font-extrabold text-dena-deep">نتایج آزمون‌های برنامه‌ریزی‌شده</h2>
-            <p className="text-sm text-dena-muted">حداکثر چهار نتیجهٔ قابل دسترسی از آخرین تلاش هر آزمون؛ مستقل از ارزیابی یادگیری.</p>
+            <p className="text-sm text-dena-muted">حداکثر چهار آزمونِ قابل دسترسی، جدا از ارزیابی یادگیری. فقط تلاش‌های ثبت‌شدهٔ همان آزمون با امتیاز کل یکسان مقایسه می‌شوند.</p>
             <div className="grid gap-4 md:grid-cols-2">
               {completedExams.slice(0, 4).map((exam) => (
                 <Card key={exam.id} className="min-w-0 space-y-3 break-words rounded-[22px] p-5">
                   <h3 className="font-extrabold text-dena-deep">{exam.title}</h3>
-                  <p className="text-sm text-dena-muted">{exam.attemptStatus === "expired" ? "زمان تلاش پایان یافت" : "نتیجهٔ ثبت‌شده"}
-                    {exam.earnedPoints !== null && exam.totalPoints !== null && <> · {exam.earnedPoints} از {exam.totalPoints} امتیاز</>}
-                  </p>
-                  <Link href={`/student/exams/${encodeURIComponent(exam.id)}/attempt/${encodeURIComponent(exam.latestAttemptId!)}`} className="text-sm font-bold text-dena-brand hover:underline">مشاهده نتیجهٔ آزمون</Link>
+                  {exam.ownScoreHistory && <ScheduledScoreHistory history={exam.ownScoreHistory} />}
+                  {exam.latestAttemptId && exam.attemptStatus !== "in_progress" && <>
+                    <p className="text-sm text-dena-muted">{exam.attemptStatus === "expired" ? "زمان آخرین تلاش پایان یافت" : "آخرین نتیجهٔ ثبت‌شده"}
+                      {exam.earnedPoints !== null && exam.totalPoints !== null && <> · {exam.earnedPoints.toLocaleString("fa-IR")} از {exam.totalPoints.toLocaleString("fa-IR")} امتیاز</>}
+                    </p>
+                    <Link href={`/student/exams/${encodeURIComponent(exam.id)}/attempt/${encodeURIComponent(exam.latestAttemptId)}`} className="text-sm font-bold text-dena-brand hover:underline">مشاهده نتیجهٔ آزمون</Link>
+                  </>}
                 </Card>
               ))}
             </div>
@@ -205,7 +262,7 @@ export default async function StudentGrowthPage() {
             {series.map((item) => (
               <div key={item.assessmentId} className="space-y-3">
                 <p className="text-sm font-bold text-dena-muted">دوره: {item.courseTitle}</p>
-                <AssessmentTrend title={item.assessmentTitle} points={item.points} />
+                <AssessmentTrend title={item.assessmentTitle} points={item.points} comparison={item.comparison} />
               </div>
             ))}
             <p className="text-xs leading-7 text-dena-muted">
