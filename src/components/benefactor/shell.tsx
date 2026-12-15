@@ -1,5 +1,6 @@
 "use client";
 
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -33,7 +34,7 @@ export function BenefactorShell({ children }: { children: ReactNode }) {
     });
   }
   const brand = <Link href="/benefactor" aria-label="خانهٔ پنل خیر و حامی" className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-violet-300">
-    <span className="rounded-lg bg-white p-1.5"><Image src="/dena-app-logo.png" alt="دنا" width={64} height={36} priority /></span>
+    <span className="rounded-lg bg-white p-1.5"><DenaBrandLogo width={64} height={36} priority /></span>
     <span className="text-sm font-extrabold">سامانهٔ دنا<span className="mt-1 block text-[11px] font-normal text-[#b08cff]">پنل خیر و حامی</span></span>
   </Link>;
 

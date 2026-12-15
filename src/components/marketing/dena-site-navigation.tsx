@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const publicLinks = [
-  ["درباره دنا", "/about"],
-  ["باشگاه نخبگان", "/elite-club"],
-  ["آزمون‌ها", "/assessments"],
-  ["مسیر رشد", "/growth"],
-  ["دوره‌ها", "/courses"],
   ["خانه", "/"],
+  ["دوره‌ها", "/courses"],
+  ["مسیر رشد", "/growth"],
+  ["آزمون‌ها", "/assessments"],
+  ["باشگاه نخبگان", "/elite-club"],
+  ["درباره دنا", "/about"],
 ] as const;
 
 /** Keep the common header navigation aware of the public route, including course details. */

@@ -1,3 +1,4 @@
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Image from "next/image";
 import Link from "next/link";
 import "./dena-homepage.css";
@@ -42,7 +43,7 @@ export function DenaSiteHeader() {
       <div className="dena-header__right">
         <DenaSiteNavigation />
         <Link className="dena-brand" href="/" aria-label="دنا، صفحهٔ اصلی">
-          <Image src="/dena-app-logo.png" alt="دنا" width={83} height={48} priority />
+          <DenaBrandLogo width={83} height={48} priority />
         </Link>
       </div>
     </header>
@@ -54,7 +55,7 @@ export function DenaSiteFooter() {
   return (
     <footer className="dena-footer">
         <div className="dena-footer__main">
-          <div className="dena-footer__brand"><Link className="dena-brand dena-brand--footer" href="/" aria-label="دنا، صفحهٔ اصلی"><Image src="/dena-app-logo.png" alt="دنا" width={119} height={72} /></Link><p>دنا، بستر آموزش، یادگیری و رشد دانش‌آموزان نوآفرین ایران.</p></div>
+          <div className="dena-footer__brand"><Link className="dena-brand dena-brand--footer" href="/" aria-label="دنا، صفحهٔ اصلی"><DenaBrandLogo variant="footer" width={119} height={72} /></Link><p>دنا، بستر آموزش، یادگیری و رشد دانش‌آموزان نوآفرین ایران.</p></div>
           <div><h3>دنا</h3><Link href="/courses">دوره‌ها</Link><Link href="/growth">مسیر رشد</Link><Link href="/elite-club">باشگاه نخبگان</Link><Link href="/assessments">آزمون‌ها</Link><Link href="/about">درباره دنا</Link></div>
           <div><h3>همکاری با دنا</h3><Link href="/institutes/request">ثبت‌نام مؤسسات</Link><Link href="/institutes/collaboration">سازمان‌ها و حامیان</Link></div>
           <div><h3>راهنما</h3><Link href="/support">پشتیبانی فنی</Link><Link href="/privacy">حریم خصوصی</Link></div>

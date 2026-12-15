@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Link from "next/link";
 import { adminDirectories, type AdminDirectory } from "../../server/admin/directory";
 import type { ReactNode } from "react";
@@ -78,7 +78,7 @@ export function AdminShell({ active, canHandleSupport = false, children }: Props
       <aside className="hidden h-dvh w-[248px] shrink-0 border-l border-white/10 bg-[#352b68] px-3 py-5 text-white lg:sticky lg:top-0 lg:flex lg:flex-col">
         <Link href="/admin" aria-label="دنا، خانهٔ ادمین" className="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-[#42cfa7]">
           <span className="inline-flex shrink-0 rounded-lg bg-white px-2 py-1">
-            <Image src="/dena-app-logo.png" alt="دنا" width={63} height={36} priority />
+            <DenaBrandLogo width={63} height={36} priority />
           </span>
           <span className="min-w-0"><span className="block text-base font-extrabold text-white">سامانه دنا</span>
             <span className="mt-1 block text-[10px] text-[#bdb2ff]">پنل مدیریت</span></span>
@@ -98,7 +98,7 @@ export function AdminShell({ active, canHandleSupport = false, children }: Props
         <div className="border-b border-dena-border bg-white px-5 py-4 lg:hidden">
           <div className="flex items-center justify-between gap-4">
             <Link href="/admin" aria-label="دنا، خانهٔ ادمین" className="inline-flex">
-              <Image src="/dena-app-logo.png" alt="دنا" width={74} height={42} priority />
+              <DenaBrandLogo width={74} height={42} priority />
             </Link>
             <Link href="/account" className="text-sm font-semibold text-dena-brand">حساب من</Link>
           </div>
