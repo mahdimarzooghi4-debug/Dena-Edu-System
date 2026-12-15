@@ -421,8 +421,8 @@ test.describe("shared technical support tickets", () => {
     const ticketUrl = page.url();
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");
-    await page.getByLabel("وضعیت", { exact: true }).selectOption("new");
-    await page.getByLabel("اولویت", { exact: true }).selectOption("normal");
+    await page.locator('form[action="/admin/support"] select[name="status"]').selectOption("new");
+    await page.locator('form[action="/admin/support"] select[name="priority"]').selectOption("normal");
     await page.getByLabel("فقط تیکت‌های من").check();
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     await expect(page.getByRole("link", { name: subject, exact: true })).toHaveCount(0);
@@ -448,8 +448,8 @@ test.describe("shared technical support tickets", () => {
 
     await back.click();
     await expect(page).toHaveURL(inboxPage.href);
-    await expect(page.getByLabel("وضعیت", { exact: true })).toHaveValue("new");
-    await expect(page.getByLabel("اولویت", { exact: true })).toHaveValue("normal");
+    await expect(page.locator('form[action="/admin/support"] select[name="status"]')).toHaveValue("new");
+    await expect(page.locator('form[action="/admin/support"] select[name="priority"]')).toHaveValue("normal");
     await expect(page.getByLabel("فقط تیکت‌های من")).toBeChecked();
     const junk = "?inboxStatus=new&inboxStatus=closed&inboxPriority=https%3A%2F%2Fexample.test&inboxAssigned=other&inboxCursor=invalid";
     await page.goto(ticketUrl + junk);
