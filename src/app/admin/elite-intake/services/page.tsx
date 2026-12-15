@@ -33,6 +33,7 @@ export default async function AdminEliteServicesPage({ searchParams }: {
       <p>انتشار فقط امکان اعلام علاقه را به اعضای تأییدشده می‌دهد؛ هیچ خدمت، پرداخت یا همکاری تخصیص پیدا نمی‌کند.</p>
       <section className={card} aria-labelledby="create-elite-service">
         <h2 className="font-bold" id="create-elite-service">فرصت جدید</h2>
+        <p className="text-sm text-dena-muted">اطلاعات شخصی یا راه تماس دانش‌آموزان را در توضیح وارد نکنید.</p>
         <EliteServiceCommand target="admin" fields={{ action: "create" }} label="ثبت پیش‌نویس فرصت">
           <label className="block">دستهٔ خدمت<select className={input} name="category" required>
             {eliteServiceCategories.map((key) => <option value={key} key={key}>{eliteServiceTitles[key]}</option>)}

@@ -3,8 +3,9 @@ import { serializeSignedCookie } from "better-call";
 import { eq, inArray } from "drizzle-orm";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { getDb } from "../../src/db";
-import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, memberships, session, user } from "../../src/db/schema";
+import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, independentEducatorProfiles, memberships, session, user } from "../../src/db/schema";
 import { eliteServiceCategories } from "../../src/domain/access/elite-services";
+import { listOwnCounselingCases } from "../../src/server/institute/counseling-cases";
 
 test("four club services use real admin catalogue and private member workflow without assigning privileges", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -87,6 +88,21 @@ test("four club services use real admin catalogue and private member workflow wi
       data: { offerId }, headers: { Origin: referer },
     });
     expect((await send(outsider, teaching.id)).status()).toBe(403);
+    await db.update(denaEliteIntake).set({ status: "rejected", decidedAt: new Date(), decidedBy: ids.admin })
+      .where(eq(denaEliteIntake.studentUserId, ids.outsider));
+    await outsiderPage.reload();
+    await expect(outsiderPage.getByText(teaching.title)).toHaveCount(0);
+    expect((await send(outsider, teaching.id)).status()).toBe(403);
+    const anonymous = await browser.newContext();
+    contexts.push(anonymous);
+    const anonymousPage = await anonymous.newPage();
+    await anonymousPage.goto(teachingPath);
+    await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
+    await expect(anonymousPage.getByText(teaching.title)).toHaveCount(0);
+    expect((await send(anonymous, teaching.id)).status()).toBe(401);
+    expect((await member.request.post(origin + memberWrite, {
+      data: { offerId: teaching.id, studentUserId: ids.otherMember }, headers: { Origin: origin },
+    })).status()).toBe(400);
     expect((await send(member, teaching.id, "https://not-dena.example.test")).status()).toBe(403);
     const [first, retry] = await Promise.all([send(member, teaching.id), send(member, teaching.id)]);
     expect(first.status()).toBe(200);
@@ -99,6 +115,9 @@ test("four club services use real admin catalogue and private member workflow wi
 
     await adminPage.reload();
     const scope = adminPage.getByRole("region", { name: "درخواست‌های در انتظار بررسی" });
+    expect((await other.request.post(origin + adminWrite, {
+      data: { action: "review", requestId: ticket, decision: "reviewed" }, headers: { Origin: origin },
+    })).status()).toBe(403);
     const row = scope.getByRole("listitem").filter({ hasText: ticket });
     await expect(row).toBeVisible();
     await expect(row.getByText(ids.member)).toHaveCount(0);
@@ -113,6 +132,9 @@ test("four club services use real admin catalogue and private member workflow wi
     const allSaved = await db.select().from(eliteServiceRequests).where(inArray(eliteServiceRequests.offerId, published.map((offer) => offer.id)));
     expect(allSaved).toHaveLength(4);
     expect(allSaved.find((saved) => saved.id === ticket)).toMatchObject({ status: "reviewed", reviewedBy: ids.admin });
+    expect(await listOwnCounselingCases(ids.member)).toEqual({ items: [], next: null });
+    expect(await db.select({ id: independentEducatorProfiles.id }).from(independentEducatorProfiles)
+      .where(eq(independentEducatorProfiles.userId, ids.member))).toEqual([]);
     expect(await db.select({ role: memberships.role }).from(memberships).where(eq(memberships.userId, ids.member))).toEqual([{ role: "student" }]);
     expect(await db.select({ action: auditLogs.action, entityType: auditLogs.entityType }).from(auditLogs).where(eq(auditLogs.entityId, ticket)))
       .toEqual([{ action: "elite.service.request_reviewed", entityType: "ELITE_CLUB_SERVICE_REQUEST" }]);
@@ -129,7 +151,10 @@ test("four club services use real admin catalogue and private member workflow wi
     await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.userId, ids.member));
     await memberPage.reload();
     await expect(memberPage.getByText(teaching.title)).toHaveCount(0);
-    expect([401, 403]).toContain((await send(member, published.find((offer) => offer.published && offer.id !== teaching.id)!.id)).status());
+    const stillOpen = published.find((offer) => offer.published && offer.id !== teaching.id)!;
+    expect([401, 403]).toContain((await send(member, stillOpen.id)).status());
+    await db.update(memberships).set({ status: "revoked" }).where(eq(memberships.userId, ids.member));
+    expect([401, 403]).toContain((await send(member, stillOpen.id)).status());
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     const fixtures = await db.select({ id: eliteServiceOffers.id }).from(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
