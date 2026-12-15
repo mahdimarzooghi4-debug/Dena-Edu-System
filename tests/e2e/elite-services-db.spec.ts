@@ -3,8 +3,9 @@ import { serializeSignedCookie } from "better-call";
 import { eq, inArray } from "drizzle-orm";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { getDb } from "../../src/db";
-import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, independentEducatorProfiles, memberships, session, user } from "../../src/db/schema";
+import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, eliteServiceSchedules, independentEducatorProfiles, memberships, session, user } from "../../src/db/schema";
 import { eliteServiceCategories } from "../../src/domain/access/elite-services";
+import { eliteScheduleCategories, eliteTehranZone } from "../../src/domain/access/elite-service-schedule";
 import { listOwnCounselingCases } from "../../src/server/institute/counseling-cases";
 
 test("four club services use real admin catalogue and private member workflow without assigning privileges", async ({ browser }) => {
@@ -159,6 +160,135 @@ test("four club services use real admin catalogue and private member workflow wi
     await Promise.all(contexts.map((context) => context.close()));
     const fixtures = await db.select({ id: eliteServiceOffers.id }).from(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
     if (fixtures.length) await db.delete(eliteServiceRequests).where(inArray(eliteServiceRequests.offerId, fixtures.map((offer) => offer.id)));
+    await db.delete(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
+    await db.delete(denaEliteIntake).where(inArray(denaEliteIntake.studentUserId, names));
+    await db.delete(auditLogs).where(eq(auditLogs.actorId, ids.admin));
+    await db.delete(user).where(inArray(user.id, names));
+  }
+});
+
+test("administrator records only private proposed Tehran times with revision-safe changes and cancellation", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const db = getDb(), origin = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+  const ids = { member: randomUUID(), admin: randomUUID(), otherMember: randomUUID() };
+  const names = Object.values(ids), contexts: BrowserContext[] = [];
+  const base = "/admin/elite-intake/services";
+  const endpoint = origin + "/api/admin/elite-service-schedules";
+  const school = "/student/elite-club/educational-support";
+  const suffix = randomUUID().slice(0, 7);
+  const title = "برنامه‌ریزی آزمایشی " + suffix;
+  const tehranClock = new Intl.DateTimeFormat("sv-SE", { timeZone: eliteTehranZone,
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const point = (minutes: number) => new Date(Math.floor(Date.now() / 60000) * 60000 + minutes * 60000);
+  const start = point(1500), revised = point(1550);
+  const formTime = (date: Date) => tehranClock.format(date).replace(" ", "T");
+  const stamp = new Date(Date.now() - 3_600_000);
+  try {
+    await db.insert(user).values(names.map((id) => ({ id, name: "Synthetic Schedule", email: id + "@example.test" })));
+    await db.insert(memberships).values([
+      { userId: ids.member, role: "student" }, { userId: ids.otherMember, role: "student" },
+      { userId: ids.admin, role: "admin" },
+    ]);
+    const enrolled = await db.insert(denaEliteIntake).values([ids.member, ids.otherMember].map((studentUserId) => ({
+      studentUserId, status: "approved" as const, submittedAt: stamp, decidedAt: stamp, decidedBy: ids.admin,
+    }))).returning();
+    const [own, other] = [ids.member, ids.otherMember].map((id) => enrolled.find((item) => item.studentUserId === id)!);
+    const offers = await db.insert(eliteServiceOffers).values([
+      ...eliteScheduleCategories.map((category) => ({ category, title: title + " " + category, description: "آزمایشی",
+        published: true, createdBy: ids.admin })),
+      { category: "teaching-support", title: title + " helper", description: "آزمایشی", published: true, createdBy: ids.admin },
+      { category: "educational-support", title: title + " pending", description: "آزمایشی", published: true, createdBy: ids.admin },
+    ]).returning();
+    const opportunities = await db.insert(eliteServiceRequests).values([
+      ...offers.slice(0, 4).map((offer) => ({ offerId: offer.id, applicationId: own.id, status: "reviewed" as const,
+        submittedAt: stamp, reviewedAt: stamp, reviewedBy: ids.admin })),
+      { offerId: offers[0].id, applicationId: other.id, status: "reviewed", submittedAt: stamp, reviewedAt: stamp, reviewedBy: ids.admin },
+      { offerId: offers[4].id, applicationId: own.id, status: "submitted" },
+    ]).returning();
+    const [education, business, recreation, helper, otherRequest, pending] = opportunities;
+    async function signIn(id: string) {
+      const token = randomUUID();
+      await db.insert(session).values({ userId: id, token, expiresAt: new Date(Date.now() + 3_600_000) });
+      const signed = await serializeSignedCookie("better-auth.session_token", token, process.env.BETTER_AUTH_SECRET!);
+      const context = await browser.newContext();
+      contexts.push(context);
+      await context.addCookies([{
+        url: origin, name: "better-auth.session_token", value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
+        httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      return context;
+    }
+    const [admin, member, foreign] = await Promise.all([ids.admin, ids.member, ids.otherMember].map(signIn));
+    const [adminPage, memberPage, foreignPage] = await Promise.all([admin, member, foreign].map((context) => context.newPage()));
+    await adminPage.goto(origin + base);
+    const entry = adminPage.getByRole("link", { name: "زمان پیشنهادی درخواست‌های بررسی‌شده" });
+    await expect(entry).toHaveAttribute("href", base + "/schedules");
+    await entry.click();
+    await expect(adminPage.getByRole("heading", { name: "زمان پیشنهادی خدمات باشگاه" })).toBeVisible();
+    await expect(adminPage.getByText(helper.id, { exact: true })).toHaveCount(0);
+    await expect(adminPage.getByText(pending.id, { exact: true })).toHaveCount(0);
+    const post = (context: BrowserContext, data: object, sameOrigin = origin) =>
+      context.request.post(endpoint, { data, headers: { Origin: sameOrigin } });
+    const first = { action: "schedule", requestId: education.id, expectedRevision: 0, tehranTime: formTime(start) };
+    expect((await post(member, first)).status()).toBe(403);
+    expect((await post(admin, first, "https://not-dena.example.test")).status()).toBe(403);
+    expect((await post(admin, { ...first, requestId: helper.id })).status()).toBe(404);
+    expect((await post(admin, { ...first, requestId: pending.id })).status()).toBe(404);
+    expect((await post(admin, { ...first, tehranTime: "2030-02-30T12:15" })).status()).toBe(400);
+    expect((await post(admin, { ...first, tehranTime: formTime(point(-60)) })).status()).toBe(409);
+
+    const row = adminPage.getByRole("listitem").filter({ hasText: education.id });
+    await row.getByLabel("تاریخ میلادی و ساعت پیشنهادی (وقت تهران)").fill(formTime(start));
+    await row.getByRole("button", { name: "ثبت زمان پیشنهادی" }).click();
+    await expect(row.locator("time")).toHaveAttribute("datetime", start.toISOString());
+    for (const request of [business, recreation]) {
+      const otherCategory = adminPage.getByRole("listitem").filter({ hasText: request.id });
+      await otherCategory.getByLabel("تاریخ میلادی و ساعت پیشنهادی (وقت تهران)").fill(formTime(start));
+      await otherCategory.getByRole("button", { name: "ثبت زمان پیشنهادی" }).click();
+      await expect(otherCategory.locator("time")).toHaveAttribute("datetime", start.toISOString());
+    }
+    expect((await post(admin, first)).status()).toBe(409);
+    expect((await post(admin, { ...first, expectedRevision: 1, action: "reschedule" })).status()).toBe(409);
+    await memberPage.goto(origin + school);
+    const ownCard = memberPage.getByRole("listitem").filter({ hasText: education.id });
+    await expect(ownCard.locator("time")).toHaveAttribute("datetime", start.toISOString());
+    await foreignPage.goto(origin + school);
+    await expect(foreignPage.getByText(otherRequest.id, { exact: true })).toBeVisible();
+    await expect(foreignPage.getByText(education.id, { exact: true })).toHaveCount(0);
+    await expect(foreignPage.locator("time")).toHaveCount(0);
+
+    await row.getByLabel("تاریخ میلادی و ساعت پیشنهادی (وقت تهران)").fill(formTime(revised));
+    await row.getByRole("button", { name: "تغییر زمان پیشنهادی" }).click();
+    await expect(row.locator("time")).toHaveAttribute("datetime", revised.toISOString());
+    await memberPage.reload();
+    await expect(ownCard.locator("time")).toHaveAttribute("datetime", revised.toISOString());
+
+    await row.getByRole("button", { name: "لغو زمان پیشنهادی" }).click();
+    await expect(row.getByText("زمان پیشنهادی لغو شده است.")).toBeVisible();
+    await memberPage.reload();
+    await expect(ownCard.getByText("زمان پیشنهادی لغو شده است.")).toBeVisible();
+    await expect(ownCard.locator("time")).toHaveCount(0);
+    const history = await db.select().from(eliteServiceSchedules).where(eq(eliteServiceSchedules.requestId, education.id));
+    expect(history.map((event) => [event.revision, event.action, event.startsAt?.toISOString() ?? null]).sort()).toEqual([
+      [1, "schedule", start.toISOString()], [2, "reschedule", revised.toISOString()], [3, "cancel", null],
+    ]);
+    const audits = await db.select({ action: auditLogs.action, actorId: auditLogs.actorId })
+      .from(auditLogs).where(inArray(auditLogs.entityId, history.map((event) => event.id)));
+    expect(audits).toHaveLength(3);
+    expect(audits).toEqual(expect.arrayContaining(["recorded", "changed", "cancelled"].map((kind) =>
+      ({ action: "elite.service.schedule_" + kind, actorId: ids.admin }))));
+    await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.userId, ids.member));
+    await memberPage.reload();
+    await expect(memberPage.getByText(education.id, { exact: true })).toHaveCount(0);
+    expect((await post(admin, { ...first, expectedRevision: 3 })).status()).toBe(409);
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+    const fixtures = await db.select({ id: eliteServiceOffers.id }).from(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
+    if (fixtures.length) {
+      const offerIds = fixtures.map((offer) => offer.id);
+      await db.delete(eliteServiceSchedules).where(inArray(eliteServiceSchedules.offerId, offerIds));
+      await db.delete(eliteServiceRequests).where(inArray(eliteServiceRequests.offerId, offerIds));
+    }
     await db.delete(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
     await db.delete(denaEliteIntake).where(inArray(denaEliteIntake.studentUserId, names));
     await db.delete(auditLogs).where(eq(auditLogs.actorId, ids.admin));

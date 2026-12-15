@@ -22,7 +22,8 @@ export type AuditEntityType =
   | "EDUCATOR_AFFILIATION"
   | "ELITE_CLUB_APPLICATION"
   | "ELITE_CLUB_SERVICE"
-  | "ELITE_CLUB_SERVICE_REQUEST";
+  | "ELITE_CLUB_SERVICE_REQUEST"
+  | "ELITE_CLUB_SCHEDULE";
 
 export const auditActions = [
   "admin.bootstrap.created",
@@ -35,6 +36,9 @@ export const auditActions = [
   "elite.service.closed",
   "elite.service.request_reviewed",
   "elite.service.request_declined",
+  "elite.service.schedule_recorded",
+  "elite.service.schedule_changed",
+  "elite.service.schedule_cancelled",
   "course.supervision.requested",
   "course.supervision.approved",
   "course.supervision.rejected",

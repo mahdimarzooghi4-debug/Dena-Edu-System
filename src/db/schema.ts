@@ -1882,7 +1882,7 @@ export const auditEntityType = pgEnum("dena_audit_entity_type", [
   "SYSTEM", "USER", "COURSE", "PRACTICE", "MEDIA", "ROLE_APPLICATION",
   "ORGANIZATION_STUDENT", "ORGANIZATION_API_KEY", "ASSESSMENT_QUESTION",
   "ASSESSMENT_EXAM", "INSTITUTE_SERVICE", "SERVICE_ORDER",
-  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION", "ELITE_CLUB_SERVICE", "ELITE_CLUB_SERVICE_REQUEST",
+  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION", "ELITE_CLUB_SERVICE", "ELITE_CLUB_SERVICE_REQUEST", "ELITE_CLUB_SCHEDULE",
 ]);
 export const auditLogs = pgTable("dena_audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2434,6 +2434,7 @@ export const eliteServiceOffers = pgTable("dena_elite_service_offers", {
   check("dena_elite_offer_title_ck", sql`char_length(btrim(title)) BETWEEN 1 AND 100`),
   check("dena_elite_offer_desc_ck", sql`char_length(btrim(description)) BETWEEN 1 AND 800`),
   index("dena_elite_offer_catalogue_idx").on(table.category, table.published, table.id),
+  uniqueIndex("dena_elite_offer_id_category_uidx").on(table.id, table.category),
 ]);
 
 export const eliteServiceRequests = pgTable("dena_elite_service_requests", {
@@ -2446,11 +2447,36 @@ export const eliteServiceRequests = pgTable("dena_elite_service_requests", {
   reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
 }, (table) => [
   uniqueIndex("dena_elite_req_member_offer_uidx").on(table.applicationId, table.offerId),
+  uniqueIndex("dena_elite_req_id_offer_uidx").on(table.id, table.offerId),
   index("dena_elite_req_queue_idx").on(table.status, table.submittedAt, table.id),
   check("dena_elite_service_request_state_ck", sql`
     (status = 'submitted' AND reviewed_at IS NULL AND reviewed_by IS NULL)
     OR (status IN ('reviewed','declined') AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL
        AND reviewed_at >= submitted_at)`),
+]);
+
+/** Recorded schedule revisions are not a booking, entitlement or attendance record. */
+export const eliteServiceSchedules = pgTable("dena_elite_service_schedules", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  requestId: uuid("request_id").notNull(),
+  offerId: uuid("offer_id").notNull(),
+  category: text("category", { enum: eliteServiceCategories }).notNull(),
+  revision: integer("revision").notNull(),
+  action: text("action", { enum: ["schedule", "reschedule", "cancel"] }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  recordedBy: uuid("recorded_by").notNull().references(() => user.id, { onDelete: "restrict" }),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ columns: [table.requestId, table.offerId], foreignColumns: [eliteServiceRequests.id, eliteServiceRequests.offerId],
+    name: "dena_elite_schedule_request_offer_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.offerId, table.category], foreignColumns: [eliteServiceOffers.id, eliteServiceOffers.category],
+    name: "dena_elite_schedule_offer_category_fk" }).onDelete("restrict"),
+  uniqueIndex("dena_elite_schedule_request_revision_uidx").on(table.requestId, table.revision),
+  check("dena_elite_schedule_category_ck", sql`category IN ('educational-support','business-support','welfare-support')`),
+  check("dena_elite_schedule_action_ck", sql`
+    revision >= 1 AND (revision > 1 OR action = 'schedule')
+    AND ((action IN ('schedule','reschedule') AND starts_at IS NOT NULL AND starts_at > recorded_at)
+      OR (action = 'cancel' AND starts_at IS NULL))`),
 ]);
 
 /** A named appointment is not a LiveKit call, payment, or consumption event. */
