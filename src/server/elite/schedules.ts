@@ -93,8 +93,9 @@ export async function recordEliteServiceSchedule(actorId: string, raw: z.infer<t
     const active = Boolean(last && last.action !== "cancel");
     if (raw.expectedRevision !== (last?.revision ?? 0) || active === (raw.action === "schedule")) throw new EliteServiceError(409);
     const time = raw.action === "cancel" ? null : parseEliteTehranTime(raw.tehranTime);
-    const [databaseClock] = await tx.execute<{ at: string }>(sql`SELECT now()::text AS at`);
-    if (raw.action !== "cancel" && (!time || time.valueOf() <= Date.parse(databaseClock.at) || time.valueOf() === last?.startsAt?.valueOf())) throw new EliteServiceError(409);
+    const [databaseClock] = await tx.execute<{ millis: string }>(sql`SELECT extract(epoch from now()) * 1000 AS millis`);
+    const nowMillis = Number(databaseClock?.millis);
+    if (raw.action !== "cancel" && (!time || !Number.isFinite(nowMillis) || time.valueOf() <= nowMillis || time.valueOf() === last?.startsAt?.valueOf())) throw new EliteServiceError(409);
     const [event] = await tx.insert(schedules).values({
       requestId: target.id, offerId: target.offerId, category: target.category,
       revision: (last?.revision ?? 0) + 1, action: raw.action, startsAt: time, recordedBy: actorId,
