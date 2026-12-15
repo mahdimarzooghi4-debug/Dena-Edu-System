@@ -20,7 +20,9 @@ export type AuditEntityType =
   | "SERVICE_CALL"
   | "PROVIDER_COLLABORATION"
   | "EDUCATOR_AFFILIATION"
-  | "ELITE_CLUB_APPLICATION";
+  | "ELITE_CLUB_APPLICATION"
+  | "ELITE_CLUB_SERVICE"
+  | "ELITE_CLUB_SERVICE_REQUEST";
 
 export const auditActions = [
   "admin.bootstrap.created",
@@ -28,6 +30,11 @@ export const auditActions = [
   "role_application.rejected",
   "elite.membership.approved",
   "elite.membership.rejected",
+  "elite.service.created",
+  "elite.service.published",
+  "elite.service.closed",
+  "elite.service.request_reviewed",
+  "elite.service.request_declined",
   "course.supervision.requested",
   "course.supervision.approved",
   "course.supervision.rejected",

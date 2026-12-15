@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "بانک سؤال مؤسسه | دن�
 
 export default async function InstituteQuestionBankPage({
   searchParams,
-}: { searchParams: Promise<{ search?: string | string[]; courseId?: string | string[]; lessonId?: string | string[] }> }) {
+}: { searchParams: Promise<{ search?: string | string[]; courseId?: string | string[]; lessonId?: string | string[]; before?: string | string[] }> }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET ||
       !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
@@ -22,12 +22,22 @@ export default async function InstituteQuestionBankPage({
   if (!actor.memberships.some((member) => member.role === "institute")) notFound();
   const scopes = await getInstituteScopes(actor.userId);
   if (!scopes.length) notFound();
-  const { search: rawSearch, courseId, lessonId } = await searchParams;
-  if (Array.isArray(rawSearch) || Array.isArray(courseId) || Array.isArray(lessonId)) notFound();
+  const { search: rawSearch, courseId, lessonId, before } = await searchParams;
+  if (Array.isArray(rawSearch) || Array.isArray(courseId) || Array.isArray(lessonId) || Array.isArray(before)) notFound();
   const search = rawSearch?.trim() ?? "";
   if (search.length > 120 || (courseId && !z.uuid().safeParse(courseId).success) ||
-      (lessonId && !z.uuid().safeParse(lessonId).success)) notFound();
-  const result = await getInstituteQuestionBank(actor.userId, search, { courseId: courseId || undefined, lessonId: lessonId || undefined });
+      (lessonId && !z.uuid().safeParse(lessonId).success) ||
+      (before !== undefined && !z.uuid().safeParse(before).success)) notFound();
+  const result = await getInstituteQuestionBank(actor.userId, search,
+    { courseId: courseId || undefined, lessonId: lessonId || undefined }, { before });
+  const pageHref = (cursor?: string) => {
+    const query = new URLSearchParams();
+    if (search) query.set("search", search);
+    if (courseId) query.set("courseId", courseId);
+    if (lessonId) query.set("lessonId", lessonId);
+    if (cursor) query.set("before", cursor);
+    return "/institute/question-bank" + (query.size ? `?${query}` : "");
+  };
   const selectedCourse = result.courses.find((course) => course.id === courseId);
   const lessons = selectedCourse?.lessons ?? (courseId ? [] : result.courses.flatMap((course) =>
     course.lessons.map((lesson) => ({ id: lesson.id, title: course.title + " · " + lesson.title }))));
@@ -77,7 +87,7 @@ export default async function InstituteQuestionBankPage({
         <button type="submit" className={buttonClassName("secondary")}>اعمال فیلتر</button>
         <Link href="/institute/question-bank" className={buttonClassName("outline")}>پاک‌کردن فیلترها</Link>
       </form>
-      <p className="text-xs leading-6 text-dena-muted">حداکثر ۱۰۰ سؤال منطبق با فیلترها نمایش داده می‌شود. گزینه‌های دوره و جلسه از حداکثر ۵۰۰ محتوای آماده گرفته شده‌اند. برای تغییر دوره، فیلتر جلسه را روی همه جلسه‌ها بگذارید.</p>
+      <p className="text-xs leading-6 text-dena-muted">در هر صفحه حداکثر ۱۰۰ سؤال منطبق با فیلترها نمایش داده می‌شود. گزینه‌های دوره و جلسه از حداکثر ۵۰۰ محتوای آماده گرفته شده‌اند. برای تغییر دوره، فیلتر جلسه را روی همه جلسه‌ها بگذارید.</p>
 
       {result.questions.length === 0 ? (
         <Card>
@@ -89,7 +99,7 @@ export default async function InstituteQuestionBankPage({
       ) : (
         <>
           <p className="text-sm text-dena-muted">
-            نمایش {result.questions.length.toLocaleString("fa-IR")} سؤال اخیر
+            نمایش {result.questions.length.toLocaleString("fa-IR")} سؤال در این صفحه
           </p>
           <div className="hidden overflow-x-auto rounded-xl border border-dena-border bg-white md:block">
             <table className="w-full min-w-[800px] border-collapse text-right text-sm">
@@ -141,6 +151,10 @@ export default async function InstituteQuestionBankPage({
           </ul>
         </>
       )}
+      {(before || result.next) && <nav aria-label="صفحه‌بندی بانک سؤال" className="flex flex-wrap gap-3">
+        {before && <Link href={pageHref()} className={buttonClassName("outline")}>تازه‌ترین سؤال‌ها</Link>}
+        {result.next && <Link href={pageHref(result.next)} className={buttonClassName("outline")}>سؤال‌های قدیمی‌تر</Link>}
+      </nav>}
       </div>
     </main>
   );
