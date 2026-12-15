@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
@@ -422,6 +423,7 @@ test.describe("shared technical support tickets", () => {
     const inboxRow = page.locator(`a[href^="${new URL(ticketUrl).pathname}?inboxStatus="]`);
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");
+    await expectAuthenticatedRtlLayout(page, "admin/support", "both", [320, 390, 1440]);
     await page.locator('form[action="/admin/support"] select[name="status"]').selectOption("new");
     await page.locator('form[action="/admin/support"] select[name="priority"]').selectOption("normal");
     await page.getByLabel("فقط تیکت‌های من").check();
@@ -435,6 +437,7 @@ test.describe("shared technical support tickets", () => {
     expect(inboxPage.searchParams.get("priority")).toBe("normal");
     await inboxRow.click();
     await expect(page.getByRole("heading", { name: "رسیدگی به تیکت" })).toBeVisible();
+    await expectAuthenticatedRtlLayout(page, "support", "both", [320, 390, 1440]);
     await expect(page.getByRole("navigation", { name: "منوی ادمین", exact: true })
       .getByRole("link", { name: "پشتیبانی فنی", exact: true })).toHaveAttribute("aria-current", "page");
     const back = page.getByRole("link", { name: "بازگشت به صندوق ادمین", exact: true });
