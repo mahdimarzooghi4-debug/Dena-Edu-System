@@ -2174,7 +2174,7 @@ test.describe("student learning assessment lifecycle", () => {
     const updatedGrowth = await student.get("/student/growth");
     expect(updatedGrowth.status()).toBe(200);
     const updatedGrowthHtml = await updatedGrowth.text();
-    expect(updatedGrowthHtml).toContain("تلاش ۲");
+    expect(updatedGrowthHtml.replaceAll("<!-- -->", "")).toContain("تلاش ۲");
     if (comparisonExpected) {
       expect(updatedGrowthHtml).toContain("مقایسهٔ نتیجهٔ اول و آخر");
       expect(updatedGrowthHtml).toContain("افزایش · ۱۰۰ واحد درصد");
