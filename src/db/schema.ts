@@ -2479,6 +2479,17 @@ export const eliteServiceSchedules = pgTable("dena_elite_service_schedules", {
       OR (action = 'cancel' AND starts_at IS NULL))`),
 ]);
 
+/** A single member response to its exact proposed-time revision; not a booking. */
+export const eliteServiceScheduleResponses = pgTable("dena_elite_service_schedule_responses", {
+  scheduleId: uuid("schedule_id").primaryKey(),
+  decision: text("decision", { enum: ["accepted", "declined"] }).notNull(),
+  respondedAt: timestamp("responded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ columns: [table.scheduleId], foreignColumns: [eliteServiceSchedules.id],
+    name: "dena_elite_schedule_response_schedule_fk" }).onDelete("restrict"),
+  check("dena_elite_schedule_response_decision_ck", sql`decision IN ('accepted','declined')`),
+]);
+
 /** A named appointment is not a LiveKit call, payment, or consumption event. */
 export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
   id: uuid("id").primaryKey().defaultRandom(),

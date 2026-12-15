@@ -6,7 +6,7 @@ import { EliteServiceCommand } from "@/components/elite/service-command";
 import { eliteServiceTitles } from "@/domain/access/elite-services";
 import { eliteTehranZone } from "@/domain/access/elite-service-schedule";
 import { getServerAccessContext } from "@/server/access/actor";
-import { eliteSchedulesEnabled, listAdminEliteScheduleTargets } from "@/server/elite/schedules";
+import { eliteScheduleResponsesEnabled, eliteSchedulesEnabled, listAdminEliteScheduleTargets } from "@/server/elite/schedules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +40,7 @@ export default async function AdminEliteServiceSchedules({ searchParams }: {
             <p>{eliteServiceTitles[row.category]} · شمارهٔ درخواست: <bdi>{row.id}</bdi></p>
             {row.startsAt ? <p>زمان پیشنهادی: <time dateTime={row.startsAt.toISOString()}>{display.format(row.startsAt)}</time> به وقت تهران</p>
               : row.action === "cancel" ? <p>زمان پیشنهادی لغو شده است.</p> : <p>هنوز زمانی ثبت نشده است.</p>}
+            {eliteScheduleResponsesEnabled() && row.decision && <p>پاسخ عضو به همین زمان: {row.decision === "accepted" ? "پذیرفته شد" : "پذیرفته نشد"}</p>}
             <EliteServiceCommand target="admin" scope="schedules"
               fields={{ ...fields, action: current ? "reschedule" : "schedule" }} label={current ? "تغییر زمان پیشنهادی" : "ثبت زمان پیشنهادی"}>
               <label className="block text-sm">تاریخ میلادی و ساعت پیشنهادی (وقت تهران)
