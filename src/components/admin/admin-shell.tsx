@@ -4,7 +4,7 @@ import { adminDirectories, type AdminDirectory } from "../../server/admin/direct
 import type { ReactNode } from "react";
 import { SignOutButton } from "../auth/sign-out-button";
 
-type AdminSection = AdminDirectory | "settings" | "home" | "role-applications" | "provider-collaborations" | "service-accounting" | "audit" | "support" | "question-bank" | "exams";
+type AdminSection = AdminDirectory | "settings" | "home" | "role-applications" | "provider-collaborations" | "service-accounting" | "audit" | "support" | "question-bank" | "exams" | "benefactor-learning-grants";
 
 type Props = {
   active: AdminSection;
@@ -20,6 +20,7 @@ const links: ReadonlyArray<{
 }> = [
   { key: "home", group: "مدیریت", href: "/admin", label: "نمای کلی" },
   ...Object.entries(adminDirectories).map(([key, config]) => ({ key: key as AdminDirectory, group: config.group, href: `/admin/${key}`, label: config.title })),
+  { key: "benefactor-learning-grants", group: "حساب‌ها و نقش‌ها", href: "/admin/benefactor-learning-grants", label: "مجوز گزارش حامیان" },
   { key: "role-applications", group: "حساب‌ها و نقش‌ها", href: "/admin/role-applications", label: "درخواست‌های نقش" },
   { key: "provider-collaborations", group: "ارائه‌دهندگان", href: "/admin/provider-collaborations", label: "بررسی همکاری ارائه‌دهنده" },
   { key: "service-accounting", group: "خدمات مؤسسه", href: "/admin/service-accounting", label: "خدمات و حسابداری" },

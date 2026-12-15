@@ -24,6 +24,7 @@ export default defineConfig({
     "**/institute-service-orders-db.spec.ts",
     "**/organization-panel-analytics-db.spec.ts",
     "**/benefactor-learning-reports-db.spec.ts",
+    "**/admin-benefactor-grants-db.spec.ts",
     "**/health-db.spec.ts",
     "**/admin-media-operations-db.spec.ts",
   ],
