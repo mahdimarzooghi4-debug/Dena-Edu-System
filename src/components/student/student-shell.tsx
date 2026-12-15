@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { InstallStudentApp } from "./install-app";
@@ -197,7 +197,7 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
     <div dir="rtl" className="min-h-screen bg-dena-bg lg:flex">
       <aside className="hidden h-screen w-[260px] shrink-0 border-l border-dena-border bg-dena-bg lg:sticky lg:top-0 lg:flex lg:flex-col lg:px-4 lg:py-5">
         <Link href={hrefFor("/student", demo)} aria-label="دنا، خانه دانش‌آموز" className="inline-flex shrink-0 self-center px-3">
-          <Image src="/dena-app-logo.png" alt="دنا" width={84} height={48} priority />
+          <DenaBrandLogo width={84} height={48} priority />
         </Link>
 
         <DesktopNavigation active={active} demo={demo} />
@@ -229,7 +229,7 @@ export function StudentShell({ active, title, children, demo = false, mobileNav 
               aria-label="اعلان‌ها"><Icon name="bell" className="size-4" /></Link>
           </div> : <>
           <Link href={hrefFor("/student", demo)} className="order-1 lg:hidden" aria-label="دنا، خانه دانش‌آموز">
-            <Image src="/dena-app-logo.png" alt="دنا" width={88} height={48} className="h-12 w-[88px] object-contain" priority />
+            <DenaBrandLogo width={88} height={48} className="h-12 w-[88px] object-contain" priority />
           </Link>
           <div dir="ltr" className="order-2 flex items-center lg:hidden">
             <Link href={hrefFor("/student/notifications", demo)} className={"grid size-11 place-items-center rounded-xl hover:bg-dena-bg " + (notificationsActive ? "bg-dena-lavender text-dena-brand" : "text-dena-muted")} aria-label="اعلان‌های پشتیبانی" aria-current={notificationsActive ? "page" : undefined}>

@@ -19,11 +19,22 @@ export type AuditEntityType =
   | "SERVICE_ORDER"
   | "SERVICE_CALL"
   | "PROVIDER_COLLABORATION"
-  | "EDUCATOR_AFFILIATION";
+  | "EDUCATOR_AFFILIATION"
+  | "ELITE_CLUB_APPLICATION"
+  | "ELITE_CLUB_SERVICE"
+  | "ELITE_CLUB_SERVICE_REQUEST";
 
 export const auditActions = [
+  "admin.bootstrap.created",
   "role_application.approved",
   "role_application.rejected",
+  "elite.membership.approved",
+  "elite.membership.rejected",
+  "elite.service.created",
+  "elite.service.published",
+  "elite.service.closed",
+  "elite.service.request_reviewed",
+  "elite.service.request_declined",
   "course.supervision.requested",
   "course.supervision.approved",
   "course.supervision.rejected",
@@ -50,6 +61,10 @@ export const auditActions = [
   "student.service_order.cancelled",
   "student.profile.phone_changed",
   "institute.service_order.guardian_consent_confirmed",
+  "institute.counseling_case.assigned",
+  "institute.counseling_case.assignment_ended",
+  "institute.private_teacher_booking.created",
+  "institute.private_teacher_booking.cancelled",
   "institute.service_call.scheduled",
   "institute.service_call.started",
   "institute.service_call.ended",

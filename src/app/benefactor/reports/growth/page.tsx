@@ -1,9 +1,8 @@
-import { BenefactorReportState } from "../../../../components/benefactor/report-state";
-import { requireBenefactorAccess } from "../../../../server/benefactor/require-access";
+import { BenefactorLearningReport } from "../../../../components/benefactor/learning-report";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "گزارش آموزشی خیر | دنا", robots: { index: false, follow: false } };
 
-export default async function ReportPage() {
-  await requireBenefactorAccess();
-  return <BenefactorReportState title="روند رشد دانش‌آموزان تحت حمایت" heading="نمودار تجمیعی رشد و پیشرفت" message="گزارش آموزشی ناشناس هنوز برای این حساب در دسترس نیست." />;
+export default function ReportPage() {
+  return <BenefactorLearningReport view="growth" />;
 }

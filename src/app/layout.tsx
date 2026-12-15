@@ -7,6 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "دنا | دانش‌آموزان نوآفرین ایران",
   description: "بستر فنی آموزش ضبط‌شده، تمرین و آزمون",
+  icons: { icon: { url: "/student-app-icon.svg", type: "image/svg+xml", sizes: "any" } },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

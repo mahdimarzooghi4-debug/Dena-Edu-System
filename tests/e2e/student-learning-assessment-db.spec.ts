@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
@@ -6,7 +7,7 @@ import { getDb } from "../../src/db";
 import { getInstituteEnrollmentProfile } from "../../src/server/institute/students";
 import { getExamReport } from "../../src/server/assessments/exam-management";
 import {
-  assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
+  assessmentExamAttemptAnswers, assessmentExamAttempts, assessmentExams, assessmentQuestionBanks, auditLogs,
   assessmentExamQuestions, assessmentQuestionBankQuestions,
   courseLearningAssessmentQuestions, courseLearningAssessments, courseOwnershipEvents,
   coursePracticeQuestions, courses,
@@ -42,6 +43,7 @@ test.describe("student learning assessment lifecycle", () => {
   const denaExamId = randomUUID();
   const instituteExamId = randomUUID();
   const uiExamId = randomUUID();
+  const resumeStudentPhone = `+989${String(randomInt(1_000_000_000)).padStart(9, "0")}`;
   const denaExamQuestionIds = [randomUUID(), randomUUID()];
   const instituteExamQuestionId = randomUUID();
   const denaOwnerId = "00000000-0000-0000-0000-000000000001";
@@ -61,6 +63,7 @@ test.describe("student learning assessment lifecycle", () => {
   test.beforeAll(async () => {
     await db.insert(user).values(Object.entries(users).map(([name, id]) => ({
       id, name, email: `${id}@assessment.example.test`,
+      ...(name === "student" ? { phoneNumber: resumeStudentPhone, phoneNumberVerified: true } : {}),
     })));
     await db.insert(verifiedEntities).values([
       { id: providerId, role: "provider", name: "assessment provider",
@@ -109,12 +112,12 @@ test.describe("student learning assessment lifecycle", () => {
         ownerType: "institute", ownerId: instituteId, bankId: instituteBankId,
         courseId, title: "آزمون مؤسسه", instructions: "آزمون آزمایشی",
         startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 30,
-        attemptLimit: 1, status: "published", createdByUserId: users.admin },
+        attemptLimit: 1, passingCorrectCount: 1, status: "published", createdByUserId: users.admin },
       { id: uiExamId, examType: "dena_coordinated",
         ownerType: "dena", ownerId: denaOwnerId, bankId: denaBankId,
         courseId: null, title: "آزمون رابط کاربری",
         instructions: "پاسخ‌ها را از رابط دانش‌آموز ثبت کنید.",
-        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 30,
+        startsAt: examStartsAt, endsAt: examEndsAt, durationMinutes: 300,
         attemptLimit: 1, status: "published", createdByUserId: users.admin },
     ]);
     await db.insert(assessmentQuestionBankQuestions).values(denaExamQuestionIds.map(
@@ -247,6 +250,7 @@ test.describe("student learning assessment lifecycle", () => {
     };
     let id: string | undefined;
     try {
+      expect((await post(institute, root, { ...input, passingCorrectCount: 2 })).status()).toBe(400);
       const created = await post(institute, root, input);
       expect(created.status()).toBe(201);
       id = (await created.json()).exam.id as string;
@@ -258,7 +262,7 @@ test.describe("student learning assessment lifecycle", () => {
       expect((await institute.put(path, { data: { ...changed, questionIds: [denaExamQuestionIds[0]] }, headers: origin })).status()).toBe(422);
       expect((await institute.put(path, { data: changed, headers: origin })).status()).toBe(200);
       const [edited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
-      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft" });
+      expect(edited).toMatchObject({ title: changed.title, durationMinutes: 45, status: "draft", passingCorrectCount: null });
       const snapshots = await db.select().from(assessmentExamQuestions).where(eq(assessmentExamQuestions.examId, id));
       expect(snapshots).toHaveLength(1);
       expect(snapshots[0].bankQuestionId).toBe(instituteExamQuestionId);
@@ -277,16 +281,22 @@ test.describe("student learning assessment lifecycle", () => {
       await expect(page.getByRole("checkbox", { name: /پرسش آزمون مؤسسه چیست/ })).toBeChecked();
       await expect(page.getByRole("button", { name: "ذخیره تغییرات آزمون" })).toBeDisabled();
       await page.getByLabel("عنوان آزمون").fill("ویرایش واقعی از مرورگر");
+      const threshold = page.getByLabel("حداقل پاسخ درست (اختیاری)");
+      await expect(threshold).toHaveValue("");
+      await threshold.fill("1");
       await page.getByRole("checkbox", { name: /تأیید می‌کنم نسخه/ }).check();
       const saved = page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "PUT");
       await page.getByRole("button", { name: "ذخیره تغییرات آزمون" }).click();
       expect((await saved).status()).toBe(200);
       await expect(page).toHaveURL("http://localhost:3000/institute/exams/" + id);
       const [browserEdited] = await db.select().from(assessmentExams).where(eq(assessmentExams.id, id));
-      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt) });
+      expect(browserEdited).toMatchObject({ title: "ویرایش واقعی از مرورگر", status: "draft", startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt), passingCorrectCount: 1 });
+      await expect(page.getByText("حدنصاب: ۱ پاسخ درست")).toBeVisible();
       expect((await institute.patch(path, { data: { status: "published" }, headers: origin })).status()).toBe(200);
       expect((await institute.put(path, { data: { ...changed, startsAt: new Date(Date.now() - 60_000).toISOString() }, headers: origin })).status()).toBe(409);
       expect((await institute.put(path, { data: { ...changed, title: "ویرایش پیش از شروع" }, headers: origin })).status()).toBe(200);
+      const [legacyEdit] = await db.select({ threshold: assessmentExams.passingCorrectCount }).from(assessmentExams).where(eq(assessmentExams.id, id));
+      expect(legacyEdit.threshold).toBe(1);
       expect((await institute.put(root + "/" + instituteExamId, { data: changed, headers: origin })).status()).toBe(409);
       expect((await institute.put(root + "/" + denaExamId, { data: changed, headers: origin })).status()).toBe(409);
       expect((await institute.patch(path, { data: { status: "cancelled" }, headers: origin })).status()).toBe(200);
@@ -382,6 +392,48 @@ test.describe("student learning assessment lifecycle", () => {
         await db.delete(assessmentQuestionBankQuestions).where(eq(assessmentQuestionBankQuestions.id, id));
       }
       await institute.dispose(); await provider.dispose(); await student.dispose();
+    }
+  });
+
+  test("institute can reach older filtered questions without using a foreign or mismatched cursor", async ({ page }) => {
+    const group = "آزمون پیمایش بانک سؤال";
+    const ids = Array.from({ length: 101 }, () => randomUUID()).sort();
+    const path = "/institute/question-bank";
+    const query = new URLSearchParams({ courseId, lessonId: assetIds[0], search: group });
+    const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+      url: "http://localhost:3000", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    try {
+      await db.insert(assessmentQuestionBankQuestions).values(ids.map((id, index) => ({
+        id, bankId: instituteBankId, ownerType: "institute" as const, ownerId: instituteId,
+        courseId, lessonAssetId: assetIds[0], prompt: `${group} ${index}`,
+        option0: "یک", option1: "دو", option2: "سه", option3: "چهار", correctOption: 0,
+        createdAt: new Date("2026-01-02T03:04:05.001Z"), createdByUserId: users.institute,
+      })));
+      await page.goto("http://localhost:3000" + path + "?" + query);
+      await expect(page.getByText(group + " 0", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(100);
+      await page.getByRole("link", { name: "سؤال‌های قدیمی‌تر", exact: true }).click();
+      await expect(page.getByRole("cell", { name: group + " 0", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(1);
+      const pageQuery = new URL(page.url()).searchParams;
+      expect(pageQuery.get("before")).toBe(ids[1]);
+      for (const [key, value] of query) expect(pageQuery.get(key)).toBe(value);
+      await page.getByRole("link", { name: "تازه‌ترین سؤال‌ها" }).click();
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(100);
+      for (const before of [denaExamQuestionIds[0], instituteExamQuestionId, randomUUID()]) {
+        const denied = new URLSearchParams(query);
+        denied.set("before", before);
+        await page.goto("http://localhost:3000" + path + "?" + denied);
+        await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("link", { name: "تازه‌ترین سؤال‌ها" })).toBeVisible();
+      }
+      const invalid = await page.goto("http://localhost:3000" + path + "?before=invalid");
+      expect(invalid?.status()).toBe(404);
+    } finally {
+      await db.delete(assessmentQuestionBankQuestions).where(inArray(assessmentQuestionBankQuestions.id, ids));
     }
   });
 
@@ -606,6 +658,7 @@ test.describe("student learning assessment lifecycle", () => {
     }]);
     await page.setViewportSize({ width: 1440, height: 1517 });
     await page.goto("http://localhost:3000/student");
+    await expectAuthenticatedRtlLayout(page, "student", "both");
     await expect(page.getByRole("heading", { name: "معلم هوشمند" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "دوره‌های من" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "تمرین‌ها و آزمون‌ها" })).toBeVisible();
@@ -749,7 +802,8 @@ test.describe("student learning assessment lifecycle", () => {
     await page.screenshot({ path: test.info().outputPath("student-elite-mobile-390-full.png"), fullPage: true, animations: "disabled" });
   });
 
-  test("student can start, answer, and submit an exam through the browser", async ({ page }) => {
+  test("student can resume saved answers across OTP reauthentication and submit once", async ({ page }) => {
+    test.setTimeout(60_000);
     const cookie = await serializeSignedCookie(
       "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
     );
@@ -763,16 +817,24 @@ test.describe("student learning assessment lifecycle", () => {
     await page.goto(`http://localhost:3000/student/assessments?courseId=${courseId}`);
     await expect(page.getByRole("heading", { name: "آزمون مؤسسه" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "آزمون رابط کاربری" })).toHaveCount(0);
-    await page.getByLabel("دوره", { exact: true }).selectOption("");
+    await page.locator("#assessment-course-filter").selectOption("");
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     const card = page.locator("article").filter({ hasText: "آزمون رابط کاربری" });
     await expect(card).toBeVisible();
     await card.getByRole("link", { name: "مشاهده جزئیات و شروع آزمون" }).click();
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}$`));
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await expect(page.getByRole("heading", { name: "راهنمای آزمون" })).toBeVisible();
-    const attemptsForExam = () => db.select({ id: assessmentExamAttempts.id }).from(assessmentExamAttempts)
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-detail-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
+    const attemptsForExam = () => db.select({
+      id: assessmentExamAttempts.id, status: assessmentExamAttempts.status,
+      deadlineAt: assessmentExamAttempts.deadlineAt, correctCount: assessmentExamAttempts.correctCount,
+    }).from(assessmentExamAttempts)
       .where(and(eq(assessmentExamAttempts.examId, uiExamId), eq(assessmentExamAttempts.studentUserId, users.student)));
     expect(await attemptsForExam()).toHaveLength(0);
     await page.getByRole("button", { name: "شروع آزمون", exact: true }).click();
@@ -787,18 +849,178 @@ test.describe("student learning assessment lifecycle", () => {
     await confirmation.getByRole("button", { name: "شروع آزمون", exact: true }).click();
     expect((await started).status()).toBe(201);
     await expect(page).toHaveURL(new RegExp(`/student/exams/${uiExamId}/attempt/`));
-    expect(await attemptsForExam()).toHaveLength(1);
-    await expect(page.getByText("زمان باقی‌مانده:")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const attempts = await attemptsForExam();
+    expect(attempts).toHaveLength(1);
+    const finalizePath = `/api/student/exams/${uiExamId}/attempts/${attempts[0].id}`;
+    let finalizations = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === finalizePath) finalizations++;
+    });
+    await expect(page.getByTestId("mobile-exam-countdown")).toHaveText(/[۰-۹]+:[۰-۹]{2}/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
-    await expect(page.getByText("پرسش آزمون رابط کاربری 1 چیست؟")).toBeVisible();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await page.screenshot({
+      path: test.info().outputPath("student-assessments-attempt-mobile-390.png"),
+      fullPage: false, animations: "disabled",
+    });
 
-    await page.getByRole("radio").first().click();
-    await expect(page.getByText("1 از 2 پاسخ ذخیره شد")).toBeVisible();
-    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
+    const firstAnswer = page.getByRole("radio").first();
+    const [savedAnswer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "PATCH" &&
+        response.url().includes(`/api/student/exams/${uiExamId}/attempts/`) && response.url().endsWith("/answers")),
+      firstAnswer.locator("..").click(),
+    ]);
+    expect(savedAnswer.status(), "the browser must persist the first answer before opening the map").toBe(200);
+    await expect.poll(async () => db.select({ selected: assessmentExamAttemptAnswers.selectedOption })
+      .from(assessmentExamAttemptAnswers).where(and(
+        eq(assessmentExamAttemptAnswers.attemptId, attempts[0].id),
+        eq(assessmentExamAttemptAnswers.studentUserId, users.student),
+        eq(assessmentExamAttemptAnswers.selectedOption, 0),
+      )), { message: "first answer is persisted before opening the question map" }).toHaveLength(1);
+    await expect(firstAnswer).toBeChecked();
+
+    // Leave the document entirely; a browser refresh must not depend on
+    // retained React or router state to retrieve this unfinished attempt.
+    const attemptUrl = page.url();
+    await page.goto(`http://localhost:3000/student/exams/${uiExamId}`);
+    const resume = page.getByRole("link", { name: "ادامه آزمون", exact: true });
+    await expect(resume).toHaveAttribute("href", new URL(attemptUrl).pathname);
+    await expect(page.getByRole("button", { name: "شروع آزمون", exact: true })).toHaveCount(0);
+    await resume.click();
+    await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await expect(page.getByRole("radio").first()).not.toBeChecked();
+    await page.getByRole("button", { name: "سوال قبلی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await expect(firstAnswer).toBeChecked();
+    expect(await attemptsForExam()).toEqual(attempts);
+    expect(finalizations).toBe(0);
+
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    const mapDiagnostics = async () => page.evaluate(() => {
+      const dialog = document.querySelector<HTMLDialogElement>("#mobile-question-map");
+      return {
+        attemptRoute: /\/student\/exams\/.+\/attempt\//.test(location.pathname),
+        dialogFound: Boolean(dialog),
+        dialogOpen: dialog?.open,
+        dialogConnected: dialog?.isConnected,
+        mapItems: Array.from(dialog?.querySelectorAll('[data-testid^="mobile-question-map-item-"]') ?? [])
+          .map((item) => [item.getAttribute("data-testid"), item.getAttribute("aria-current")]),
+        currentQuestionPresent: Boolean(document.querySelector('[data-testid="mobile-exam-question-prompt"]')),
+        radioCount: document.querySelectorAll('input[type="radio"]').length,
+      };
+    });
+    try {
+      const questionMapTrigger = page.getByTestId("mobile-question-map-trigger");
+      const questionMap = page.getByRole("dialog", { name: "نقشهٔ پرسش‌ها" });
+      await questionMapTrigger.click();
+      await expect(questionMap).toBeVisible();
+      await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "true");
+      await expect(questionMap.getByTestId("mobile-question-map-item-2")).toHaveAttribute("aria-current", "step");
+      await expect(questionMap.getByTestId("mobile-question-map-item-1")).toHaveAccessibleName(/پاسخ‌داده‌شده/);
+      await page.screenshot({
+        path: test.info().outputPath("student-assessments-question-map-mobile-390.png"),
+        fullPage: false, animations: "disabled",
+      });
+      await page.keyboard.press("Escape");
+      await expect(questionMap).not.toBeVisible();
+      await expect(questionMapTrigger).toHaveAttribute("aria-expanded", "false");
+      await expect(questionMapTrigger).toBeFocused();
+      await page.setViewportSize({ width: 390, height: 320 });
+      await questionMapTrigger.click();
+      await expect(questionMap).toBeVisible();
+      await expect(questionMap).toHaveCSS("overflow-y", "auto");
+      const bounds = await questionMap.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.height).toBeLessThanOrEqual(273);
+      await questionMap.getByTestId("mobile-question-map-item-1").click();
+      await expect(questionMap).not.toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+    } catch (error) {
+      // Only safe DOM shape flags from synthetic CI fixtures; never print identifiers or exam content.
+      console.log("mobile-exam-map-state", JSON.stringify(await mapDiagnostics().catch(() => null)));
+      throw error;
+    }
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 1 چیست؟");
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    const secondQuestionAnswer = page.getByRole("radio").nth(1);
+    const [savedSecondAnswer] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === "PATCH" &&
+        new URL(response.url()).pathname === finalizePath + "/answers"),
+      secondQuestionAnswer.locator("..").click(),
+    ]);
+    expect(savedSecondAnswer.status()).toBe(200);
+    await expect(secondQuestionAnswer).toBeChecked();
+    expect(finalizations, "question navigation must not submit the exam").toBe(0);
+    expect((await attemptsForExam())[0].status).toBe("in_progress");
+
+    // Losing the browser session must not strand the student in /account.
+    // Use the real OTP UI and the localhost-only SMS double, not a copied cookie.
+    await page.context().clearCookies();
+    expect((await page.request.get("http://localhost:3000/api/access/me")).status()).toBe(401);
+    const requested = new URL(attemptUrl).pathname;
+    const signIn = "/login?next=" + encodeURIComponent(requested);
+    const anonymousAttempt = await page.request.get(attemptUrl, { maxRedirects: 0 });
+    expect(anonymousAttempt.status()).toBe(307);
+    expect(new URL(anonymousAttempt.headers().location, attemptUrl).pathname +
+      new URL(anonymousAttempt.headers().location, attemptUrl).search).toBe(signIn);
+    const unauthorizedSubmission = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === finalizePath);
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
+    expect((await unauthorizedSubmission).status()).toBe(401);
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toHaveCount(0);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveCount(0);
+    const signInLink = page.getByRole("link", { name: "ورود دوباره و بازگشت به آزمون" });
+    await expect(signInLink).toHaveAttribute("href", signIn);
+    expect(await attemptsForExam()).toEqual(attempts);
+    await signInLink.click();
+    await expect(page).toHaveURL("http://localhost:3000" + signIn);
+    const smsToken = process.env.DENA_SMS_GATEWAY_TOKEN;
+    if (process.env.DENA_DB_INTEGRATION !== "1" || !smsToken) throw new Error("OTP mock is required");
+    await page.getByLabel("شماره موبایل").fill("0" + resumeStudentPhone.slice(3));
+    await page.getByRole("button", { name: "دریافت کد تأیید" }).click();
+    await expect(page.getByLabel("کد تأیید")).toBeVisible();
+    const message = await fetch(
+      `http://127.0.0.1:4317/__test__/code?phone=${encodeURIComponent(resumeStudentPhone)}`,
+      { headers: { Authorization: `Bearer ${smsToken}` } },
+    );
+    expect(message.status).toBe(200);
+    const { code } = await message.json() as { code: string };
+    await page.getByLabel("کد تأیید").fill(code);
+    await page.getByRole("button", { name: "تأیید و ورود" }).click();
+    await expect(page).toHaveURL(attemptUrl);
+    await expect(page.getByTestId("mobile-exam-question-prompt")).toHaveText("پرسش آزمون رابط کاربری 2 چیست؟");
+    await page.getByRole("button", { name: "سوال قبلی" }).click();
+    await expect(firstAnswer).toBeChecked();
+    const reauthenticated = await page.request.get("http://localhost:3000/api/access/me");
+    expect(reauthenticated.status()).toBe(200);
+    expect(await reauthenticated.json()).toMatchObject({ userId: users.student, memberships: [{ role: "student" }] });
+    expect(await attemptsForExam()).toEqual(attempts);
+    expect(finalizations, "there is no automatic replay of the failed submission").toBe(1);
+    await page.getByRole("button", { name: "سوال بعدی" }).click();
+    await expect(secondQuestionAnswer).toBeChecked();
+
+    const successfulSubmission = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === finalizePath);
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها", exact: true }).click();
+    expect((await successfulSubmission).status()).toBe(200);
     await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
-    await expect(page.getByText("1 از 2 امتیاز")).toBeVisible();
+    await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
+    expect(finalizations, "only the denied and accepted explicit submission requests are sent").toBe(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     const resultUrl = page.url();
+    const [storedResult] = await attemptsForExam();
+    expect(storedResult).toEqual({ ...attempts[0], status: "submitted", correctCount: 1 });
+    await page.reload();
+    await expect(page).toHaveURL(resultUrl);
+    await expect(page.getByText("۱ از ۲ امتیاز")).toBeVisible();
+    expect(await attemptsForExam()).toEqual([storedResult]);
+    expect(finalizations, "reloading the stored result must not send another submission").toBe(2);
     await expect(page.getByRole("link", { name: "بازگشت به جزئیات آزمون" })).toHaveAttribute("href", "/student/exams/" + uiExamId);
     await expect(page.getByRole("link", { name: "رفتن به مسیر رشد" })).toHaveAttribute("href", "/student/growth");
     await page.getByRole("link", { name: "بازگشت به جزئیات آزمون" }).click();
@@ -887,6 +1109,62 @@ test.describe("student learning assessment lifecycle", () => {
     await expect(completedCard.getByText("کلید پاسخ نمایش داده نمی‌شود.")).toBeVisible();
   });
 
+  test("expired answer is not counted and failed automatic finalization allows a single manual retry", async ({ page }) => {
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", tokens.browserStudent, process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    const separator = cookie.indexOf("=");
+    await page.context().addCookies([{
+      name: cookie.slice(0, separator), value: cookie.slice(separator + 1),
+      url: "http://localhost:3000",
+    }]);
+    const api = await client("browserStudent");
+    const startPath = `/api/student/exams/${denaExamId}/attempts`;
+    const first = await post(api, startPath, {});
+    expect(first.status()).toBe(201);
+    const { attemptId: firstId } = await first.json() as { attemptId: string };
+    await page.goto(`http://localhost:3000/student/exams/${denaExamId}/attempt/${firstId}`);
+    const firstAnswer = page.getByRole("radio").first();
+    await expect(firstAnswer).toBeEnabled();
+    await db.update(assessmentExamAttempts).set({
+      startedAt: new Date(Date.now() - 120_000), deadlineAt: new Date(Date.now() - 60_000),
+    }).where(eq(assessmentExamAttempts.id, firstId));
+
+    const receiptPromise = page.waitForResponse((response) =>
+      response.url().endsWith(`${startPath}/${firstId}/answers`) && response.request().method() === "PATCH");
+    await firstAnswer.click();
+    const receipt = await receiptPromise;
+    expect(receipt.status()).toBe(200);
+    expect(await receipt.json()).toMatchObject({ saved: 0, expired: true });
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    await expect(page.getByText("۰ از ۲ امتیاز")).toBeVisible();
+
+    const second = await post(api, startPath, {});
+    expect(second.status()).toBe(201);
+    const { attemptId: secondId } = await second.json() as { attemptId: string };
+    const submission = `**${startPath}/${secondId}`;
+    let automaticCalls = 0;
+    await page.route(submission, async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      automaticCalls++;
+      await route.fulfill({ status: 503, json: { error: "test_only_network_unavailable" } });
+    });
+    await page.clock.install();
+    await page.goto(`http://localhost:3000/student/exams/${denaExamId}/attempt/${secondId}`);
+    await expect(page.getByRole("radio").first()).toBeEnabled();
+    await expect(page.locator("span:visible").filter({ hasText: /^زمان باقی‌مانده: [۰-۹]+:[۰-۹]{2}$/ })).toBeVisible();
+    await page.clock.fastForward(31 * 60 * 1000);
+    await expect(page.locator('[role="status"]:visible').filter({ hasText: "ثبت نهایی انجام نشد؛ دوباره تلاش کنید." })).toBeVisible();
+    await page.clock.runFor(3000);
+    expect(automaticCalls).toBe(1);
+
+    await page.unroute(submission);
+    await page.getByRole("button", { name: "ثبت نهایی پاسخ‌ها" }).click();
+    await expect(page.getByRole("heading", { name: "نتیجهٔ شما" })).toBeVisible();
+    expect((await (await api.get(`${startPath}/${secondId}`)).json()).status).toBe("submitted");
+    await api.dispose();
+  });
+
   test("exam attempts serialize starts, protect answer keys, and replay final results", async () => {
     const student = await client("student");
     const other = await client("other");
@@ -922,6 +1200,7 @@ test.describe("student learning assessment lifecycle", () => {
     const submitted = await post(student, attemptPath, {});
     expect(submitted.status()).toBe(200);
     const result = await submitted.json();
+    expect(result).not.toHaveProperty("passingThreshold");
     expect(result).toMatchObject({
       id: attemptId, status: "submitted", correctCount: 1,
       totalPoints: 2, earnedPoints: 1,
@@ -970,6 +1249,15 @@ test.describe("student learning assessment lifecycle", () => {
     const exhaustedStart = await post(student, startPath, {});
     expect(exhaustedStart.status()).toBe(409);
     expect(await exhaustedStart.json()).toMatchObject({ error: "attempt_limit" });
+    const officialGrowth = await student.get("/student/growth");
+    expect(officialGrowth.status()).toBe(200);
+    const officialGrowthHtml = await officialGrowth.text();
+    expect(officialGrowthHtml).toContain("روند امتیاز همین آزمون");
+    expect(officialGrowthHtml.replaceAll("<!-- -->", "")).toContain("افزایش · ۵۰ واحد درصد");
+    expect(await (await other.get("/student/growth")).text()).not.toContain("افزایش · ۵۰ واحد درصد");
+    const catalog = await student.get("/api/student/exams");
+    expect(catalog.status()).toBe(200);
+    expect(await catalog.text()).not.toContain("ownScoreHistory");
     await student.dispose();
     await other.dispose();
     await institute.dispose();
@@ -1878,6 +2166,8 @@ test.describe("student learning assessment lifecycle", () => {
     const growthHtml = await growth.text();
     expect(growthHtml).toContain("ارزیابی فصل");
     expect(growthHtml).toContain("۰٪");
+    expect(growthHtml).toContain("برای مقایسه هنوز دو تلاش قابل‌مقایسه ثبت نشده است.");
+    expect(growthHtml).not.toContain("مقایسهٔ نتیجهٔ اول و آخر");
     const otherGrowth = await other.get("/student/growth");
     expect(otherGrowth.status()).toBe(200);
     expect(await otherGrowth.text()).not.toContain("ارزیابی فصل");
@@ -1923,7 +2213,28 @@ test.describe("student learning assessment lifecycle", () => {
     }
     const retried = await post(student, `${basePath}/attempts`, {});
     expect(retried.status()).toBe(201);
-    expect((await retried.json()).attemptNumber).toBe(2);
+    const retry = await retried.json() as { attemptId: string; attemptNumber: number };
+    expect(retry.attemptNumber).toBe(2);
+    const second = (await (await student.get(`${basePath}/attempts/${retry.attemptId}`)).json()).attempt;
+    const secondIds = second.questions.map((question: { questionId: string }) => question.questionId) as string[];
+    const firstIds = attempt.questions.map((question: { questionId: string }) => question.questionId) as string[];
+    const comparisonExpected = [...firstIds].sort().join(",") === [...secondIds].sort().join(",");
+    expect((await post(student, `${basePath}/attempts/${retry.attemptId}`, {
+      answers: Object.fromEntries(secondIds.map((id) => [id, 0])),
+    })).status()).toBe(201);
+    const updatedGrowth = await student.get("/student/growth");
+    expect(updatedGrowth.status()).toBe(200);
+    const updatedGrowthHtml = await updatedGrowth.text();
+    expect(updatedGrowthHtml.replaceAll("<!-- -->", "")).toContain("تلاش ۲");
+    if (comparisonExpected) {
+      expect(updatedGrowthHtml).toContain("مقایسهٔ نتیجهٔ اول و آخر");
+      expect(updatedGrowthHtml).toContain("افزایش · ۱۰۰ واحد درصد");
+    } else {
+      expect(updatedGrowthHtml).not.toContain("مقایسهٔ نتیجهٔ اول و آخر");
+      expect(updatedGrowthHtml).toContain("تلاش اول و آخر با سؤال‌های یکسان ثبت نشده‌اند");
+    }
+    for (const id of [...firstIds, ...secondIds]) expect(updatedGrowthHtml).not.toContain(id);
+    expect(await (await other.get("/student/growth")).text()).not.toContain("ارزیابی فصل");
     await anonymous.dispose();
     await other.dispose();
     await institute.dispose();
@@ -1979,4 +2290,60 @@ test.describe("student learning assessment lifecycle", () => {
     expect(cancelledGrowthHtml).not.toContain(`/student/courses/${courseId}`);
     await other.dispose();
   });
+  test("institute exam freezes its explicit threshold per attempt and shows only the student's outcome", async ({ page }) => {
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", tokens.browserStudent, process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    const separator = cookie.indexOf("=");
+    await page.context().addCookies([{
+      name: cookie.slice(0, separator), value: cookie.slice(separator + 1), url: "http://localhost:3000",
+    }]);
+    const learner = await client("browserStudent");
+    const wrongLearner = await client("student");
+    const root = `/api/student/exams/${instituteExamId}/attempts`;
+    try {
+      await page.goto(`http://localhost:3000/student/exams/${instituteExamId}`);
+      await expect(page.getByText(/حدنصاب: ۱ پاسخ درست/)).toBeVisible();
+      const started = await post(learner, root, {});
+      expect(started.status()).toBe(201);
+      const { attemptId } = await started.json() as { attemptId: string };
+      const path = `${root}/${attemptId}`;
+      const [snapshot] = await db.select({ threshold: assessmentExamAttempts.passingCorrectCount })
+        .from(assessmentExamAttempts).where(eq(assessmentExamAttempts.id, attemptId));
+      expect(snapshot.threshold).toBe(1);
+      const active = await learner.get(path);
+      expect(active.status()).toBe(200);
+      const detail = await active.json() as { questions: Array<{ id: string }> };
+      expect(detail).not.toHaveProperty("passingThreshold");
+      expect(JSON.stringify(detail)).not.toContain("correctOption");
+      expect((await wrongLearner.get(path)).status()).toBe(404);
+      const saved = await learner.patch(`${path}/answers`, {
+        headers: { Origin: "http://localhost:3000" },
+        data: { answers: [{ questionId: detail.questions[0].id, selectedOption: 0 }] },
+      });
+      expect(saved.status()).toBe(200);
+      const submitted = await post(learner, path, {});
+      expect(submitted.status()).toBe(200);
+      expect(await submitted.json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: true } });
+      await page.goto(`http://localhost:3000/student/exams/${instituteExamId}/attempt/${attemptId}`);
+      await expect(page.getByText(/حدنصاب را کسب کردی/)).toBeVisible();
+      await expect(db.update(assessmentExamAttempts).set({ passingCorrectCount: null })
+        .where(eq(assessmentExamAttempts.id, attemptId))).rejects.toThrow();
+      expect(await (await learner.get(path)).json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: true } });
+
+      const wrongStart = await post(wrongLearner, root, {});
+      expect(wrongStart.status()).toBe(201);
+      const { attemptId: wrongId } = await wrongStart.json() as { attemptId: string };
+      const wrongPath = `${root}/${wrongId}`;
+      const wrongDetails = await (await wrongLearner.get(wrongPath)).json() as { questions: Array<{ id: string }> };
+      expect((await wrongLearner.patch(`${wrongPath}/answers`, {
+        headers: { Origin: "http://localhost:3000" },
+        data: { answers: [{ questionId: wrongDetails.questions[0].id, selectedOption: 1 }] },
+      })).status()).toBe(200);
+      const below = await post(wrongLearner, wrongPath, {});
+      expect(below.status()).toBe(200);
+      expect(await below.json()).toMatchObject({ passingThreshold: { minCorrectCount: 1, met: false } });
+    } finally { await learner.dispose(); await wrongLearner.dispose(); }
+  });
+
 });

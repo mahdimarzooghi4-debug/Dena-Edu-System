@@ -7,6 +7,7 @@ import { AdminShell } from "../../components/admin/admin-shell";
 import { getServerAccessContext } from "../../server/access/actor";
 import { getAdminReviewOverview } from "../../server/admin/dashboard";
 import { getAdminOverview } from "../../server/admin/overview";
+import { eliteIntakeEnabled } from "@/server/elite/intake";
 import { getAdminMediaOperationsOverview } from "../../server/admin/media-operations";
 
 export const runtime = "nodejs";
@@ -36,6 +37,13 @@ export default async function AdminHomePage() {
   const auditActionLabels: Record<string, string> = {
     "role_application.approved": "تأیید درخواست نقش",
     "role_application.rejected": "رد درخواست نقش",
+    "elite.membership.approved": "پذیرش عضویت باشگاه نخبگان",
+    "elite.membership.rejected": "رد عضویت باشگاه نخبگان",
+    "elite.service.created": "ثبت پیش‌نویس فرصت باشگاه",
+    "elite.service.published": "انتشار فرصت باشگاه",
+    "elite.service.closed": "بستن امکان درخواست فرصت باشگاه",
+    "elite.service.request_reviewed": "بررسی درخواست فرصت باشگاه",
+    "elite.service.request_declined": "رد درخواست فرصت باشگاه",
     "course.supervision.requested": "درخواست نظارت دوره",
     "course.supervision.approved": "تأیید نظارت دوره",
     "course.supervision.rejected": "رد درخواست نظارت دوره",
@@ -96,6 +104,7 @@ export default async function AdminHomePage() {
         <h1 className="mt-2 text-[27px] font-extrabold leading-relaxed text-dena-deep md:text-[31px]">
           نمای کلی فضای مدیریتی
         </h1>
+        {eliteIntakeEnabled() && <Link href="/admin/elite-intake" className="mt-3 inline-flex min-h-11 items-center font-bold text-dena-brand">درخواست‌های باشگاه نخبگان</Link>}
       </section>
 
       <section className="space-y-4" aria-labelledby="admin-user-counts">

@@ -1,5 +1,6 @@
 "use client";
 
+import { DenaBrandLogo } from "@/components/dena-brand-logo";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -55,7 +56,7 @@ export function ProviderShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-0 flex-1 flex-col">
         <Link href="/provider" aria-label="خانهٔ پنل ارائه‌دهنده"
           className="flex shrink-0 items-center gap-3 rounded-lg text-base font-extrabold">
-          <span className="inline-flex rounded-lg bg-white p-1.5"><Image src="/dena-app-logo.png" alt="دنا" width={63} height={36} priority /></span>
+          <span className="inline-flex rounded-lg bg-white p-1.5"><DenaBrandLogo width={63} height={36} priority /></span>
           <span><span className="block">سامانه دنا</span><span className="mt-1 block text-[10px] font-normal text-[#b08cff]">پنل ارائه‌دهنده</span></span>
         </Link>
         <div className="mt-7 min-h-0 flex-1 overflow-y-auto overscroll-contain"><Navigation currentPath={currentPath} /></div>
@@ -74,7 +75,7 @@ export function ProviderShell({ children }: { children: ReactNode }) {
       <div className="border-b border-dena-border bg-white px-5 py-3 lg:hidden">
         <div className="flex items-center justify-between">
           <Link href="/provider" aria-label="دنا، خانهٔ ارائه‌دهنده" className="inline-flex">
-            <Image src="/dena-app-logo.png" alt="دنا" width={72} height={40} priority />
+            <DenaBrandLogo width={72} height={40} priority />
           </Link>
           <Link href="/account" className="text-sm font-semibold text-dena-brand">حساب من</Link>
         </div>

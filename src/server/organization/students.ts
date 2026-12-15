@@ -3,6 +3,7 @@ import { getDb } from "../../db";
 import {
   auditLogs, memberships, organizationApiKeys, organizationStudents, user, verifiedEntities,
 } from "../../db/schema";
+import { organizationGradePilotEnabled } from "./grade-report-pilot";
 import { temporaryPhoneEmail } from "../auth/phone";
 import {
   encryptNationalCode, nationalCodeTenantHash, type OrganizationStudentInput,
@@ -25,6 +26,7 @@ export async function createOrganizationStudent(input: {
   source: StudentSource;
   guardianConsentConfirmed: true;
   apiKeyId?: string;
+  gradeReportPurposeNoticeAcknowledged?: true;
 }) {
   const db = getDb();
   const nationalCodeHash = nationalCodeTenantHash(input.organizationId, input.record.nationalCode);
@@ -110,6 +112,10 @@ export async function createOrganizationStudent(input: {
       createdByUserId: input.actorUserId,
       guardianConsentConfirmedAt: new Date(),
       guardianConsentConfirmedByUserId: input.actorUserId,
+      provisionedNewPrincipal: inserted.length === 1,
+      reportPurposeNoticeVersion: inserted.length === 1 && input.source === "manual" &&
+        input.gradeReportPurposeNoticeAcknowledged === true && organizationGradePilotEnabled()
+        ? "organization-grade-disclosure-v1" : null,
       source: input.source,
     }).returning({ id: organizationStudents.id });
 

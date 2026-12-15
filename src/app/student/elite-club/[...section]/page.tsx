@@ -3,7 +3,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { StudentShell } from "@/components/student/student-shell";
+import { eliteIntakeEnabled, getOwnEliteIntake } from "@/server/elite/intake";
 import { getServerAccessContext } from "@/server/access/actor";
+import { EliteServiceCommand } from "@/components/elite/service-command";
+import { eliteRequestStatuses, eliteServiceTitles, isEliteServiceCategory } from "@/domain/access/elite-services";
+import { eliteServicesEnabled, listMemberEliteServices } from "@/server/elite/services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,13 +45,57 @@ function knownPath(path: string[]) {
   return second === legacy.id && (path.length === 2 || (path.length === 3 && legacy.states.includes(third)));
 }
 
-export default async function StudentEliteClubSection({ params }: { params: Promise<{ section: string[] }> }) {
+export default async function StudentEliteClubSection({ params, searchParams }: { params: Promise<{ section: string[] }>; searchParams: Promise<{ cursor?: string | string[] }> }) {
   if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET || !process.env.BETTER_AUTH_URL) redirect("/login");
   const actor = await getServerAccessContext();
   if (!actor) redirect("/login");
   if (!actor.memberships.some((membership) => membership.role === "student")) notFound();
   const { section } = await params;
   if (!knownPath(section)) notFound();
+  if (eliteIntakeEnabled() && section.length === 1 && section[0] === "register") redirect("/student/elite-club");
+  if (eliteIntakeEnabled() && section.length === 1 && section[0] === "member") {
+    const application = await getOwnEliteIntake(actor.userId);
+    if (application?.status !== "approved") notFound();
+    return <StudentShell active="elite" title="باشگاه نخبگان">
+      <Card className="mx-auto max-w-2xl space-y-4 rounded-xl p-5">
+        <h2 className="text-xl font-extrabold">عضویت تأییدشدهٔ باشگاه نخبگان</h2>
+        <p>شمارهٔ پیگیری: <bdi>{application.id}</bdi></p>
+        <p>عضویت به معنای اختصاص حمایت یا خدمات نیست.</p>
+        <Link href="/student/elite-club" className="text-sm font-bold text-dena-brand">بازگشت به باشگاه نخبگان</Link>
+      </Card>
+    </StudentShell>;
+  }
+  const category = section[0];
+  if (eliteServicesEnabled() && section.length === 1 && isEliteServiceCategory(category)) {
+    const { cursor } = await searchParams;
+    const page = await listMemberEliteServices(actor.userId, category, typeof cursor === "string" ? cursor : undefined);
+    const base = "/student/elite-club/" + category;
+    return <StudentShell active="elite" title="باشگاه نخبگان">
+      <section className="min-w-0 space-y-4 md:space-y-6">
+        <Link href="/student/elite-club" className="text-sm font-bold text-dena-brand">بازگشت به باشگاه نخبگان</Link>
+        <h2 className="text-xl font-extrabold">{eliteServiceTitles[category]}</h2>
+        {!page ? <p role="status">ثبت درخواست فقط برای اعضای تأییدشدهٔ باشگاه امکان‌پذیر است.</p> : <>
+          <p>{category === "teaching-support"
+            ? "اعلام علاقه، استخدام یا ارجاع به دانش‌آموز نیست و دسترسی پشتیبان تحصیلی ایجاد نمی‌کند."
+            : "اعلام علاقه و بررسی آن به معنی ثبت‌نام قطعی، پرداخت یا دریافت خدمت نیست."}</p>
+          {!page.items.length ? <p role="status">در این صفحه فرصتی برای نمایش نیست.</p> :
+            <ul className="space-y-3">{page.items.map((offer) => <li key={offer.id}>
+              <Card className="min-w-0 space-y-3 p-4 [overflow-wrap:anywhere]">
+                <h3 className="font-bold">{offer.title}</h3>
+                <p className="whitespace-pre-wrap text-sm">{offer.description}</p>
+                {!offer.published && <p>امکان ثبت درخواست جدید بسته است.</p>}
+                {offer.status ? <>
+                  <p role="status">{eliteRequestStatuses[offer.status]}</p>
+                  <p className="text-sm">شمارهٔ درخواست: <bdi>{offer.requestId}</bdi></p>
+                </> : offer.published && <EliteServiceCommand target="student" fields={{ offerId: offer.id }} label="ثبت اعلام علاقه" />}
+              </Card>
+            </li>)}</ul>}
+          {page.next && <Link href={base + "?cursor=" + page.next} className="text-dena-brand">صفحهٔ بعد فرصت‌ها</Link>}
+          {cursor && <Link href={base} className="block text-dena-brand">صفحهٔ اول فرصت‌ها</Link>}
+        </>}
+      </section>
+    </StudentShell>;
+  }
   const content = sections[section[0] as keyof typeof sections];
   return <StudentShell active="elite" title="باشگاه نخبگان">
     <Card className="mx-auto min-w-0 max-w-2xl space-y-5 break-words rounded-[22px] p-5 md:p-6">

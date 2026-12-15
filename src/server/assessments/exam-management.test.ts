@@ -28,6 +28,17 @@ describe("exam creation contract", () => {
     expect(instituteExamInput.safeParse(base).success).toBe(false);
   });
 
+  it("validates a per-institute correct-answer threshold without a default", () => {
+    const input = { ...base, courseId: "22222222-2222-4222-8222-222222222222" };
+    expect(instituteExamInput.parse(input).passingCorrectCount).toBeUndefined();
+    expect(instituteExamInput.parse({ ...input, passingCorrectCount: null }).passingCorrectCount).toBeNull();
+    expect(instituteExamInput.parse({ ...input, passingCorrectCount: 1 }).passingCorrectCount).toBe(1);
+    for (const passingCorrectCount of [0, 1.5, 2, 301]) {
+      expect(instituteExamInput.safeParse({ ...input, passingCorrectCount }).success).toBe(false);
+    }
+    expect(denaExamInput.safeParse({ ...base, passingCorrectCount: 1 }).success).toBe(false);
+  });
+
   it("rejects duplicate questions and a closing time before opening", () => {
     expect(denaExamInput.safeParse({ ...base, questionIds: [...questionIds, ...questionIds] }).success)
       .toBe(false);
