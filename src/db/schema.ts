@@ -2462,3 +2462,26 @@ export const counselingCaseAssignments = pgTable("dena_counseling_case_assignmen
     (${table.endedAt} IS NULL AND ${table.endedByUserId} IS NULL)
     OR (${table.endedAt} IS NOT NULL AND ${table.endedByUserId} IS NOT NULL AND ${table.endedAt} >= ${table.assignedAt})`),
 ]);
+
+/** Reporting relationship only: assignment does not enroll anyone, confer paid
+ * access, or authorize release of grades. A separate disclosure contract is needed. */
+export const organizationCourseReportAssignments = pgTable("dena_org_course_report_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => verifiedEntities.id, { onDelete: "restrict" }),
+  courseId: uuid("course_id").notNull()
+    .references(() => courses.id, { onDelete: "restrict" }),
+  assignedByUserId: uuid("assigned_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedByUserId: uuid("revoked_by_user_id")
+    .references(() => user.id, { onDelete: "restrict" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("dena_org_course_report_assignment_active_uidx")
+    .on(table.organizationId, table.courseId).where(sql`revoked_at IS NULL`),
+  check("dena_org_course_report_assignment_revocation_ck", sql`
+    (revoked_at IS NULL AND revoked_by_user_id IS NULL)
+    OR (revoked_at IS NOT NULL AND revoked_by_user_id IS NOT NULL AND revoked_at >= assigned_at)
+  `),
+]);
