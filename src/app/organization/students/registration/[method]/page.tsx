@@ -1,3 +1,4 @@
+import { organizationGradePilotEnabled } from "@/server/organization/grade-report-pilot";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrganizationStudentWorkspace } from "../../../../../components/organization/student-workspace";
@@ -18,6 +19,6 @@ export default async function RegistrationPage({ params, searchParams }: {
     <Link href={`/organization/students?organizationId=${selected.id}`} className="text-sm font-bold text-dena-brand">بازگشت به دانش‌آموزان</Link>
     <h1 className="text-2xl font-extrabold">{({ manual: "ثبت دستی دانش‌آموز", bulk: "ورود گروهی دانش‌آموزان", api: "اتصال API سازمان" })[method]}</h1>
     <OrganizationStudentWorkspace key={`${method}:${selected.id}`} scopes={scopes} initialStudents={[]}
-      initialOrganizationId={selected.id} registrationMode={method} searchTerm="" activationPendingOnly={false} />
+      gradeFixtureNoticeEnabled={organizationGradePilotEnabled()} initialOrganizationId={selected.id} registrationMode={method} searchTerm="" activationPendingOnly={false} />
   </main>;
 }

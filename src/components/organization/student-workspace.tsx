@@ -27,8 +27,8 @@ const genderOptions = [
 const genderLabel = Object.fromEntries(genderOptions) as Record<string, string>;
 
 export function OrganizationStudentWorkspace({
-  scopes, initialStudents, initialOrganizationId, searchTerm, activationPendingOnly, registrationMode,
-}: { scopes: Scope[]; initialStudents: Student[]; initialOrganizationId?: string; searchTerm: string; activationPendingOnly: boolean; registrationMode?: Tab }) {
+  scopes, initialStudents, initialOrganizationId, searchTerm, activationPendingOnly, registrationMode, gradeFixtureNoticeEnabled = false,
+}: { scopes: Scope[]; initialStudents: Student[]; initialOrganizationId?: string; searchTerm: string; activationPendingOnly: boolean; registrationMode?: Tab; gradeFixtureNoticeEnabled?: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(registrationMode ?? "manual");
   const [organizationId, setOrganizationId] = useState(initialOrganizationId ?? scopes[0]?.id ?? "");
@@ -49,10 +49,15 @@ export function OrganizationStudentWorkspace({
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const guardianConsentConfirmed = form.get("guardianConsentConfirmed") === "on";
+    const gradeReportPurposeNoticeAcknowledged = gradeFixtureNoticeEnabled && form.get("gradeReportPurposeNoticeAcknowledged") === "on";
+    form.delete("guardianConsentConfirmed");
+    form.delete("gradeReportPurposeNoticeAcknowledged");
     const student = Object.fromEntries(form.entries());
     const response = await fetch("/api/organization/students", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ organizationId, student, guardianConsentConfirmed: form.get("guardianConsentConfirmed") === "on" }),
+      body: JSON.stringify({ organizationId, student, guardianConsentConfirmed,
+        ...(gradeReportPurposeNoticeAcknowledged ? { gradeReportPurposeNoticeAcknowledged: true } : {}) }),
     });
     const result = await response.json().catch(() => ({}));
     setBusy(false);
@@ -165,6 +170,10 @@ export function OrganizationStudentWorkspace({
             </select></label>
             <label className="text-sm font-bold md:col-span-2">ایمیل (اختیاری)<input name="email" type="email" maxLength={254} className={`${inputClass} mt-1`} /></label>
             <label className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm leading-7 md:col-span-2"><input name="guardianConsentConfirmed" type="checkbox" required className="mt-2 size-4 accent-dena-brand" />تأیید می‌کنم سازمان رضایت سرپرست قانونی برای ثبت و استفاده از اطلاعات این دانش‌آموز را دریافت کرده است.</label>
+            {gradeFixtureNoticeEnabled && <label className="flex items-start gap-3 text-sm md:col-span-2">
+              <input name="gradeReportPurposeNoticeAcknowledged" type="checkbox" />
+              در آزمون آزمایشی، اطلاعیهٔ نمایش نام و نتیجهٔ آزمون همین دوره به سازمان ثبت‌کننده را بررسی کردم.
+            </label>}
             <div className="md:col-span-2"><button className={buttonClassName()} disabled={busy}>{busy ? "در حال ثبت…" : "ثبت دانش‌آموز"}</button></div>
           </form>
         </Card>}

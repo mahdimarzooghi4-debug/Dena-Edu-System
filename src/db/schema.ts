@@ -1924,6 +1924,8 @@ export const organizationStudents = pgTable("dena_organization_students", {
   guardianConsentConfirmedAt: timestamp("guardian_consent_confirmed_at", { withTimezone: true }),
   guardianConsentConfirmedByUserId: uuid("guardian_consent_confirmed_by_user_id")
     .references(() => user.id, { onDelete: "restrict" }),
+  provisionedNewPrincipal: boolean("provisioned_new_principal").notNull().default(false),
+  reportPurposeNoticeVersion: text("report_purpose_notice_version"),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1933,10 +1935,557 @@ export const organizationStudents = pgTable("dena_organization_students", {
     table.organizationId, table.nationalCodeHash,
   ),
   index("dena_org_students_scope_created_idx").on(table.organizationId, table.createdAt),
+  check("dena_org_student_report_notice_ck", sql`
+    report_purpose_notice_version IS NULL OR
+    (provisioned_new_principal AND source = 'manual' AND report_purpose_notice_version = 'organization-grade-disclosure-v1')
+  `),
   check("dena_org_student_name_ck", sql`
     char_length(first_name) BETWEEN 1 AND 80 AND char_length(last_name) BETWEEN 1 AND 100
   `),
-  check("dena_org_student_national_code_last4_ck", sql`national_code_last4 ~ '^\\d{4}$'`),
+  check("dena_org_student_national_code_last4_ck", sql`national_code_last4 ~ '^\\d{4}  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => verifiedEntities.id, { onDelete: "restrict" }),
+  secretHash: text("secret_hash").notNull().unique(),
+  prefix: text("prefix").notNull(),
+  label: text("label").notNull(),
+  createdByUserId: uuid("created_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  rotatedFromKeyId: uuid("rotated_from_key_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_org_api_keys_scope_active_idx").on(table.organizationId, table.revokedAt),
+  check("dena_org_api_key_label_ck", sql`char_length(label) BETWEEN 1 AND 80`),
+  check("dena_org_api_key_prefix_ck", sql`prefix ~ '^dena_org_[A-Za-z0-9_-]{8}$'`),
+]);
+
+/** Shared platform-support threads. Access is controlled by the requester or
+ * an active admin membership explicitly enabled for technical support. */
+export const technicalSupportTickets = pgTable("dena_technical_support_tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requesterUserId: uuid("requester_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  assignedToUserId: uuid("assigned_to_user_id")
+    .references(() => user.id, { onDelete: "restrict" }),
+  subject: text("subject").notNull(),
+  status: text("status").notNull().default("new"),
+  priority: text("priority").notNull().default("normal"),
+  firstResponseDueAt: timestamp("first_response_due_at", { withTimezone: true }).notNull(),
+  resolutionDueAt: timestamp("resolution_due_at", { withTimezone: true }).notNull(),
+  resolutionPausedAt: timestamp("resolution_paused_at", { withTimezone: true }),
+  firstRespondedAt: timestamp("first_responded_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_support_ticket_requester_updated_idx").on(
+    table.requesterUserId, table.updatedAt,
+  ),
+  index("dena_support_ticket_updated_idx").on(table.updatedAt),
+  index("dena_support_ticket_assignment_status_idx").on(
+    table.assignedToUserId, table.status,
+  ),
+  index("dena_support_ticket_priority_status_idx").on(table.priority, table.status),
+  check("dena_support_ticket_subject_ck", sql`
+    char_length(subject) BETWEEN 3 AND 120
+  `),
+  check("dena_support_ticket_status_ck", sql`
+    status IN ('new', 'in_progress', 'waiting_requester', 'resolved', 'closed')
+  `),
+  check("dena_support_ticket_priority_ck", sql`
+    priority IN ('low', 'normal', 'high', 'urgent')
+  `),
+  check("dena_support_ticket_dates_ck", sql`
+    (status = 'closed' AND closed_at IS NOT NULL)
+    OR (status <> 'closed' AND closed_at IS NULL)
+  `),
+]);
+
+export const technicalSupportNotifications = pgTable("dena_technical_support_notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  recipientUserId: uuid("recipient_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  ticketId: uuid("ticket_id").notNull()
+    .references(() => technicalSupportTickets.id, { onDelete: "restrict" }),
+  kind: text("kind").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_support_notification_recipient_created_idx").on(
+    table.recipientUserId, table.createdAt,
+  ),
+  index("dena_support_notification_ticket_idx").on(table.ticketId, table.createdAt),
+  check("dena_support_notification_kind_ck", sql`
+    kind IN ('ticket_created', 'requester_replied', 'support_replied', 'ticket_updated', 'attachment_added', 'attachment_scanned')
+  `),
+]);
+
+export const technicalSupportAttachments = pgTable("dena_technical_support_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ticketId: uuid("ticket_id").notNull()
+    .references(() => technicalSupportTickets.id, { onDelete: "restrict" }),
+  uploadedByUserId: uuid("uploaded_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  sha256: text("sha256").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  status: text("status").notNull().default("quarantined"),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_support_attachment_ticket_idx").on(table.ticketId, table.createdAt),
+  check("dena_support_attachment_file_name_ck", sql`
+    char_length(file_name) BETWEEN 1 AND 180
+  `),
+  check("dena_support_attachment_type_ck", sql`
+    content_type IN ('application/pdf', 'image/jpeg', 'image/png')
+  `),
+  check("dena_support_attachment_size_ck", sql`
+    byte_size BETWEEN 1 AND 10485760
+  `),
+  check("dena_support_attachment_hash_ck", sql`
+    sha256 ~ '^[0-9a-f]{64}$'
+  `),
+  check("dena_support_attachment_status_ck", sql`
+    (status IN ('uploading', 'quarantined', 'failed') AND scanned_at IS NULL)
+    OR (status IN ('ready', 'rejected') AND scanned_at IS NOT NULL)
+  `),
+]);
+
+export const technicalSupportMessages = pgTable("dena_technical_support_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ticketId: uuid("ticket_id").notNull()
+    .references(() => technicalSupportTickets.id, { onDelete: "restrict" }),
+  authorUserId: uuid("author_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_support_message_ticket_created_idx").on(table.ticketId, table.createdAt),
+  check("dena_support_message_body_ck", sql`
+    char_length(body) BETWEEN 1 AND 5000
+  `),
+]);
+
+export const instituteServiceCatalogStatus = pgEnum("dena_institute_service_status", [
+  "draft", "active", "paused",
+]);
+export const instituteServiceCatalog = pgTable("dena_institute_services", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  instituteId: uuid("institute_id").notNull()
+    .references(() => verifiedEntities.id, { onDelete: "restrict" }),
+  createdByUserId: uuid("created_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  priceToman: bigint("price_toman", { mode: "number" }).notNull(),
+  includedMinutes: integer("included_minutes"),
+  validityDays: integer("validity_days"),
+  guardianConsentRequired: boolean("guardian_consent_required").notNull().default(false),
+  cancellationPolicy: text("cancellation_policy").notNull(),
+  status: instituteServiceCatalogStatus("status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_institute_services_scope_uidx").on(table.id, table.instituteId),
+  index("dena_institute_services_owner_status_created_idx").on(
+    table.instituteId, table.status, table.createdAt,
+  ),
+  check("dena_institute_services_title_ck", sql`char_length(title) BETWEEN 3 AND 120`),
+  check("dena_institute_services_category_ck", sql`
+    category IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
+  `),
+  check("dena_institute_services_description_ck", sql`char_length(description) BETWEEN 10 AND 2000`),
+  check("dena_institute_services_price_ck", sql`price_toman BETWEEN 1 AND 1000000000000`),
+  check("dena_institute_services_quota_ck", sql`
+    (included_minutes IS NULL AND validity_days IS NULL)
+    OR (included_minutes BETWEEN 5 AND 100000 AND validity_days BETWEEN 1 AND 3650)
+  `),
+  check("dena_institute_services_policy_ck", sql`char_length(cancellation_policy) BETWEEN 1 AND 1500`),
+]);
+
+export const financialRevenueStream = pgEnum("dena_financial_revenue_stream", [
+  "institute_service", "supervised_provider",
+]);
+export const financialEntryAccount = pgEnum("dena_financial_entry_account", [
+  "gateway_clearing", "dena_service_commission_payable", "institute_service_payable",
+  "dena_provider_commission_payable", "institute_provider_payable",
+  "provider_compensation_payable", "gateway_fee_expense", "student_refund_payable",
+  "settlement_bank",
+]);
+export const financialEventType = pgEnum("dena_financial_event_type", [
+  "payment_captured", "gateway_fee_recorded", "settlement_received", "refund_issued",
+]);
+export const financialJournals = pgTable("dena_financial_journals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventKey: text("event_key").notNull().unique(),
+  revenueStream: financialRevenueStream("revenue_stream").notNull(),
+  eventType: financialEventType("event_type").notNull(),
+  sourceId: uuid("source_id").notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_financial_journal_stream_created_idx").on(table.revenueStream, table.createdAt),
+  index("dena_financial_journal_source_idx").on(table.sourceId, table.eventType),
+  check("dena_financial_journal_event_key_ck", sql`event_key ~ '^[a-zA-Z0-9_.:-]{8,180}$'`),
+]);
+export const financialEntries = pgTable("dena_financial_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  journalId: uuid("journal_id").notNull()
+    .references(() => financialJournals.id, { onDelete: "restrict" }),
+  account: financialEntryAccount("account").notNull(),
+  debitRials: bigint("debit_rials", { mode: "number" }).notNull().default(0),
+  creditRials: bigint("credit_rials", { mode: "number" }).notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_financial_entry_journal_idx").on(table.journalId, table.createdAt),
+  check("dena_financial_entry_one_side_ck", sql`
+    (debit_rials > 0 AND credit_rials = 0)
+    OR (credit_rials > 0 AND debit_rials = 0)
+  `),
+]);
+
+export const instituteServiceOrderStatus = pgEnum("dena_institute_service_order_status", [
+  "awaiting_guardian_consent", "awaiting_payment", "paid", "cancelled",
+]);
+export const instituteServiceOrders = pgTable("dena_institute_service_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  idempotencyKey: uuid("idempotency_key").notNull(),
+  studentUserId: uuid("student_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  providerContractId: uuid("provider_contract_id"),
+  serviceId: uuid("service_id").notNull(),
+  instituteId: uuid("institute_id").notNull(),
+  serviceTitleSnapshot: text("service_title_snapshot").notNull(),
+  categorySnapshot: text("category_snapshot").notNull(),
+  priceToman: bigint("price_toman", { mode: "number" }).notNull(),
+  grossRials: bigint("gross_rials", { mode: "number" }).notNull(),
+  denaShareRials: bigint("dena_share_rials", { mode: "number" }).notNull(),
+  instituteShareRials: bigint("institute_share_rials", { mode: "number" }).notNull(),
+  commissionBasisPoints: integer("commission_basis_points").notNull().default(1000),
+  includedMinutes: integer("included_minutes"),
+  validityDays: integer("validity_days"),
+  guardianConsentRequired: boolean("guardian_consent_required").notNull(),
+  guardianConsentConfirmedAt: timestamp("guardian_consent_confirmed_at", { withTimezone: true }),
+  guardianConsentConfirmedByUserId: uuid("guardian_consent_confirmed_by_user_id")
+    .references(() => user.id, { onDelete: "restrict" }),
+  status: instituteServiceOrderStatus("status").notNull(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_service_order_institute_scope_uidx").on(table.id, table.instituteId),
+  uniqueIndex("dena_institute_service_order_student_idempotency_uidx").on(
+    table.studentUserId, table.idempotencyKey,
+  ),
+  index("dena_institute_service_order_student_created_idx").on(
+    table.studentUserId, table.createdAt,
+  ),
+  index("dena_institute_service_order_institute_status_idx").on(
+    table.instituteId, table.status, table.createdAt,
+  ),
+  foreignKey({
+    columns: [table.serviceId, table.instituteId],
+    foreignColumns: [instituteServiceCatalog.id, instituteServiceCatalog.instituteId],
+    name: "dena_institute_service_order_service_scope_fk",
+  }).onDelete("restrict"),
+  check("dena_institute_service_order_snapshot_ck", sql`
+    char_length(service_title_snapshot) BETWEEN 3 AND 120
+    AND category_snapshot IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
+    AND price_toman BETWEEN 1 AND 1000000000000
+    AND gross_rials = price_toman * 10
+    AND commission_basis_points = 1000
+    AND dena_share_rials = gross_rials / 10
+    AND institute_share_rials = gross_rials - dena_share_rials
+  `),
+  check("dena_institute_service_order_quota_ck", sql`
+    (included_minutes IS NULL AND validity_days IS NULL)
+    OR (included_minutes BETWEEN 5 AND 100000 AND validity_days BETWEEN 1 AND 3650)
+  `),
+  check("dena_institute_service_order_consent_ck", sql`
+    (guardian_consent_required = false AND guardian_consent_confirmed_at IS NULL
+      AND guardian_consent_confirmed_by_user_id IS NULL)
+    OR (guardian_consent_required = true AND status IN ('awaiting_guardian_consent', 'cancelled')
+      AND guardian_consent_confirmed_at IS NULL AND guardian_consent_confirmed_by_user_id IS NULL)
+    OR (guardian_consent_required = true AND guardian_consent_confirmed_at IS NOT NULL
+      AND guardian_consent_confirmed_by_user_id IS NOT NULL)
+  `),
+  check("dena_institute_service_order_state_ck", sql`
+    (status = 'awaiting_guardian_consent' AND guardian_consent_required = true
+      AND guardian_consent_confirmed_at IS NULL AND paid_at IS NULL)
+    OR (status = 'awaiting_payment' AND paid_at IS NULL
+      AND (guardian_consent_required = false OR guardian_consent_confirmed_at IS NOT NULL))
+    OR (status = 'paid' AND paid_at IS NOT NULL
+      AND (guardian_consent_required = false OR guardian_consent_confirmed_at IS NOT NULL))
+    OR (status = 'cancelled' AND paid_at IS NULL)
+  `),
+]);
+
+export const serviceTimeLedgerEventType = pgEnum("dena_service_time_ledger_event_type", [
+  "grant", "consume",
+]);
+export const serviceTimeLedger = pgTable("dena_service_time_ledger", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  serviceOrderId: uuid("service_order_id").notNull()
+    .references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
+  eventKey: text("event_key").notNull(),
+  eventType: serviceTimeLedgerEventType("event_type").notNull(),
+  seconds: integer("seconds").notNull(),
+  serviceSessionId: uuid("service_session_id"),
+  createdByUserId: uuid("created_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_service_time_ledger_event_key_uidx").on(table.eventKey),
+  uniqueIndex("dena_service_time_ledger_consume_session_uidx").on(table.serviceSessionId)
+    .where(sql`${table.eventType} = 'consume'`),
+  index("dena_service_time_ledger_order_created_idx").on(table.serviceOrderId, table.createdAt),
+  check("dena_service_time_ledger_event_key_ck", sql`event_key ~ '^[a-zA-Z0-9_.:-]{8,180}$'`),
+  check("dena_service_time_ledger_seconds_ck", sql`seconds BETWEEN 1 AND 6000000`),
+  check("dena_service_time_ledger_event_session_ck", sql`
+    (event_type = 'grant' AND service_session_id IS NULL)
+    OR (event_type = 'consume' AND service_session_id IS NOT NULL)
+  `),
+]);
+
+export const instituteServiceCallStatus = pgEnum("dena_institute_service_call_status", [
+  "scheduled", "started", "ended", "cancelled",
+]);
+export const instituteServiceCalls = pgTable("dena_institute_service_calls", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  serviceOrderId: uuid("service_order_id").notNull()
+    .references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
+  idempotencyKey: uuid("idempotency_key").notNull(),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  status: instituteServiceCallStatus("status").notNull().default("scheduled"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  noShowAt: timestamp("no_show_at", { withTimezone: true }),
+  noShowByUserId: uuid("no_show_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  connectedSeconds: integer("connected_seconds").notNull().default(0),
+  createdByUserId: uuid("created_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_institute_service_call_order_created_idx").on(table.serviceOrderId, table.createdAt),
+  uniqueIndex("dena_institute_service_call_order_idempotency_uidx")
+    .on(table.serviceOrderId, table.idempotencyKey),
+  uniqueIndex("dena_institute_service_call_order_open_uidx").on(table.serviceOrderId)
+    .where(sql`${table.status} IN ('scheduled', 'started')`),
+  check("dena_institute_service_call_state_ck", sql`
+    (status = 'scheduled' AND started_at IS NULL AND ended_at IS NULL
+      AND no_show_at IS NULL AND no_show_by_user_id IS NULL)
+    OR (status = 'started' AND started_at IS NOT NULL AND ended_at IS NULL
+      AND no_show_at IS NULL AND no_show_by_user_id IS NULL)
+    OR (status = 'ended' AND started_at IS NOT NULL AND ended_at >= started_at
+      AND no_show_at IS NULL AND no_show_by_user_id IS NULL)
+    OR (status = 'cancelled' AND started_at IS NULL AND ended_at IS NULL
+      AND ((no_show_at IS NULL AND no_show_by_user_id IS NULL)
+        OR (no_show_at IS NOT NULL AND no_show_by_user_id IS NOT NULL)))
+  `),
+  check("dena_institute_service_call_connected_seconds_ck", sql`connected_seconds >= 0`),
+]);
+
+export const serviceCallMediaEventKind = pgEnum("dena_service_call_media_event_kind", [
+  "joined", "left", "room_finished",
+]);
+export const serviceCallMediaEvents = pgTable("dena_service_call_media_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  providerEventId: text("provider_event_id").notNull(),
+  serviceCallId: uuid("service_call_id").notNull()
+    .references(() => instituteServiceCalls.id, { onDelete: "restrict" }),
+  participantUserId: uuid("participant_user_id").references(() => user.id, { onDelete: "restrict" }),
+  participantRole: text("participant_role").notNull(),
+  kind: serviceCallMediaEventKind("kind").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_service_call_media_event_provider_uidx").on(table.providerEventId),
+  index("dena_service_call_media_event_call_time_idx").on(table.serviceCallId, table.occurredAt, table.id),
+  check("dena_service_call_media_event_provider_id_ck", sql`provider_event_id ~ '^[A-Za-z0-9._:-]{8,100}$'`),
+  check("dena_service_call_media_event_actor_ck", sql`
+    (kind = 'room_finished' AND participant_user_id IS NULL AND participant_role = 'system')
+    OR (kind <> 'room_finished' AND participant_user_id IS NOT NULL
+      AND participant_role IN ('student', 'institute'))
+  `),
+]);
+
+/** Only content intentionally published to the student belongs here. Private
+ * counselor notes and session recordings have no field in this model. */
+export const serviceCallFollowUps = pgTable("dena_service_call_follow_ups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  serviceCallId: uuid("service_call_id").notNull().unique()
+    .references(() => instituteServiceCalls.id, { onDelete: "restrict" }),
+  authorUserId: uuid("author_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  summary: text("summary").notNull(),
+  nextSteps: jsonb("next_steps").$type<string[]>().notNull().default([]),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_service_call_follow_up_published_idx").on(table.publishedAt, table.id),
+  check("dena_service_call_follow_up_summary_ck", sql`
+    char_length(summary) BETWEEN 10 AND 4000
+  `),
+  check("dena_service_call_follow_up_steps_ck", sql`
+    jsonb_typeof(next_steps) = 'array' AND jsonb_array_length(next_steps) <= 10
+  `),
+]);
+
+export const serviceOrderMessages = pgTable("dena_service_order_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  serviceOrderId: uuid("service_order_id").notNull()
+    .references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
+  senderUserId: uuid("sender_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  idempotencyKey: uuid("idempotency_key").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("dena_service_order_message_idempotency_uidx")
+    .on(table.serviceOrderId, table.senderUserId, table.idempotencyKey),
+  index("dena_service_order_message_order_created_idx")
+    .on(table.serviceOrderId, table.createdAt, table.id),
+  check("dena_service_order_message_body_ck", sql`
+    char_length(body) BETWEEN 1 AND 4000 AND btrim(body) <> ''
+  `),
+]);
+
+/** Private order files stay quarantined until the configured scanner approves them. */
+export const serviceOrderAttachments = pgTable("dena_service_order_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  serviceOrderId: uuid("service_order_id").notNull()
+    .references(() => instituteServiceOrders.id, { onDelete: "restrict" }),
+  uploadedByUserId: uuid("uploaded_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  sha256: text("sha256").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  status: text("status").notNull().default("quarantined"),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("dena_service_order_attachment_order_created_idx").on(table.serviceOrderId, table.createdAt),
+  check("dena_service_order_attachment_name_ck", sql`char_length(file_name) BETWEEN 1 AND 180`),
+  check("dena_service_order_attachment_type_ck", sql`
+    content_type IN ('application/pdf', 'image/jpeg', 'image/png')
+  `),
+  check("dena_service_order_attachment_size_ck", sql`byte_size BETWEEN 1 AND 10485760`),
+  check("dena_service_order_attachment_hash_ck", sql`sha256 ~ '^[0-9a-f]{64}$'`),
+  check("dena_service_order_attachment_status_ck", sql`
+    (status IN ('uploading', 'quarantined', 'failed') AND scanned_at IS NULL)
+    OR (status IN ('ready', 'rejected') AND scanned_at IS NOT NULL)
+  `),
+]);
+
+export const denaEliteIntake = pgTable("dena_elite_intake", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studentUserId: uuid("student_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["submitted", "reviewed", "approved", "rejected"] }).notNull().default("submitted"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decidedBy: uuid("decided_by").references(() => user.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("dena_elite_intake_student_uidx").on(table.studentUserId),
+  index("dena_elite_intake_queue_idx").on(table.status, table.submittedAt, table.id),
+  check("dena_elite_intake_state_ck", sql`
+    (
+      (${table.status} IN ('submitted', 'reviewed') AND ${table.decidedAt} IS NULL AND ${table.decidedBy} IS NULL)
+      OR (${table.status} IN ('approved', 'rejected') AND ${table.decidedAt} IS NOT NULL AND ${table.decidedBy} IS NOT NULL
+          AND ${table.decidedBy} <> ${table.studentUserId} AND ${table.decidedAt} >= ${table.submittedAt}
+          AND (${table.reviewedAt} IS NULL OR ${table.decidedAt} >= ${table.reviewedAt}))
+    )
+    AND (
+      (${table.reviewedAt} IS NULL AND ${table.reviewedBy} IS NULL)
+      OR (${table.reviewedAt} IS NOT NULL AND ${table.reviewedBy} IS NOT NULL
+          AND ${table.reviewedBy} <> ${table.studentUserId} AND ${table.reviewedAt} >= ${table.submittedAt})
+    )
+    AND (${table.status} <> 'submitted' OR ${table.reviewedAt} IS NULL)
+    AND (${table.status} <> 'reviewed' OR ${table.reviewedAt} IS NOT NULL)`),
+]);
+
+/** A named appointment is not a LiveKit call, payment, or consumption event. */
+export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  educatorProfileId: uuid("educator_profile_id").notNull(),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes"),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ columns: [table.orderId], foreignColumns: [instituteServiceOrders.id], name: "dena_private_teacher_booking_order_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.affiliationId], foreignColumns: [educatorInstituteAffiliations.id], name: "dena_private_teacher_booking_affiliation_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.educatorProfileId], foreignColumns: [independentEducatorProfiles.id], name: "dena_private_teacher_booking_educator_fk" }).onDelete("restrict"),
+  uniqueIndex("dena_private_teacher_booking_order_open_uidx").on(table.orderId).where(sql`${table.cancelledAt} IS NULL`),
+  uniqueIndex("dena_private_teacher_booking_educator_slot_uidx").on(table.educatorProfileId, table.scheduledAt)
+    .where(sql`${table.cancelledAt} IS NULL`),
+  check("dena_private_teacher_booking_duration_ck", sql`duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 100000`),
+  index("dena_private_teacher_booking_order_idx").on(table.orderId, table.scheduledAt),
+]);
+
+
+/** An explicit standalone counseling assignment, not a global Dena role. */
+export const counselingCaseAssignments = pgTable("dena_counseling_case_assignments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull(),
+  instituteId: uuid("institute_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  assignedByUserId: uuid("assigned_by_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  endedByUserId: uuid("ended_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (table) => [
+  foreignKey({
+    columns: [table.orderId, table.instituteId],
+    foreignColumns: [instituteServiceOrders.id, instituteServiceOrders.instituteId],
+    name: "dena_counseling_case_order_scope_fk",
+  }).onDelete("restrict"),
+  foreignKey({
+    columns: [table.affiliationId, table.instituteId],
+    foreignColumns: [educatorInstituteAffiliations.id, educatorInstituteAffiliations.instituteId],
+    name: "dena_counseling_case_affil_scope_fk",
+  }).onDelete("restrict"),
+  uniqueIndex("dena_counseling_case_active_uidx").on(table.orderId).where(sql`${table.endedAt} IS NULL`),
+  index("dena_counseling_case_affiliation_idx").on(table.affiliationId, table.assignedAt, table.id),
+  check("dena_counseling_case_ended_ck", sql`
+    (${table.endedAt} IS NULL AND ${table.endedByUserId} IS NULL)
+    OR (${table.endedAt} IS NOT NULL AND ${table.endedByUserId} IS NOT NULL AND ${table.endedAt} >= ${table.assignedAt})`),
+]);
+
+/** Reporting relationship only: assignment does not enroll anyone, confer paid
+ * access, or authorize release of grades. A separate disclosure contract is needed. */
+export const organizationCourseReportAssignments = pgTable("dena_org_course_report_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => verifiedEntities.id, { onDelete: "restrict" }),
+  courseId: uuid("course_id").notNull()
+    .references(() => courses.id, { onDelete: "restrict" }),
+  assignedByUserId: uuid("assigned_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedByUserId: uuid("revoked_by_user_id")
+    .references(() => user.id, { onDelete: "restrict" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("dena_org_course_report_assignment_active_uidx")
+    .on(table.organizationId, table.courseId).where(sql`revoked_at IS NULL`),
+  check("dena_org_course_report_assignment_revocation_ck", sql`
+    (revoked_at IS NULL AND revoked_by_user_id IS NULL)
+    OR (revoked_at IS NOT NULL AND revoked_by_user_id IS NOT NULL AND revoked_at >= assigned_at)
+  `),
+]);
+`),
   check("dena_org_student_gender_ck", sql`gender IN ('female', 'male', 'prefer_not_to_say')`),
   check("dena_org_student_source_ck", sql`source IN ('manual', 'bulk', 'api')`),
 ]);

@@ -58,7 +58,7 @@ test("admin assigns and revokes a published course; scoped organization sees tit
     await expect(page.getByRole("main").getByText("Assigned Course Fixture", { exact: true })).toBeVisible();
     const html = await page.locator("main").innerHTML();
     for (const id of [...users, ...entities, ...courseIds]) expect(html).not.toContain(id);
-    await expect(page.getByText("تا وقتی مجوز گزارش نمره برای گروه تأیید نشده، نمره‌ای نمایش داده نمی‌شود.")).toBeVisible();
+    await expect(page.getByText("نمایش نمره در نسخهٔ عملیاتی فعال نیست.")).toBeVisible();
     await signIn(otherToken);
     await page.reload();
     await expect(page.getByRole("main").getByText("Assigned Course Fixture", { exact: true })).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { organizationGradePilotEnabled } from "@/server/organization/grade-report-pilot";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -71,7 +72,7 @@ export default async function OrganizationStudentsPage({
             href={`/organization/students/registration/${method}?organizationId=${selectedOrganization.id}`}>{label}</Link>)}
       </nav>
       <OrganizationStudentWorkspace scopes={scopes} initialStudents={studentPage.students}
-        initialOrganizationId={selectedOrganization?.id} searchTerm={q?.trim() ?? ""}
+        gradeFixtureNoticeEnabled={organizationGradePilotEnabled()} initialOrganizationId={selectedOrganization?.id} searchTerm={q?.trim() ?? ""}
         activationPendingOnly={activationPendingOnly} />
       {studentPage.nextCursor && <nav aria-label="صفحه‌بندی دانش‌آموزان" className="flex justify-end">
         <Link href={nextHref} className={buttonClassName("secondary")}>نمایش صفحهٔ بعد</Link>
