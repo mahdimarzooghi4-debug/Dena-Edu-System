@@ -3,7 +3,7 @@ import { serializeSignedCookie } from "better-call";
 import { eq, inArray } from "drizzle-orm";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { getDb } from "../../src/db";
-import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, eliteServiceSchedules, independentEducatorProfiles, memberships, session, user } from "../../src/db/schema";
+import { auditLogs, denaEliteIntake, eliteServiceOffers, eliteServiceRequests, eliteServiceScheduleResponses, eliteServiceSchedules, independentEducatorProfiles, memberships, session, user } from "../../src/db/schema";
 import { eliteServiceCategories } from "../../src/domain/access/elite-services";
 import { eliteScheduleCategories, eliteTehranZone } from "../../src/domain/access/elite-service-schedule";
 import { listOwnCounselingCases } from "../../src/server/institute/counseling-cases";
@@ -237,6 +237,11 @@ test("administrator records only private proposed Tehran times with revision-saf
     expect((await post(admin, { ...first, tehranTime: "2030-02-30T12:15" })).status()).toBe(400);
     expect((await post(admin, { ...first, tehranTime: formTime(point(-60)) })).status()).toBe(409);
 
+    const responseEndpoint = origin + "/api/student/elite-service-schedules";
+    const ownResponse = (context: BrowserContext, requestId: string, expectedRevision: number,
+      decision = "accepted", sameOrigin = origin) => context.request.post(responseEndpoint, {
+      data: { requestId, expectedRevision, decision }, headers: { Origin: sameOrigin },
+    });
     const row = adminPage.getByRole("listitem").filter({ hasText: education.id });
     await row.getByLabel("تاریخ میلادی و ساعت پیشنهادی (وقت تهران)").fill(formTime(start));
     await row.getByRole("button", { name: "ثبت زمان پیشنهادی" }).click();
@@ -256,42 +261,86 @@ test("administrator records only private proposed Tehran times with revision-saf
     await expect(foreignPage.getByText(otherRequest.id, { exact: true })).toBeVisible();
     await expect(foreignPage.getByText(education.id, { exact: true })).toHaveCount(0);
     await expect(foreignPage.locator("time")).toHaveCount(0);
+    expect((await ownResponse(foreign, education.id, 1)).status()).toBe(404);
+    expect((await ownResponse(member, helper.id, 1)).status()).toBe(404);
+    expect((await ownResponse(member, pending.id, 1)).status()).toBe(404);
+    expect((await ownResponse(member, education.id, 1, "accepted", "https://not-dena.example.test")).status()).toBe(403);
+    await ownCard.getByRole("button", { name: "پذیرش زمان پیشنهادی", exact: true }).click();
+    await expect(ownCard.getByText("زمان پیشنهادی را پذیرفتید.", { exact: true })).toBeVisible();
+    expect((await ownResponse(member, education.id, 1)).status()).toBe(200);
+    expect((await ownResponse(member, education.id, 1, "declined")).status()).toBe(409);
+    await adminPage.reload();
+    await expect(row.getByText("پاسخ عضو به همین زمان: پذیرفته شد", { exact: true })).toBeVisible();
 
     await row.getByLabel("تاریخ میلادی و ساعت پیشنهادی (وقت تهران)").fill(formTime(revised));
     await row.getByRole("button", { name: "تغییر زمان پیشنهادی" }).click();
     await expect(row.locator("time")).toHaveAttribute("datetime", revised.toISOString());
     await memberPage.reload();
     await expect(ownCard.locator("time")).toHaveAttribute("datetime", revised.toISOString());
+    await expect(ownCard.getByText("زمان پیشنهادی را پذیرفتید.", { exact: true })).toHaveCount(0);
+    expect((await ownResponse(member, education.id, 1)).status()).toBe(409);
+    await ownCard.getByRole("button", { name: "نپذیرفتن زمان پیشنهادی", exact: true }).click();
+    await expect(ownCard.getByText("زمان پیشنهادی را نپذیرفتید.", { exact: true })).toBeVisible();
+    await adminPage.reload();
+    await expect(row.getByText("پاسخ عضو به همین زمان: پذیرفته نشد", { exact: true })).toBeVisible();
 
     await row.getByRole("button", { name: "لغو زمان پیشنهادی" }).click();
     await expect(row.getByText("زمان پیشنهادی لغو شده است.")).toBeVisible();
     await memberPage.reload();
     await expect(ownCard.getByText("زمان پیشنهادی لغو شده است.")).toBeVisible();
     await expect(ownCard.locator("time")).toHaveCount(0);
+    await expect(ownCard.getByRole("button", { name: "پذیرش زمان پیشنهادی", exact: true })).toHaveCount(0);
+    expect((await ownResponse(member, education.id, 3)).status()).toBe(409);
+    expect((await ownResponse(member, education.id, 2)).status()).toBe(409);
+    // Exercise the cutoff with a previously valid proposal that has already started.
+    await db.update(eliteServiceSchedules).set({ recordedAt: point(-120), startsAt: point(-60) })
+      .where(eq(eliteServiceSchedules.requestId, business.id));
+    expect((await ownResponse(member, business.id, 1)).status()).toBe(409);
+    await memberPage.goto(origin + "/student/elite-club/business-support");
+    await expect(memberPage.getByText("مهلت پاسخ به زمان پیشنهادی گذشته است.", { exact: true })).toBeVisible();
+    await memberPage.goto(origin + school);
     const history = await db.select().from(eliteServiceSchedules).where(eq(eliteServiceSchedules.requestId, education.id));
     expect(history.map((event) => [event.revision, event.action, event.startsAt?.toISOString() ?? null]).sort()).toEqual([
       [1, "schedule", start.toISOString()], [2, "reschedule", revised.toISOString()], [3, "cancel", null],
     ]);
     const audits = await db.select({ action: auditLogs.action, actorId: auditLogs.actorId })
       .from(auditLogs).where(inArray(auditLogs.entityId, history.map((event) => event.id)));
-    expect(audits).toHaveLength(3);
+    const replies = await db.select({ scheduleId: eliteServiceScheduleResponses.scheduleId, decision: eliteServiceScheduleResponses.decision })
+      .from(eliteServiceScheduleResponses).where(inArray(eliteServiceScheduleResponses.scheduleId, history.map((event) => event.id)));
+    expect(replies).toHaveLength(2);
+    expect(replies).toEqual(expect.arrayContaining([
+      { scheduleId: history.find((event) => event.revision === 1)!.id, decision: "accepted" },
+      { scheduleId: history.find((event) => event.revision === 2)!.id, decision: "declined" },
+    ]));
+    expect(audits).toHaveLength(5);
+    expect(audits.filter((entry) => entry.actorId === ids.member)).toEqual(expect.arrayContaining([
+      { action: "elite.service.schedule_accepted", actorId: ids.member },
+      { action: "elite.service.schedule_declined", actorId: ids.member },
+    ]));
     expect(audits).toEqual(expect.arrayContaining(["recorded", "changed", "cancelled"].map((kind) =>
       ({ action: "elite.service.schedule_" + kind, actorId: ids.admin }))));
     await db.update(memberships).set({ status: "suspended" }).where(eq(memberships.userId, ids.member));
     await memberPage.reload();
     await expect(memberPage.getByText(education.id, { exact: true })).toHaveCount(0);
     expect((await post(admin, { ...first, expectedRevision: 3 })).status()).toBe(409);
+    expect([401, 403]).toContain((await ownResponse(member, business.id, 1)).status());
+    await db.update(memberships).set({ status: "revoked" }).where(eq(memberships.userId, ids.member));
+    expect([401, 403]).toContain((await ownResponse(member, recreation.id, 1)).status());
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     const fixtures = await db.select({ id: eliteServiceOffers.id }).from(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
     if (fixtures.length) {
       const offerIds = fixtures.map((offer) => offer.id);
+      const scheduleIds = await db.select({ id: eliteServiceSchedules.id }).from(eliteServiceSchedules)
+        .where(inArray(eliteServiceSchedules.offerId, offerIds));
+      if (scheduleIds.length) await db.delete(eliteServiceScheduleResponses)
+        .where(inArray(eliteServiceScheduleResponses.scheduleId, scheduleIds.map((event) => event.id)));
       await db.delete(eliteServiceSchedules).where(inArray(eliteServiceSchedules.offerId, offerIds));
       await db.delete(eliteServiceRequests).where(inArray(eliteServiceRequests.offerId, offerIds));
     }
     await db.delete(eliteServiceOffers).where(eq(eliteServiceOffers.createdBy, ids.admin));
     await db.delete(denaEliteIntake).where(inArray(denaEliteIntake.studentUserId, names));
-    await db.delete(auditLogs).where(eq(auditLogs.actorId, ids.admin));
+    await db.delete(auditLogs).where(inArray(auditLogs.actorId, [ids.admin, ids.member]));
     await db.delete(user).where(inArray(user.id, names));
   }
 });
