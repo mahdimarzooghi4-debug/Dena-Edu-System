@@ -23,12 +23,13 @@ export default async function OrganizationCourseReport() {
     </Card>
     {organizationGradePilotEnabled() && <Card className="min-w-0 space-y-3">
       <h2 id="organization-exam-results" className="font-extrabold">نتیجهٔ ثبت‌شدهٔ آزمون‌ها · فقط دادهٔ آزمایشی</h2>
+      <p className="text-sm text-dena-muted">فقط نمره‌های ثبت‌شدهٔ همان آزمون و همان دانش‌آموز مقایسه می‌شوند. تغییر نمره اثبات رشد یادگیری نیست.</p>
       {!grades.length ? <p className="text-sm text-dena-muted">نتیجهٔ آزمایشی واجد شرایطی ثبت نشده است.</p> :
         <div role="region" aria-labelledby="organization-exam-results" tabIndex={0}
           className="max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dena-brand">
-        <table className="w-full min-w-[32rem] text-right text-sm">
+        <table className="w-full min-w-[44rem] text-right text-sm">
           <caption className="sr-only">نتیجهٔ ثبت‌شدهٔ آزمون‌ها</caption>
-          <thead><tr>{["سازمان", "دوره", "آزمون", "دانش‌آموز", "نمره"].map((item) =>
+          <thead><tr>{["سازمان", "دوره", "آزمون", "دانش‌آموز", "نمره", "قبل و بعد در همین آزمون"].map((item) =>
             <th className="px-3 py-2" key={item} scope="col">{item}</th>)}</tr></thead>
           <tbody>{grades.map((grade, index) => <tr key={index} className="border-t border-dena-border">
             <td className="px-3 py-2">{grade.organization_name}</td>
@@ -36,6 +37,22 @@ export default async function OrganizationCourseReport() {
             <td className="px-3 py-2">{grade.exam_title}</td>
             <td className="px-3 py-2">{grade.first_name} {grade.last_name}</td>
             <td className="px-3 py-2">{grade.earned_points.toLocaleString("fa-IR")} از {grade.total_points.toLocaleString("fa-IR")}</td>
+            <td className="min-w-[13rem] px-3 py-2">
+              {grade.before_percent === null || grade.after_percent === null || grade.delta_points === null
+                ? <span className="text-dena-muted">نتیجهٔ قابل‌مقایسه کافی نیست.</span>
+                : <div className="space-y-2">
+                  {([["تلاش اول", grade.before_percent], ["آخرین تلاش", grade.after_percent]] as const).map(([label, percent]) =>
+                    <div className="space-y-1" key={label}>
+                      <p>{label} · {percent.toLocaleString("fa-IR")}٪</p>
+                      <div className="h-1.5 rounded-full bg-dena-lavender" aria-hidden="true">
+                        <div className="h-1.5 rounded-full bg-dena-brand" style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>)}
+                  <p className="font-bold">
+                    {grade.delta_points > 0 ? "افزایش" : grade.delta_points < 0 ? "کاهش" : "بدون تغییر"} · {Math.abs(grade.delta_points).toLocaleString("fa-IR")} واحد درصد
+                  </p>
+                </div>}
+            </td>
           </tr>)}</tbody>
         </table></div>}
     </Card>}
