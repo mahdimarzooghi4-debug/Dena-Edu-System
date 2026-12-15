@@ -157,7 +157,7 @@ export async function getDenaExams(userId: string) {
 
 export async function getExamReport(
   userId: string, role: "admin" | "institute", examId: string,
-  query: ExamReportQuery = {}, options: { pageSize?: number } = {},
+  query: ExamReportQuery = {}, options: { pageSize?: number; includeQuestionAnalysis?: boolean } = {},
 ) {
   if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(examId).success ||
       (role !== "admin" && role !== "institute")) return null;
@@ -256,7 +256,11 @@ export async function getExamReport(
     const rows = hasMore ? attemptRows.slice(0, pageSize) : attemptRows;
     const last = rows.at(-1);
     const totals = summary[0]!;
+    const questionAnalysis = options.includeQuestionAnalysis
+      ? await getEndedExamQuestionAnalysis(db, examId)
+      : undefined;
     return {
+      ...(questionAnalysis === undefined ? {} : { questionAnalysis }),
       exam: { ...exam, questionCount: questionCount[0]?.value ?? 0 },
       summary: {
         participants: totals.participants,
@@ -284,6 +288,57 @@ export async function getExamReport(
       nextCursor: hasMore && last ? encodeReportCursor(last.cursorStartedAt, last.id) : null,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+/** Called only after the existing report actor and exam scope have been verified.
+ * Do not return answer keys, choice labels, identities, or per-attempt selections. */
+async function getEndedExamQuestionAnalysis(
+  db: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0], examId: string,
+) {
+  const exam = assessmentExams, question = assessmentExamQuestions;
+  const attempt = assessmentExamAttempts, answer = assessmentExamAttemptAnswers;
+  const [ended] = await db.select({ id: exam.id }).from(exam).where(and(
+    eq(exam.id, examId), eq(exam.status, "published"), sql`${exam.endsAt} <= transaction_timestamp()`,
+  )).limit(1);
+  if (!ended) return null;
+  const rows = await db.execute<{
+    position: number; prompt: string; total: string; correct: string; incorrect: string; blank: string;
+  }>(sql`
+    WITH questions AS MATERIALIZED (
+      SELECT id, position, prompt, correct_option, points FROM ${question} WHERE exam_id = ${examId}
+    ), verified_attempts AS (
+      SELECT a.id, a.student_user_id, a.attempt_number
+      FROM ${attempt} a
+      JOIN ${exam} e ON e.id = a.exam_id
+      JOIN ${answer} b ON b.attempt_id = a.id AND b.exam_id = a.exam_id
+        AND b.student_user_id = a.student_user_id
+      JOIN questions q ON q.id = b.exam_question_id
+      WHERE a.exam_id = ${examId} AND a.status = 'submitted'
+        AND a.started_at >= e.starts_at AND a.submitted_at >= a.started_at
+        AND a.submitted_at <= least(a.deadline_at, e.ends_at)
+      GROUP BY a.id
+      HAVING count(*) = a.question_count AND a.question_count = (SELECT count(*) FROM questions)
+        AND sum(q.points) = a.total_points
+        AND count(*) FILTER (WHERE b.selected_option = q.correct_option) = a.correct_count
+        AND coalesce(sum(q.points) FILTER (WHERE b.selected_option = q.correct_option), 0) = a.earned_points
+        AND bool_and(b.answered_at IS NULL OR b.answered_at BETWEEN a.started_at AND a.submitted_at)
+    ), first_attempts AS (
+      SELECT DISTINCT ON (student_user_id) id
+      FROM verified_attempts ORDER BY student_user_id, attempt_number
+    )
+    SELECT q.position, q.prompt,
+      count(*)::text AS total,
+      (count(*) FILTER (WHERE b.selected_option = q.correct_option))::text AS correct,
+      (count(*) FILTER (WHERE b.selected_option <> q.correct_option))::text AS incorrect,
+      (count(*) FILTER (WHERE b.selected_option IS NULL))::text AS blank
+    FROM first_attempts f
+    JOIN ${answer} b ON b.attempt_id = f.id AND b.exam_id = ${examId}
+    JOIN questions q ON q.id = b.exam_question_id
+    GROUP BY q.position, q.prompt ORDER BY q.position
+  `);
+  return rows.map(({ position, prompt, total, correct, incorrect, blank }) => ({
+    position, prompt, total: Number(total), correct: Number(correct), incorrect: Number(incorrect), blank: Number(blank),
+  }));
 }
 
 type CountRow = { id: string; questionCount: string | null };

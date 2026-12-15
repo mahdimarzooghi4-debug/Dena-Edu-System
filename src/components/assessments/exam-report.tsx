@@ -12,7 +12,7 @@ const date = (value: Date | null) => value
 export function ExamReport({ report, backHref }: {
   report: Report; backHref: string;
 }) {
-  const { exam, summary, attempts, filters, nextCursor } = report;
+  const { exam, summary, attempts, filters, nextCursor, questionAnalysis } = report;
   const queryString = (includeCursor = false) => {
     const params = new URLSearchParams();
     if (filters.search) params.set("search", filters.search);
@@ -62,6 +62,24 @@ export function ExamReport({ report, backHref }: {
       </Card>)}
     </section>
 
+    {questionAnalysis !== undefined && <section className="min-w-0 space-y-3" aria-labelledby="question-analysis-heading">
+      <h2 id="question-analysis-heading" className="text-xl font-extrabold text-dena-deep">تحلیل پاسخ‌ها به تفکیک سؤال</h2>
+      <p className="text-sm leading-7 text-dena-muted">برای هر دانش‌آموز فقط نخستین تلاش ثبت‌شدهٔ کامل با نمرهٔ معتبر شمرده می‌شود. تلاش‌های منقضی یا ناتمام در آمار نیستند. فیلترهای جدول تلاش‌ها روی این بخش اثر ندارند.</p>
+      {questionAnalysis === null ? <p role="status">تحلیل سؤال‌ها پس از پایان آزمونِ منتشرشده در دسترس است.</p> :
+        questionAnalysis.length === 0 ? <p role="status">هنوز تلاش ثبت‌شدهٔ معتبر برای تحلیل وجود ندارد.</p> :
+        <div role="region" aria-label="جدول تحلیل سؤال‌ها" tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-dena-border bg-white focus-visible:outline-2 focus-visible:outline-dena-brand">
+          <table className="w-full min-w-[35rem] border-collapse text-right text-sm">
+            <thead className="bg-dena-bg"><tr>
+              {["سؤال", "درست", "نادرست", "بی‌پاسخ", "مبنای شمارش"].map((heading) => <th key={heading} scope="col" className="p-3">{heading}</th>)}
+            </tr></thead>
+            <tbody>{questionAnalysis.map((row) => <tr key={row.position} className="border-t border-dena-border">
+              <th scope="row" className="max-w-80 p-3 font-semibold [overflow-wrap:anywhere]">{(row.position + 1).toLocaleString("fa-IR")}. {row.prompt}</th>
+              {[row.correct, row.incorrect, row.blank, row.total].map((count, index) =>
+                <td key={index} className="p-3 tabular-nums">{count.toLocaleString("fa-IR")}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>}
+    </section>}
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-extrabold text-dena-deep">تلاش‌های دانش‌آموزان</h2>

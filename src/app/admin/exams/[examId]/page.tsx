@@ -25,7 +25,7 @@ export default async function AdminExamReportPage({ params, searchParams }: Prop
     cursor: typeof rawQuery.cursor === "string" ? rawQuery.cursor : undefined,
   });
   if (!parsedQuery.success) notFound();
-  const report = await getExamReport(actor.userId, "admin", examId, parsedQuery.data);
+  const report = await getExamReport(actor.userId, "admin", examId, parsedQuery.data, { includeQuestionAnalysis: true });
   if (!report) notFound();
   return <AdminShell active="exams" canHandleSupport={actor.memberships.some((member) => member.role === "admin" && member.canHandleTechnicalSupport)}>
     <ExamReport report={report} backHref="/admin/exams" />
