@@ -65,6 +65,15 @@ test("benefactor report pages show only funded enrollments and remove revoked re
       expect(await page.locator("main").innerHTML()).not.toContain(foreignRecipient);
     }
 
+    const growth = await page.goto(`/benefactor/students/learning?recipient=${recipient}&tab=growth`);
+    expect(growth?.headers()["cache-control"]).toContain("no-store");
+    await expect(page.getByText("هنوز دو نتیجهٔ قابل‌مقایسه در یک ارزیابی تحت حمایت ثبت نشده است.")).toBeVisible();
+    await expect(page.getByText("Synthetic Hidden Learner")).toHaveCount(0);
+    expect(await page.locator("main").innerHTML()).not.toContain(student);
+    const foreignGrowth = await page.goto(`/benefactor/students/learning?recipient=${foreignRecipient}&tab=growth`);
+    expect(foreignGrowth?.status()).toBe(404);
+    await page.goto("/benefactor/growth");
+
     await db.execute(sql`UPDATE dena_benefactor_learning_grants
       SET revoked_at=now(), revoked_by=${actor} WHERE recipient_id=${recipient}`);
     await page.reload();
