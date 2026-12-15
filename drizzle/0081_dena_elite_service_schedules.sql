@@ -16,9 +16,9 @@ CREATE TABLE "dena_elite_service_schedules" (
       OR (action = 'cancel' AND starts_at IS NULL)))
 );
 --> statement-breakpoint
+CREATE UNIQUE INDEX "dena_elite_offer_id_category_uidx" ON "dena_elite_service_offers" USING btree ("id","category");--> statement-breakpoint
+CREATE UNIQUE INDEX "dena_elite_req_id_offer_uidx" ON "dena_elite_service_requests" USING btree ("id","offer_id");--> statement-breakpoint
 ALTER TABLE "dena_elite_service_schedules" ADD CONSTRAINT "dena_elite_service_schedules_recorded_by_user_id_fk" FOREIGN KEY ("recorded_by") REFERENCES "public"."user"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dena_elite_service_schedules" ADD CONSTRAINT "dena_elite_schedule_request_offer_fk" FOREIGN KEY ("request_id","offer_id") REFERENCES "public"."dena_elite_service_requests"("id","offer_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "dena_elite_service_schedules" ADD CONSTRAINT "dena_elite_schedule_offer_category_fk" FOREIGN KEY ("offer_id","category") REFERENCES "public"."dena_elite_service_offers"("id","category") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "dena_elite_schedule_request_revision_uidx" ON "dena_elite_service_schedules" USING btree ("request_id","revision");--> statement-breakpoint
-CREATE UNIQUE INDEX "dena_elite_offer_id_category_uidx" ON "dena_elite_service_offers" USING btree ("id","category");--> statement-breakpoint
-CREATE UNIQUE INDEX "dena_elite_req_id_offer_uidx" ON "dena_elite_service_requests" USING btree ("id","offer_id");
+CREATE UNIQUE INDEX "dena_elite_schedule_request_revision_uidx" ON "dena_elite_service_schedules" USING btree ("request_id","revision");
