@@ -2115,6 +2115,8 @@ test.describe("student learning assessment lifecycle", () => {
     const growthHtml = await growth.text();
     expect(growthHtml).toContain("ارزیابی فصل");
     expect(growthHtml).toContain("۰٪");
+    expect(growthHtml).toContain("برای مقایسه هنوز دو تلاش قابل‌مقایسه ثبت نشده است.");
+    expect(growthHtml).not.toContain("مقایسهٔ نتیجهٔ اول و آخر");
     const otherGrowth = await other.get("/student/growth");
     expect(otherGrowth.status()).toBe(200);
     expect(await otherGrowth.text()).not.toContain("ارزیابی فصل");
@@ -2160,7 +2162,28 @@ test.describe("student learning assessment lifecycle", () => {
     }
     const retried = await post(student, `${basePath}/attempts`, {});
     expect(retried.status()).toBe(201);
-    expect((await retried.json()).attemptNumber).toBe(2);
+    const retry = await retried.json() as { attemptId: string; attemptNumber: number };
+    expect(retry.attemptNumber).toBe(2);
+    const second = (await (await student.get(`${basePath}/attempts/${retry.attemptId}`)).json()).attempt;
+    const secondIds = second.questions.map((question: { questionId: string }) => question.questionId) as string[];
+    const firstIds = attempt.questions.map((question: { questionId: string }) => question.questionId) as string[];
+    const comparisonExpected = [...firstIds].sort().join(",") === [...secondIds].sort().join(",");
+    expect((await post(student, `${basePath}/attempts/${retry.attemptId}`, {
+      answers: Object.fromEntries(secondIds.map((id) => [id, 0])),
+    })).status()).toBe(201);
+    const updatedGrowth = await student.get("/student/growth");
+    expect(updatedGrowth.status()).toBe(200);
+    const updatedGrowthHtml = await updatedGrowth.text();
+    expect(updatedGrowthHtml).toContain("تلاش ۲");
+    if (comparisonExpected) {
+      expect(updatedGrowthHtml).toContain("مقایسهٔ نتیجهٔ اول و آخر");
+      expect(updatedGrowthHtml).toContain("افزایش · ۱۰۰ واحد درصد");
+    } else {
+      expect(updatedGrowthHtml).not.toContain("مقایسهٔ نتیجهٔ اول و آخر");
+      expect(updatedGrowthHtml).toContain("تلاش اول و آخر با سؤال‌های یکسان ثبت نشده‌اند");
+    }
+    for (const id of [...firstIds, ...secondIds]) expect(updatedGrowthHtml).not.toContain(id);
+    expect(await (await other.get("/student/growth")).text()).not.toContain("ارزیابی فصل");
     await anonymous.dispose();
     await other.dispose();
     await institute.dispose();
