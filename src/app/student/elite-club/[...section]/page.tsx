@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { StudentShell } from "@/components/student/student-shell";
+import { eliteIntakeEnabled, getOwnEliteIntake } from "@/server/elite/intake";
 import { getServerAccessContext } from "@/server/access/actor";
 
 export const runtime = "nodejs";
@@ -48,6 +49,19 @@ export default async function StudentEliteClubSection({ params }: { params: Prom
   if (!actor.memberships.some((membership) => membership.role === "student")) notFound();
   const { section } = await params;
   if (!knownPath(section)) notFound();
+  if (eliteIntakeEnabled() && section.length === 1 && section[0] === "register") redirect("/student/elite-club");
+  if (eliteIntakeEnabled() && section.length === 1 && section[0] === "member") {
+    const application = await getOwnEliteIntake(actor.userId);
+    if (application?.status !== "approved") notFound();
+    return <StudentShell active="elite" title="باشگاه نخبگان">
+      <Card className="mx-auto max-w-2xl space-y-4 rounded-xl p-5">
+        <h2 className="text-xl font-extrabold">عضویت تأییدشدهٔ باشگاه نخبگان</h2>
+        <p>شمارهٔ پیگیری: <bdi>{application.id}</bdi></p>
+        <p>عضویت به معنای اختصاص حمایت یا خدمات نیست.</p>
+        <Link href="/student/elite-club" className="text-sm font-bold text-dena-brand">بازگشت به باشگاه نخبگان</Link>
+      </Card>
+    </StudentShell>;
+  }
   const content = sections[section[0] as keyof typeof sections];
   return <StudentShell active="elite" title="باشگاه نخبگان">
     <Card className="mx-auto min-w-0 max-w-2xl space-y-5 break-words rounded-[22px] p-5 md:p-6">

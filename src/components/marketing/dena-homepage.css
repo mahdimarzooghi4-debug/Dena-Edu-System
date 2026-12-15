@@ -44,7 +44,7 @@
 .dena-header__actions,.dena-header__right,.dena-nav { display:flex; align-items:center; }
 .dena-header__actions { gap:12px; }
 .dena-header__right { gap:48px; direction:ltr; }
-.dena-nav { gap:32px; direction:rtl; flex-direction:row-reverse; }
+.dena-nav { gap:32px; direction:rtl; }
 .dena-nav a { color:var(--ink); text-decoration:none; font-size:15px; white-space:nowrap; }
 .dena-nav a:hover,.dena-nav .is-active { color:var(--brand); }
 .dena-nav .is-active { font-weight:800; }

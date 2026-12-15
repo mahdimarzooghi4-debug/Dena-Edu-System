@@ -1420,6 +1420,7 @@ export const educatorInstituteAffiliations = pgTable(
       .notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("dena_educator_affiliation_scope_uidx").on(table.id, table.instituteId),
     uniqueIndex("dena_educator_affiliation_request_uidx")
       .on(table.educatorProfileId, table.clientRequestId),
     uniqueIndex("dena_educator_affiliation_active_uidx")
@@ -1637,6 +1638,7 @@ export const assessmentExams = pgTable("dena_assessment_exams", {
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   durationMinutes: integer("duration_minutes").notNull(),
   attemptLimit: integer("attempt_limit").notNull().default(1),
+  passingCorrectCount: integer("passing_correct_count"),
   status: assessmentExamStatus("status").notNull().default("draft"),
   createdByUserId: uuid("created_by_user_id").notNull()
     .references(() => user.id, { onDelete: "restrict" }),
@@ -1677,6 +1679,7 @@ export const assessmentExams = pgTable("dena_assessment_exams", {
   check("dena_assessment_exam_instructions_ck", sql`
     char_length(instructions) BETWEEN 1 AND 2000 AND btrim(instructions) <> ''
   `),
+  check("dena_assessment_exam_passing_threshold_ck", sql.raw("passing_correct_count IS NULL OR (exam_type = 'institute_planned' AND passing_correct_count BETWEEN 1 AND 300)")),
   check("dena_assessment_exam_schedule_ck", sql`
     ends_at > starts_at
     AND duration_minutes BETWEEN 5 AND 300
@@ -1755,6 +1758,7 @@ export const assessmentExamAttempts = pgTable("dena_assessment_exam_attempts", {
   attemptNumber: integer("attempt_number").notNull(),
   status: assessmentExamAttemptStatus("status").notNull().default("in_progress"),
   questionCount: integer("question_count").notNull(),
+  passingCorrectCount: integer("passing_correct_count"),
   correctCount: integer("correct_count"),
   totalPoints: integer("total_points"),
   earnedPoints: integer("earned_points"),
@@ -1783,6 +1787,7 @@ export const assessmentExamAttempts = pgTable("dena_assessment_exam_attempts", {
     "AND (total_points IS NULL OR total_points BETWEEN 1 AND 30000) " +
     "AND (earned_points IS NULL OR earned_points BETWEEN 0 AND total_points)",
   )),
+  check("dena_assessment_exam_attempt_passing_threshold_ck", sql.raw("passing_correct_count IS NULL OR passing_correct_count BETWEEN 1 AND question_count")),
   check("dena_assessment_exam_attempt_state_ck", sql.raw(
     "(status = 'in_progress' AND submitted_at IS NULL AND correct_count IS NULL " +
     "AND total_points IS NULL AND earned_points IS NULL) OR " +
@@ -1876,7 +1881,7 @@ export const auditEntityType = pgEnum("dena_audit_entity_type", [
   "SYSTEM", "USER", "COURSE", "PRACTICE", "MEDIA", "ROLE_APPLICATION",
   "ORGANIZATION_STUDENT", "ORGANIZATION_API_KEY", "ASSESSMENT_QUESTION",
   "ASSESSMENT_EXAM", "INSTITUTE_SERVICE", "SERVICE_ORDER",
-  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION",
+  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION",
 ]);
 export const auditLogs = pgTable("dena_audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1919,6 +1924,8 @@ export const organizationStudents = pgTable("dena_organization_students", {
   guardianConsentConfirmedAt: timestamp("guardian_consent_confirmed_at", { withTimezone: true }),
   guardianConsentConfirmedByUserId: uuid("guardian_consent_confirmed_by_user_id")
     .references(() => user.id, { onDelete: "restrict" }),
+  provisionedNewPrincipal: boolean("provisioned_new_principal").notNull().default(false),
+  reportPurposeNoticeVersion: text("report_purpose_notice_version"),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1928,6 +1935,10 @@ export const organizationStudents = pgTable("dena_organization_students", {
     table.organizationId, table.nationalCodeHash,
   ),
   index("dena_org_students_scope_created_idx").on(table.organizationId, table.createdAt),
+  check("dena_org_student_report_notice_ck", sql`
+    report_purpose_notice_version IS NULL OR
+    (provisioned_new_principal AND source = 'manual' AND report_purpose_notice_version = 'organization-grade-disclosure-v1')
+  `),
   check("dena_org_student_name_ck", sql`
     char_length(first_name) BETWEEN 1 AND 80 AND char_length(last_name) BETWEEN 1 AND 100
   `),
@@ -2093,7 +2104,7 @@ export const instituteServiceCatalog = pgTable("dena_institute_services", {
   ),
   check("dena_institute_services_title_ck", sql`char_length(title) BETWEEN 3 AND 120`),
   check("dena_institute_services_category_ck", sql`
-    category IN ('consultation', 'career_guidance', 'assessment', 'support', 'other')
+    category IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
   `),
   check("dena_institute_services_description_ck", sql`char_length(description) BETWEEN 10 AND 2000`),
   check("dena_institute_services_price_ck", sql`price_toman BETWEEN 1 AND 1000000000000`),
@@ -2174,6 +2185,7 @@ export const instituteServiceOrders = pgTable("dena_institute_service_orders", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
+  uniqueIndex("dena_service_order_institute_scope_uidx").on(table.id, table.instituteId),
   uniqueIndex("dena_institute_service_order_student_idempotency_uidx").on(
     table.studentUserId, table.idempotencyKey,
   ),
@@ -2190,7 +2202,7 @@ export const instituteServiceOrders = pgTable("dena_institute_service_orders", {
   }).onDelete("restrict"),
   check("dena_institute_service_order_snapshot_ck", sql`
     char_length(service_title_snapshot) BETWEEN 3 AND 120
-    AND category_snapshot IN ('consultation', 'career_guidance', 'assessment', 'support', 'other')
+    AND category_snapshot IN ('consultation', 'career_guidance', 'assessment', 'support', 'other', 'private_tutoring')
     AND price_toman BETWEEN 1 AND 1000000000000
     AND gross_rials = price_toman * 10
     AND commission_basis_points = 1000
@@ -2376,5 +2388,106 @@ export const serviceOrderAttachments = pgTable("dena_service_order_attachments",
   check("dena_service_order_attachment_status_ck", sql`
     (status IN ('uploading', 'quarantined', 'failed') AND scanned_at IS NULL)
     OR (status IN ('ready', 'rejected') AND scanned_at IS NOT NULL)
+  `),
+]);
+
+export const denaEliteIntake = pgTable("dena_elite_intake", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studentUserId: uuid("student_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["submitted", "reviewed", "approved", "rejected"] }).notNull().default("submitted"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decidedBy: uuid("decided_by").references(() => user.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("dena_elite_intake_student_uidx").on(table.studentUserId),
+  index("dena_elite_intake_queue_idx").on(table.status, table.submittedAt, table.id),
+  check("dena_elite_intake_state_ck", sql`
+    (
+      (${table.status} IN ('submitted', 'reviewed') AND ${table.decidedAt} IS NULL AND ${table.decidedBy} IS NULL)
+      OR (${table.status} IN ('approved', 'rejected') AND ${table.decidedAt} IS NOT NULL AND ${table.decidedBy} IS NOT NULL
+          AND ${table.decidedBy} <> ${table.studentUserId} AND ${table.decidedAt} >= ${table.submittedAt}
+          AND (${table.reviewedAt} IS NULL OR ${table.decidedAt} >= ${table.reviewedAt}))
+    )
+    AND (
+      (${table.reviewedAt} IS NULL AND ${table.reviewedBy} IS NULL)
+      OR (${table.reviewedAt} IS NOT NULL AND ${table.reviewedBy} IS NOT NULL
+          AND ${table.reviewedBy} <> ${table.studentUserId} AND ${table.reviewedAt} >= ${table.submittedAt})
+    )
+    AND (${table.status} <> 'submitted' OR ${table.reviewedAt} IS NULL)
+    AND (${table.status} <> 'reviewed' OR ${table.reviewedAt} IS NOT NULL)`),
+]);
+
+/** A named appointment is not a LiveKit call, payment, or consumption event. */
+export const privateTeacherBookings = pgTable("dena_private_teacher_bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  educatorProfileId: uuid("educator_profile_id").notNull(),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes"),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ columns: [table.orderId], foreignColumns: [instituteServiceOrders.id], name: "dena_private_teacher_booking_order_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.affiliationId], foreignColumns: [educatorInstituteAffiliations.id], name: "dena_private_teacher_booking_affiliation_fk" }).onDelete("restrict"),
+  foreignKey({ columns: [table.educatorProfileId], foreignColumns: [independentEducatorProfiles.id], name: "dena_private_teacher_booking_educator_fk" }).onDelete("restrict"),
+  uniqueIndex("dena_private_teacher_booking_order_open_uidx").on(table.orderId).where(sql`${table.cancelledAt} IS NULL`),
+  uniqueIndex("dena_private_teacher_booking_educator_slot_uidx").on(table.educatorProfileId, table.scheduledAt)
+    .where(sql`${table.cancelledAt} IS NULL`),
+  check("dena_private_teacher_booking_duration_ck", sql`duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 100000`),
+  index("dena_private_teacher_booking_order_idx").on(table.orderId, table.scheduledAt),
+]);
+
+
+/** An explicit standalone counseling assignment, not a global Dena role. */
+export const counselingCaseAssignments = pgTable("dena_counseling_case_assignments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull(),
+  instituteId: uuid("institute_id").notNull(),
+  affiliationId: uuid("affiliation_id").notNull(),
+  assignedByUserId: uuid("assigned_by_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  endedByUserId: uuid("ended_by_user_id").references(() => user.id, { onDelete: "restrict" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (table) => [
+  foreignKey({
+    columns: [table.orderId, table.instituteId],
+    foreignColumns: [instituteServiceOrders.id, instituteServiceOrders.instituteId],
+    name: "dena_counseling_case_order_scope_fk",
+  }).onDelete("restrict"),
+  foreignKey({
+    columns: [table.affiliationId, table.instituteId],
+    foreignColumns: [educatorInstituteAffiliations.id, educatorInstituteAffiliations.instituteId],
+    name: "dena_counseling_case_affil_scope_fk",
+  }).onDelete("restrict"),
+  uniqueIndex("dena_counseling_case_active_uidx").on(table.orderId).where(sql`${table.endedAt} IS NULL`),
+  index("dena_counseling_case_affiliation_idx").on(table.affiliationId, table.assignedAt, table.id),
+  check("dena_counseling_case_ended_ck", sql`
+    (${table.endedAt} IS NULL AND ${table.endedByUserId} IS NULL)
+    OR (${table.endedAt} IS NOT NULL AND ${table.endedByUserId} IS NOT NULL AND ${table.endedAt} >= ${table.assignedAt})`),
+]);
+
+/** Reporting relationship only: assignment does not enroll anyone, confer paid
+ * access, or authorize release of grades. A separate disclosure contract is needed. */
+export const organizationCourseReportAssignments = pgTable("dena_org_course_report_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => verifiedEntities.id, { onDelete: "restrict" }),
+  courseId: uuid("course_id").notNull()
+    .references(() => courses.id, { onDelete: "restrict" }),
+  assignedByUserId: uuid("assigned_by_user_id").notNull()
+    .references(() => user.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedByUserId: uuid("revoked_by_user_id")
+    .references(() => user.id, { onDelete: "restrict" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("dena_org_course_report_assignment_active_uidx")
+    .on(table.organizationId, table.courseId).where(sql`revoked_at IS NULL`),
+  check("dena_org_course_report_assignment_revocation_ck", sql`
+    (revoked_at IS NULL AND revoked_by_user_id IS NULL)
+    OR (revoked_at IS NOT NULL AND revoked_by_user_id IS NOT NULL AND revoked_at >= assigned_at)
   `),
 ]);

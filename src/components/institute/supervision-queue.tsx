@@ -7,7 +7,7 @@ import { Button } from "../ui/button";
 type Course = {
   courseId: string;
   title: string;
-  providerId: string;
+  providerId: string | null;
   responsibleInstituteId: string;
   supervisionStatus: "requested" | "approved" | "revoked";
   requestedAt: string;
@@ -18,32 +18,54 @@ const statusText = {
   revoked: "رد/لغو شده",
 } as const;
 
-export function SupervisionQueue({ instituteIds }: { instituteIds: string[] }) {
+type QueueStatus = Course["supervisionStatus"];
+type QueueResponse = { courses: Course[]; next: string | null };
+
+const paramsFor = (status?: QueueStatus, before?: string) => {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (before) params.set("before", before);
+  return params.size ? `?${params}` : "";
+};
+
+export function SupervisionQueue({ instituteIds, before, status }: {
+  instituteIds: string[]; before?: string; status?: QueueStatus;
+}) {
   const [items, setItems] = useState<Course[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const queueUrl = "/api/institute/supervision" + paramsFor(status, before);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyCourse, setBusyCourse] = useState<string | null>(null);
   async function refresh() {
-    const response = await fetch("/api/institute/supervision", {
+    const response = await fetch(queueUrl, {
       credentials: "same-origin", cache: "no-store",
     });
     if (!response.ok) throw new Error("queue_unavailable");
-    setItems((await response.json() as { courses: Course[] }).courses);
+    const result = await response.json() as QueueResponse;
+    setItems(result.courses);
+    setNext(result.next);
   }
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/institute/supervision", {
+    void fetch(queueUrl, {
       credentials: "same-origin", cache: "no-store", signal: controller.signal,
     }).then(async (response) => {
       if (!response.ok) throw new Error("queue_unavailable");
-      return response.json() as Promise<{ courses: Course[] }>;
+      return response.json() as Promise<QueueResponse>;
     }).then((body) => {
-      if (!controller.signal.aborted) setItems(body.courses);
+      if (!controller.signal.aborted) {
+        setItems(body.courses);
+        setNext(body.next);
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setError("دریافت درخواست‌های نظارت ممکن نشد.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, []);
+  }, [queueUrl]);
   async function decide(event: FormEvent<HTMLFormElement>, courseId: string) {
     event.preventDefault();
     if (busyCourse) return;
@@ -94,8 +116,13 @@ export function SupervisionQueue({ instituteIds }: { instituteIds: string[] }) {
       </div>
       <section aria-labelledby="institute-supervision-queue" className="border-t border-dena-border pt-7">
         <h2 id="institute-supervision-queue" className="text-lg font-extrabold">درخواست‌های نظارت همان دوره</h2>
-        {items.length === 0
-          ? <p className="mt-4 text-sm text-dena-muted">درخواستی برای این مؤسسه وجود ندارد.</p>
+        <nav className="mt-3 flex flex-wrap gap-4 text-sm font-bold text-dena-brand" aria-label="فیلتر وضعیت نظارت">
+          {([[undefined, "همهٔ درخواست‌ها"], ["requested", "در انتظار تصمیم"], ["approved", "تأییدشده"], ["revoked", "رد یا لغوشده"]] as const)
+            .map(([value, name]) => <Link key={name} href={"/institute/providers" + paramsFor(value)}
+              aria-current={status === value ? "page" : undefined}>{name}</Link>)}
+        </nav>
+        {loading ? <p className="mt-4 text-sm text-dena-muted">در حال دریافت درخواست‌ها…</p> : items.length === 0
+          ? error ? null : <p className="mt-4 text-sm text-dena-muted">{before ? "در این صفحه درخواستی وجود ندارد." : "درخواستی با این وضعیت پیدا نشد."}</p>
           : <ul className="mt-4 space-y-4">
             {items.map((item) =>
               <li key={item.courseId} className="rounded-xl border border-dena-border p-5">
@@ -103,9 +130,9 @@ export function SupervisionQueue({ instituteIds }: { instituteIds: string[] }) {
                 <p className="mt-2 text-xs text-dena-muted">
                   دوره: <bdi dir="ltr">{item.courseId}</bdi>
                 </p>
-                <p className="mt-1 text-xs text-dena-muted">
+                {item.providerId && <p className="mt-1 text-xs text-dena-muted">
                   ارائه‌دهنده: <bdi dir="ltr">{item.providerId}</bdi>
-                </p>
+                </p>}
                 <Link href={`/institute/courses/${item.courseId}`}
                   className="mt-2 inline-block text-sm font-bold text-dena-brand hover:underline">
                   پروندهٔ وضعیت همین دوره
@@ -138,6 +165,10 @@ export function SupervisionQueue({ instituteIds }: { instituteIds: string[] }) {
                 )}
               </li>)}
           </ul>}
+        <nav className="mt-5 flex flex-wrap gap-4 text-sm font-bold text-dena-brand" aria-label="صفحه‌بندی نظارت">
+          {before && <Link href={"/institute/providers" + paramsFor(status)}>نخستین صفحهٔ نظارت</Link>}
+          {next && <Link href={"/institute/providers" + paramsFor(status, next)}>درخواست‌های بعدی نظارت</Link>}
+        </nav>
       </section>
     </div>
   );

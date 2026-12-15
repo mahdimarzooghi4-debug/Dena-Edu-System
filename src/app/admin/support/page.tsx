@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Card } from "../../../components/ui/card";
 import { AdminShell } from "../../../components/admin/admin-shell";
 import { SupportNotifications } from "../../../components/support/support-notifications";
+import { supportInboxOriginForTicket } from "@/server/support/inbox-navigation";
 import { getServerAccessContext } from "../../../server/access/actor";
 import { listTechnicalSupportInbox, supportStatuses, supportPriorities } from "../../../server/support/tickets";
 
@@ -35,6 +36,7 @@ export default async function AdminSupportPage({
   if (status) query.set("status", status);
   if (priority) query.set("priority", priority);
   if (assignedToMe) query.set("assigned", "me");
+  const ticketSuffix = supportInboxOriginForTicket(query, cursor).ticketSuffix;
   const inboxHref = `/admin/support${query.size ? `?${query}` : ""}`;
   const olderHref = (nextCursor: string) => {
     const next = new URLSearchParams(query);
@@ -82,7 +84,7 @@ export default async function AdminSupportPage({
           <Card><p className="text-sm leading-7 text-dena-muted">{status || priority || assignedToMe ? "تیکتی با فیلترهای انتخاب‌شده پیدا نشد." : cursor ? "تیکت قدیمی‌تری وجود ندارد." : "درخواستی برای رسیدگی وجود ندارد."}</p></Card>
         ) : tickets.map((ticket) => (
           <Card key={ticket.id}>
-            <Link href={`/support/${ticket.id}`} className="font-bold text-dena-brand underline-offset-4 hover:underline">
+            <Link href={`/support/${ticket.id}${ticketSuffix}`} className="font-bold text-dena-brand underline-offset-4 hover:underline">
               {ticket.subject}
             </Link>
             <p className="mt-2 text-sm font-semibold text-dena-deep">

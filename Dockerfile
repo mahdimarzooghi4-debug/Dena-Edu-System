@@ -1,7 +1,9 @@
 FROM node:22-bookworm-slim AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Match CI's npm 11 lockfile resolver; the image's bundled npm 10 rejects it.
+RUN npm install --global npm@11.21.3 --no-audit --no-fund \
+  && npm ci --no-audit --no-fund
 
 FROM dependencies AS builder
 WORKDIR /app
@@ -13,6 +15,7 @@ RUN npm run build
 FROM dependencies AS migrator
 WORKDIR /app
 COPY drizzle.config.ts ./
+COPY scripts/bootstrap-first-admin.mjs ./scripts/bootstrap-first-admin.mjs
 COPY drizzle ./drizzle
 COPY src/db ./src/db
 COPY src/domain/access ./src/domain/access
