@@ -1,0 +1,95 @@
+name: Android WebView with offline Dena
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/android-offline-webview.yml"
+      - "android-student/scripts/smoke-offline-*.sh"
+      - "android-student/scripts/assert-offline-webview.mjs"
+      - "android-student/scripts/tunnel-offline-edge.py"
+
+permissions:
+  contents: read
+
+jobs:
+  webview-offline-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned cookie fixture dependency before isolating the stack
+        run: |
+          npm install --global npm@11.21.3
+          npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK platform
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -r | head -n 1)"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android SDK manager not available on runner"
+            exit 1
+          fi
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install checksum-verified Gradle from official distribution
+        run: |
+          set -euo pipefail
+          base=https://downloads.gradle.org/distributions/gradle-8.11.1-bin.zip
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 15 --max-time 180 "$base.sha256" -o /tmp/gradle.sha256
+          checksum=$(tr -d '[:space:]' < /tmp/gradle.sha256)
+          [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+          verified=false
+          for url in "$base" "https://repo.huaweicloud.com/gradle/gradle-8.11.1-bin.zip"; do
+            if curl --fail --location --retry 2 --retry-all-errors --connect-timeout 15 --max-time 180 "$url" -o /tmp/gradle.zip &&
+              printf '%s  /tmp/gradle.zip\n' "$checksum" | sha256sum --check --strict; then
+              verified=true
+              break
+            fi
+            rm -f /tmp/gradle.zip
+          done
+          test "$verified" = true
+          unzip -q /tmp/gradle.zip -d "$RUNNER_TEMP/dena-gradle"
+          echo "$RUNNER_TEMP/dena-gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM for hardware-accelerated Android emulators
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # Some hosted runners do not apply udev rules to the existing node.
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Pack and re-import exact offline images before booting the emulator
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/dena-webview-offline"
+          bash deploy/self-hosted/offline-images.sh pack "$GITHUB_SHA" "$bundle"
+          trusted="$(sha256sum "$bundle/SHA256SUMS" | cut -d' ' -f1)"
+          for image in web migrate postgres caddy; do docker image rm "dena-offline-$image:$GITHUB_SHA"; done
+          bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$trusted"
+          bash deploy/self-hosted/offline-images.sh verify "$GITHUB_SHA" "$bundle" "$trusted"
+          mkdir "$RUNNER_TEMP/dena-webview-install"
+          tar -xzf "$bundle/install-files.tar.gz" -C "$RUNNER_TEMP/dena-webview-install"
+          rm -rf "$bundle"
+      - name: Install debug APK and prove the real offline application in Android WebView
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          DENA_ANDROID_OFFLINE_FIXTURE: "1"
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: bash android-student/scripts/smoke-offline-webview.sh

@@ -29,7 +29,7 @@ export function EliteServiceCommand({ target, scope, fields, label, children }: 
     setMessage("");
     setPending(true);
     try {
-      const response = await fetch(scope === "schedules" ? "/api/admin/elite-service-schedules" : `/api/${target}/elite-services`, {
+      const response = await fetch(scope === "schedules" ? `/api/${target}/elite-service-schedules` : `/api/${target}/elite-services`, {
         method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...Object.fromEntries(entries), ...fields }),
