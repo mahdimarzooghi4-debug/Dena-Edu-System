@@ -25,7 +25,7 @@ export default async function InstituteExamReportPage({ params, searchParams }: 
     cursor: typeof rawQuery.cursor === "string" ? rawQuery.cursor : undefined,
   });
   if (!parsedQuery.success) notFound();
-  const report = await getExamReport(actor.userId, "institute", examId, parsedQuery.data);
+  const report = await getExamReport(actor.userId, "institute", examId, parsedQuery.data, { includeQuestionAnalysis: true });
   if (!report) notFound();
   const canEdit = report.summary.totalAttempts === 0 &&
     (report.exam.status === "draft" || (report.exam.status === "published" && report.exam.startsAt > new Date()));
