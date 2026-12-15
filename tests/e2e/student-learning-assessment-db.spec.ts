@@ -1211,7 +1211,7 @@ test.describe("student learning assessment lifecycle", () => {
     expect(officialGrowth.status()).toBe(200);
     const officialGrowthHtml = await officialGrowth.text();
     expect(officialGrowthHtml).toContain("روند امتیاز همین آزمون");
-    expect(officialGrowthHtml).toContain("افزایش · ۵۰ واحد درصد");
+    expect(officialGrowthHtml.replaceAll("<!-- -->", "")).toContain("افزایش · ۵۰ واحد درصد");
     expect(await (await other.get("/student/growth")).text()).not.toContain("افزایش · ۵۰ واحد درصد");
     const catalog = await student.get("/api/student/exams");
     expect(catalog.status()).toBe(200);
@@ -2183,7 +2183,7 @@ test.describe("student learning assessment lifecycle", () => {
     const updatedGrowth = await student.get("/student/growth");
     expect(updatedGrowth.status()).toBe(200);
     const updatedGrowthHtml = await updatedGrowth.text();
-    expect(updatedGrowthHtml).toContain("تلاش ۲");
+    expect(updatedGrowthHtml.replaceAll("<!-- -->", "")).toContain("تلاش ۲");
     if (comparisonExpected) {
       expect(updatedGrowthHtml).toContain("مقایسهٔ نتیجهٔ اول و آخر");
       expect(updatedGrowthHtml).toContain("افزایش · ۱۰۰ واحد درصد");
