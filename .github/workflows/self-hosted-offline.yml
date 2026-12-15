@@ -1,0 +1,323 @@
+name: Self-hosted offline image bundle
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "deploy/self-hosted/**"
+      - ".github/workflows/self-hosted-offline.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate script and export committed release images
+        shell: bash
+        run: |
+          bash -n deploy/self-hosted/offline-images.sh
+          bash deploy/self-hosted/offline-images.sh pack "$GITHUB_SHA" "$RUNNER_TEMP/dena-offline"
+      - name: Reject untrusted checksum and then import verified images
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          trusted="$(sha256sum "$bundle/SHA256SUMS" | cut -d' ' -f1)"
+          if bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$(printf '%064d' 0)"; then
+            echo "Unsafe acceptance of unmatched checksum" >&2
+            exit 1
+          fi
+          docker image rm "dena-offline-web:$GITHUB_SHA" "dena-offline-migrate:$GITHUB_SHA" "dena-offline-postgres:$GITHUB_SHA" "dena-offline-caddy:$GITHUB_SHA"
+          bash deploy/self-hosted/offline-images.sh import "$GITHUB_SHA" "$bundle" "$trusted"
+      - name: Reject installed offline image identity drift before startup
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          trusted="$(sha256sum "$bundle/SHA256SUMS" | cut -d' ' -f1)"
+          verify() { bash deploy/self-hosted/offline-images.sh verify "$GITHUB_SHA" "$bundle" "$1"; }
+          reject() {
+            local expected=$1 output
+            shift
+            if output=$("$@" 2>&1) || [[ $output != "$expected" ]]; then
+              echo "Offline recheck did not reject the requested fixture: $expected" >&2
+              exit 1
+            fi
+          }
+          verify "$trusted"
+          reject 'Manifest does not match the trusted hash' verify "$(printf '%064d' 0)"
+          cp "$bundle/images.lock" "$RUNNER_TEMP/dena-original-images.lock"
+          printf '\n' >> "$bundle/images.lock"
+          reject 'Image lock does not match the trusted manifest' verify "$trusted"
+          mv "$RUNNER_TEMP/dena-original-images.lock" "$bundle/images.lock"
+
+          web="dena-offline-web:$GITHUB_SHA"
+          expected="$(docker image inspect --format '{{.Id}}' "$web")"
+          other="dena-offline-postgres:$GITHUB_SHA"
+          docker image tag "$other" "$web"
+          reject 'Installed images do not match the selected commit/platform' verify "$trusted"
+          # The read-only failure does not silently reload or fix the tag.
+          test "$(docker image inspect --format '{{.Id}}' "$web")" = "$(docker image inspect --format '{{.Id}}' "$other")"
+          docker image tag "$expected" "$web"
+          verify "$trusted"
+      - name: Validate imported installation files and no-pull Compose configuration
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/dena-offline"
+          destination="$RUNNER_TEMP/dena-install-test"
+          mkdir "$destination"
+          tar -xzf "$bundle/install-files.tar.gz" -C "$destination"
+          cd "$destination"
+          dir=deploy/self-hosted
+          cp "$dir/app.env.example" "$dir/app.env"
+          cp "$dir/.env.example" "$dir/.env"
+          printf '\nDENA_OFFLINE_REVISION=%s\n' "$GITHUB_SHA" >> "$dir/.env"
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" config --format json > "$RUNNER_TEMP/dena-compose.json"
+          python3 - "$RUNNER_TEMP/dena-compose.json" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as file:
+              services = json.load(file)["services"]
+          for service, image in {"db":"postgres", "web":"web", "caddy":"caddy"}.items():
+              value = services[service]
+              assert value["image"] == f"dena-offline-{image}:{sys.argv[2]}"
+              assert value["pull_policy"] == "never"
+              assert value["platform"] == "linux/amd64"
+          assert any(v["target"] == "/etc/caddy/Caddyfile" and v["source"].endswith("Caddyfile.offline")
+                     for v in services["caddy"]["volumes"])
+          PY
+          docker compose --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" --profile ops config --format json \
+            | python3 -c 'import json,sys; v=json.load(sys.stdin)["services"]["migrate"]; assert v["pull_policy"] == "never"; assert v["image"] == f"dena-offline-migrate:{sys.argv[1]}"' "$GITHUB_SHA"
+          mkdir -p "$dir/secrets/edge"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' -addext "subjectAltName=DNS:dena.example.ir" \
+            -keyout "$dir/secrets/edge/privkey.pem" -out "$dir/secrets/edge/fullchain.pem"
+          docker run --rm --pull=never --network=none --entrypoint caddy \
+            -e DENA_DOMAIN=dena.example.ir \
+            -v "$PWD/$dir/Caddyfile.offline:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/$dir/secrets/edge:/run/dena-edge-tls:ro" \
+            "dena-offline-caddy:$GITHUB_SHA" validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Verify the imported edge TLS preflight with private fixture certificates
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/dena-install-test"
+          dir=deploy/self-hosted
+          fixture="$RUNNER_TEMP/dena-edge-preflight-fixture"
+          mkdir "$fixture"
+          cp "$dir/secrets/edge/privkey.pem" "$fixture/matched.pem"
+          cp "$dir/secrets/edge/fullchain.pem" "$fixture/trusted.pem"
+
+          reject() {
+            if bash "$dir/verify-edge-tls.sh" "$@"; then
+              echo "Unsafe acceptance by edge TLS preflight" >&2
+              exit 1
+            fi
+          }
+          bash -n "$dir/verify-edge-tls.sh"
+          bash "$dir/verify-edge-tls.sh" dena.example.ir "$fixture/trusted.pem"
+          reject wrong.example.ir "$fixture/trusted.pem"
+          reject https://dena.example.ir "$fixture/trusted.pem"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=other.example.ir' \
+            -keyout "$fixture/wrong-key.pem" -out "$fixture/wrong-ca.pem" 2>/dev/null
+          reject dena.example.ir "$fixture/wrong-ca.pem"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=dena.example.ir' \
+            -keyout "$fixture/no-san-key.pem" -out "$fixture/no-san.pem" 2>/dev/null
+          cp "$fixture/no-san.pem" "$dir/secrets/edge/fullchain.pem"
+          cp "$fixture/no-san-key.pem" "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/no-san.pem"
+          cp "$fixture/trusted.pem" "$dir/secrets/edge/fullchain.pem"
+          cp "$fixture/wrong-key.pem" "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/trusted.pem"
+          rm -- "$dir/secrets/edge/privkey.pem"
+          reject dena.example.ir "$fixture/trusted.pem"
+          cp "$fixture/matched.pem" "$dir/secrets/edge/privkey.pem"
+          bash "$dir/verify-edge-tls.sh" dena.example.ir "$fixture/trusted.pem"
+
+          # Unlike the base boot fixture, use a real root/intermediate/leaf chain
+          # to verify that the supplied fullchain actually makes a difference.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Dena CI root' \
+            -addext 'basicConstraints=critical,CA:TRUE,pathlen:1' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+            -keyout "$fixture/root.key" -out "$fixture/root.crt" 2>/dev/null
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=Dena CI intermediate' \
+            -keyout "$fixture/intermediate.key" -out "$fixture/intermediate.csr" 2>/dev/null
+          openssl x509 -req -in "$fixture/intermediate.csr" -CA "$fixture/root.crt" -CAkey "$fixture/root.key" \
+            -CAcreateserial -days 1 -extfile <(printf '%s\n' 'basicConstraints=critical,CA:TRUE,pathlen:0' 'keyUsage=critical,keyCertSign,cRLSign') \
+            -out "$fixture/intermediate.crt" 2>/dev/null
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=dena.example.ir' \
+            -keyout "$dir/secrets/edge/privkey.pem" -out "$fixture/leaf.csr" 2>/dev/null
+          openssl x509 -req -in "$fixture/leaf.csr" -CA "$fixture/intermediate.crt" -CAkey "$fixture/intermediate.key" \
+            -CAcreateserial -days 1 -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'subjectAltName=DNS:dena.example.ir') \
+            -out "$fixture/leaf.crt" 2>/dev/null
+          cp "$fixture/leaf.crt" "$dir/secrets/edge/fullchain.pem"
+          reject dena.example.ir "$fixture/root.crt"
+          cat "$fixture/leaf.crt" "$fixture/intermediate.crt" > "$dir/secrets/edge/fullchain.pem"
+          bash "$dir/verify-edge-tls.sh" dena.example.ir "$fixture/root.crt"
+          cp "$fixture/trusted.pem" "$dir/secrets/edge/fullchain.pem"
+          cp "$fixture/matched.pem" "$dir/secrets/edge/privkey.pem"
+      - name: Boot the imported stack, migrate PostgreSQL and verify TLS without egress
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/dena-install-test"
+          dir=deploy/self-hosted
+          # Never publish a port in CI and mark both app networks Docker-internal.
+          # The isolated project name is used only for this disposable stack.
+          cat > "$dir/compose.ci-no-egress.yaml" <<'YAML'
+          services:
+            caddy:
+              ports: !reset []
+          networks:
+            edge:
+              internal: true
+          YAML
+          compose=(docker compose --project-name dena-offline-ci --env-file "$dir/.env" -f "$dir/compose.yaml" -f "$dir/compose.offline.yaml" -f "$dir/compose.ci-no-egress.yaml")
+          cleanup() { "${compose[@]}" down -v --remove-orphans; }
+          trap cleanup EXIT
+
+          # Generate only disposable TLS material and passwords on this runner.
+          bash "$dir/generate-postgres-tls.sh"
+          sudo chown 999:999 "$dir/secrets/postgres/server.key"
+          chmod 644 "$dir/secrets/postgres/ca.crt" "$dir/secrets/postgres/server.crt"
+          grep -v '^POSTGRES_PASSWORD=' "$dir/.env" > "$dir/.env.fixture"
+          db_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$db_password"
+          printf 'POSTGRES_PASSWORD=%s\n' "$db_password" >> "$dir/.env.fixture"
+          mv "$dir/.env.fixture" "$dir/.env"
+          auth_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$auth_secret"
+          sed -e "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$auth_secret|" \
+            -e "s|URL_ENCODED_PASSWORD|$db_password|" "$dir/app.env.example" > "$dir/app.env"
+
+          # Exercise the archived operator entry point with resolved, private
+          # fixture settings before the first container starts.
+          check_config() { python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir; }
+          reject_config() {
+            local expected=$1 output
+            shift
+            if output=$("$@" 2>&1) || [[ $output != "Offline configuration rejected: $expected" ]]; then
+              echo "Offline configuration did not reject the requested fixture: $expected" >&2
+              exit 1
+            fi
+          }
+          check_config
+          reject_config IMAGE_REVISION env DENA_OFFLINE_REVISION="$(printf '%040d' 0)" \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          reject_config EDGE_DOMAIN env DENA_DOMAIN=wrong.example.ir \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          reject_config DB_PASSWORD env POSTGRES_PASSWORD=replace-with-a-long-random-password \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          cp "$dir/app.env" "$dir/app.env.valid"
+          sed 's|^BETTER_AUTH_URL=.*|BETTER_AUTH_URL=https://wrong.example.ir|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config AUTH_ORIGIN check_config
+          sed 's|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=replace-with-a-unique-random-secret-of-at-least-32-characters|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config AUTH_SECRET check_config
+          cp "$dir/app.env.valid" "$dir/app.env"
+          reject_config DB_CONNECTION env POSTGRES_PASSWORD="$(printf '%064d' 1)" \
+            python3 "$dir/verify-offline-config.py" "$GITHUB_SHA" dena.example.ir
+          sed 's|verify-full|require|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config DB_CONNECTION check_config
+          sed 's|^DENA_SMS_ENABLED=0$|DENA_SMS_ENABLED=1|' "$dir/app.env.valid" > "$dir/app.env"
+          reject_config BASELINE_FLAGS_OFF check_config
+          mv "$dir/app.env.valid" "$dir/app.env"
+          check_config
+
+          "${compose[@]}" config --format json > "$RUNNER_TEMP/dena-ci-compose.json"
+          python3 - "$RUNNER_TEMP/dena-ci-compose.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as file:
+              config = json.load(file)
+          assert all(network.get("internal") is True for network in config["networks"].values())
+          assert all(not service.get("ports") for service in config["services"].values())
+          PY
+          "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull never db
+          "${compose[@]}" run --rm -T --pull never migrate
+          # /health/ready only checks connectivity, so separately prove schema migrations ran.
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -Atqc "SELECT to_regclass('public.dena_private_teacher_bookings') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='dena_assessment_exams' AND column_name='passing_correct_count')" | grep -Fx t
+          "${compose[@]}" up -d --wait --wait-timeout 120 --no-build --pull never web caddy
+
+          cat > "$RUNNER_TEMP/dena-offline-probe.cjs" <<'JS'
+          const https = require("node:https");
+          const { readFileSync } = require("node:fs");
+          const ca = readFileSync(0);
+          async function probe(path, expected) {
+            const direct = await fetch("http://127.0.0.1:3000/api/health/" + path, { signal: AbortSignal.timeout(3000) });
+            if (direct.status !== 200 || (await direct.json()).status !== expected) throw Error("direct health failed: " + path);
+            await new Promise((resolve, reject) => {
+              const request = https.get({
+                hostname: "caddy", servername: "dena.example.ir",
+                headers: { Host: "dena.example.ir" },
+                path: "/api/health/" + path, ca, timeout: 3000,
+              }, (response) => {
+                let body = "";
+                response.setEncoding("utf8");
+                response.on("data", (chunk) => { body += chunk; });
+                response.on("end", () => {
+                  try {
+                    if (response.statusCode !== 200 || JSON.parse(body).status !== expected) throw Error("proxy health failed: " + path);
+                    resolve();
+                  } catch (error) { reject(error); }
+                });
+                response.on("error", reject);
+              });
+              request.on("timeout", () => request.destroy(new Error("proxy health timed out")));
+              request.on("error", reject);
+            });
+          }
+          (async () => {
+            await probe("live", "ok");
+            await probe("ready", "ready");
+            console.log("Imported stack: migrations and live/ready verified directly and through trusted local HTTPS.");
+          })().catch((error) => { console.error(error.message); process.exitCode = 1; });
+          JS
+          healthy=false
+          for i in {1..10}; do
+            if "${compose[@]}" exec -T web node -e "$(cat "$RUNNER_TEMP/dena-offline-probe.cjs")" < "$dir/secrets/edge/fullchain.pem"; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          "$healthy"
+
+          # Synthetic accounts exist only in this isolated disposable DB. Nothing is
+          # part of a migration, the image, the installation archive, or the real service.
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "user" (id, name, email, "phoneNumber", "phoneNumberVerified") VALUES
+            ('11111111-1111-4111-8111-111111111111', 'CI operator', 'operator.fixture@example.invalid', '+989000000001', true),
+            ('22222222-2222-4222-8222-222222222222', 'CI admin', 'admin.fixture@example.invalid', '+989000000002', true),
+            ('33333333-3333-4333-8333-333333333333', 'CI unverified', 'unverified.fixture@example.invalid', '+989000000003', false);
+          INSERT INTO dena_memberships (user_id, role, status) VALUES
+            ('11111111-1111-4111-8111-111111111111', 'student', 'active'),
+            ('22222222-2222-4222-8222-222222222222', 'student', 'active'),
+            ('33333333-3333-4333-8333-333333333333', 'student', 'active');
+          SQL
+          if "${compose[@]}" exec -T web test -e /app/scripts/bootstrap-first-admin.mjs; then
+            echo "First-admin CLI must not exist in the web runtime image" >&2
+            exit 1
+          fi
+          export DENA_ADMIN_OPERATOR_ID=11111111-1111-4111-8111-111111111111
+          export DENA_ADMIN_TARGET_USER_ID=22222222-2222-4222-8222-222222222222
+          export DENA_ADMIN_APPROVAL_REFERENCE=ci-offline-fixture
+          export DENA_ADMIN_BOOTSTRAP_CONFIRM=CREATE_FIRST_DENA_ADMIN
+          compose_env=(-e DENA_ADMIN_OPERATOR_ID -e DENA_ADMIN_TARGET_USER_ID -e DENA_ADMIN_APPROVAL_REFERENCE -e DENA_ADMIN_BOOTSTRAP_CONFIRM)
+          bootstrap() {
+            "${compose[@]}" run --rm -T --pull never "${compose_env[@]}" "$@" migrate npm run admin:bootstrap:first
+          }
+          reject() {
+            if bootstrap "$@"; then
+              echo "Unsafe acceptance by first-admin CLI" >&2
+              exit 1
+            fi
+          }
+          reject -e DENA_ADMIN_BOOTSTRAP_CONFIRM=wrong
+          reject -e DENA_ADMIN_TARGET_USER_ID=11111111-1111-4111-8111-111111111111
+          reject -e DENA_ADMIN_TARGET_USER_ID=33333333-3333-4333-8333-333333333333
+          reject -v "$PWD/$dir/secrets/edge/fullchain.pem:/run/secrets/untrusted-ca.crt:ro" -e DATABASE_SSL_CA=/run/secrets/untrusted-ca.crt
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -Atqc "SELECT count(*) FROM dena_memberships WHERE role='admin'" | grep -Fx 0
+          bootstrap
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -Atqc "SELECT count(*) FROM dena_memberships m JOIN dena_audit_logs l ON l.entity_id=m.id WHERE m.role='admin' AND m.status='active' AND NOT m.can_handle_technical_support AND m.user_id='22222222-2222-4222-8222-222222222222' AND l.actor_id='11111111-1111-4111-8111-111111111111' AND l.action='admin.bootstrap.created'" | grep -Fx 1
+          reject
+          # Only the synthetic test membership is removed; the permanent audit marker must still block replay.
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -v ON_ERROR_STOP=1 -c "DELETE FROM dena_memberships WHERE role='admin' AND user_id='22222222-2222-4222-8222-222222222222'"
+          reject
+          "${compose[@]}" exec -T db psql -U dena_app -d dena -X -Atqc "SELECT count(*) FROM dena_audit_logs WHERE action='admin.bootstrap.created'" | grep -Fx 1

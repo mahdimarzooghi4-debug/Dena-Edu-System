@@ -328,3 +328,27 @@ export async function decideDenaCollaboration(
     return { id: record.id, status };
   });
 }
+
+/** Approved-only provider services projection: limit applies after tenant and
+ * state filters. The scoped pivot keeps exact PostgreSQL timestamp precision
+ * and never grants another provider's visibility or discloses review notes. */
+export async function getProviderApprovedInstitutes(userId: string, before?: string) {
+  const pageSize = 20;
+  const rows = await getDb().execute<{ id: string; institute_name: string }>(sql`
+    WITH scoped AS NOT MATERIALIZED (
+      SELECT c.id, c.created_at, i.name AS institute_name
+      FROM dena_provider_institute_collaborations c
+      JOIN dena_verified_entities i ON i.id = c.institute_id AND i.role = 'institute'
+      JOIN dena_verified_entities p ON p.id = c.provider_id AND p.role = 'provider'
+      WHERE c.status = 'approved' AND c.withdrawn_at IS NULL
+        AND EXISTS (SELECT 1 FROM ${memberships} m WHERE m.user_id = ${userId}
+          AND m.provider_id = c.provider_id AND m.role = 'provider' AND m.status = 'active')
+    )
+    SELECT s.id, s.institute_name FROM scoped s
+    ${before ? sql`JOIN scoped pivot ON pivot.id = ${before} AND
+      (s.created_at, s.id) < (pivot.created_at, pivot.id)` : sql``}
+    ORDER BY s.created_at DESC, s.id DESC LIMIT ${pageSize + 1}
+  `);
+  const institutes = rows.slice(0, pageSize);
+  return { institutes, next: rows.length > pageSize ? institutes.at(-1)?.id : undefined };
+}

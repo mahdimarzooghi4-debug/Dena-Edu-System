@@ -14,7 +14,7 @@ export default async function BenefactorReportsPage() {
       <Card className="space-y-4">
         <h2 className="font-extrabold">گزارش‌های دانش‌آموزان تحت حمایت</h2>
         {[
-          ["/benefactor/reports/growth", "گزارش پیشرفت تجمیعی دانش‌آموزان", "روند رشد آموزشی در دوره‌های تحت حمایت"],
+          ["/benefactor/reports/growth", "گزارش پیشرفت تجمیعی دانش‌آموزان", "خلاصهٔ تکمیل ویدئوها و پیوند به روند ارزیابی هر دانش‌آموز"],
           ["/benefactor/reports/course", "گزارش دوره‌ها و مباحث آموزشی", "خلاصهٔ پیشرفت و تکمیل دوره‌های آموزشی"],
           ["/benefactor/reports/student", "گزارش عملکرد ناشناس", "نمای آموزشی با حفظ حریم خصوصی دریافت‌کنندگان حمایت"],
         ].map(([route, title, description]) => <div key={route} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dena-border p-4">
