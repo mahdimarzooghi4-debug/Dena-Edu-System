@@ -6,6 +6,7 @@ import { StudentShell } from "@/components/student/student-shell";
 import { EliteIntakeAction } from "@/components/student/elite-intake-action";
 import { eliteIntakeEnabled, getOwnEliteIntake } from "@/server/elite/intake";
 import { getServerAccessContext } from "@/server/access/actor";
+import { eliteServicesEnabled } from "@/server/elite/services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export default async function StudentEliteClubPage() {
 
   const intakeEnabled = eliteIntakeEnabled();
   const application = intakeEnabled ? await getOwnEliteIntake(actor.userId) : null;
+  const servicesEnabled = eliteServicesEnabled();
   const intakeStatus = application ? ({ submitted: "در انتظار بررسی", reviewed: "بررسی ثبت شد",
     approved: "عضویت تأیید شد", rejected: "درخواست عضویت رد شد" } as const)[application.status] : "بدون درخواست";
 
@@ -65,8 +67,8 @@ export default async function StudentEliteClubPage() {
                 <Card key={slug} className="flex min-w-0 flex-col gap-3 rounded-xl p-4 md:rounded-2xl md:p-6">
                   <h3 className="flex min-h-10 items-center font-sans text-base font-bold md:text-lg">{title}</h3>
                   <p className="flex-1 text-[13px] leading-5 text-dena-muted md:text-sm md:leading-[22px]">{description}</p>
-                  <p className="self-end text-xs font-semibold text-dena-muted md:text-[13px]">هنوز فعال نشده</p>
-                  <Link href={"/student/elite-club/" + slug} className="inline-flex min-h-11 items-center self-start text-[13px] font-semibold text-dena-brand hover:underline md:text-sm">آشنایی با {title}</Link>
+                  <p className="self-end text-xs font-semibold text-dena-muted md:text-[13px]">{servicesEnabled ? (application?.status === "approved" ? "فرصت‌ها و درخواست‌های من" : "ویژهٔ اعضای تأییدشده") : "هنوز فعال نشده"}</p>
+                  <Link href={"/student/elite-club/" + slug} className="inline-flex min-h-11 items-center self-start text-[13px] font-semibold text-dena-brand hover:underline md:text-sm">{servicesEnabled && application?.status === "approved" ? "مشاهدهٔ " : "آشنایی با "}{title}</Link>
                 </Card>
               ))}
             </div>

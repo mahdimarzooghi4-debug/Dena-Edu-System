@@ -12,6 +12,7 @@ export default defineConfig({
     "**/phone-otp-db.spec.ts",
     "**/login-ui-db.spec.ts",
     "**/role-applications-db.spec.ts",
+    "**/elite-services-db.spec.ts",
     "**/course-supervision-db.spec.ts",
     "**/institute-supervision-portfolio-db.spec.ts",
     "**/student-private-media-db.spec.ts",
