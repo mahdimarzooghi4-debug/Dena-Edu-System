@@ -217,6 +217,7 @@ test.describe("shared technical support tickets", () => {
         id,
         requesterUserId: users.requester,
         subject: `صفحه‌بندی ${index}`,
+        assignedToUserId: users.operator,
         firstResponseDueAt: new Date("2026-10-30T12:00:00.000Z"),
         resolutionDueAt: new Date("2026-11-02T12:00:00.000Z"),
         updatedAt: pageUpdatedAt,
@@ -383,7 +384,7 @@ test.describe("shared technical support tickets", () => {
   });
 
   test("requester and support operator complete a ticket lifecycle in the browser", async ({ page }) => {
-    async function signInAs(name: "requester" | "operator") {
+    async function signInAs(name: "requester" | "operator" | "adminWithoutSupport") {
       const signed = await serializeSignedCookie(
         "better-auth.session_token", tokens[name], process.env.BETTER_AUTH_SECRET!,
       );
@@ -417,23 +418,55 @@ test.describe("shared technical support tickets", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
     await page.setViewportSize({ width: 1280, height: 900 });
 
+    const ticketUrl = page.url();
+    const inboxRow = page.locator(`a[href^="${new URL(ticketUrl).pathname}?inboxStatus="]`);
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");
-    await page.getByRole("link", { name: subject }).click();
+    await page.locator('form[action="/admin/support"] select[name="status"]').selectOption("new");
+    await page.locator('form[action="/admin/support"] select[name="priority"]').selectOption("normal");
+    await page.getByLabel("فقط تیکت‌های من").check();
+    await page.getByRole("button", { name: "اعمال فیلتر" }).click();
+    await expect(page).toHaveURL(/\/admin\/support\?status=new&priority=normal&assigned=me$/);
+    await expect(inboxRow).toHaveCount(0);
+    await page.getByRole("link", { name: "درخواست‌های قدیمی‌تر", exact: true }).click();
+    await expect(page).toHaveURL(/[?&]cursor=/);
+    const inboxPage = new URL(page.url());
+    expect(inboxPage.searchParams.get("cursor")).toBeTruthy();
+    expect(inboxPage.searchParams.get("priority")).toBe("normal");
+    await inboxRow.click();
     await expect(page.getByRole("heading", { name: "رسیدگی به تیکت" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "بازگشت به صندوق ادمین", exact: true })).toHaveAttribute("href", "/admin/support");
+    await expect(page.getByRole("navigation", { name: "منوی ادمین", exact: true })
+      .getByRole("link", { name: "پشتیبانی فنی", exact: true })).toHaveAttribute("aria-current", "page");
+    const back = page.getByRole("link", { name: "بازگشت به صندوق ادمین", exact: true });
+    await expect(back).toHaveAttribute("href", inboxPage.pathname + inboxPage.search);
     await page.getByLabel("وضعیت").selectOption("waiting_requester");
     await page.getByLabel("اولویت").selectOption("high");
     await page.getByRole("button", { name: "ذخیرهٔ وضعیت و اولویت" }).click();
     await expect(page.getByRole("status")).toHaveText("وضعیت و اولویت ذخیره شد.");
+    await expect(back).toHaveAttribute("href", inboxPage.pathname + inboxPage.search);
     const operatorReply = "درخواست شما بررسی شد؛ لطفاً دوباره تلاش کنید.";
     await page.getByRole("textbox", { name: "پاسخ" }).fill(operatorReply);
     await page.getByRole("button", { name: "ارسال پیام" }).click();
     await expect(page.getByText(operatorReply)).toBeVisible();
 
+    await back.click();
+    await expect(page).toHaveURL(inboxPage.href);
+    await expect(page.locator('form[action="/admin/support"] select[name="status"]')).toHaveValue("new");
+    await expect(page.locator('form[action="/admin/support"] select[name="priority"]')).toHaveValue("normal");
+    await expect(page.getByLabel("فقط تیکت‌های من")).toBeChecked();
+    const junk = "?inboxStatus=new&inboxStatus=closed&inboxPriority=https%3A%2F%2Fexample.test&inboxAssigned=other&inboxCursor=invalid";
+    await page.goto(ticketUrl + junk);
+    await expect(back).toHaveAttribute("href", "/admin/support");
+
+    await signInAs("adminWithoutSupport");
+    const denied = await page.goto(ticketUrl + "?inboxStatus=new");
+    expect(denied?.status()).toBe(404);
+    await expect(page.getByText(operatorReply)).toHaveCount(0);
+
     await signInAs("requester");
-    await page.reload();
+    await page.goto(ticketUrl + "?inboxStatus=new");
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
+    await expect(page.getByRole("link", { name: "بازگشت به پشتیبانی", exact: true })).toHaveAttribute("href", "/support");
     await expect(page.getByText(operatorReply)).toBeVisible();
     await expect(page.getByText(/وضعیت: در حال رسیدگی/)).toBeVisible();
   });
@@ -494,6 +527,21 @@ test.describe("shared technical support tickets", () => {
       await expect(page.getByRole("button", { name: "ارسال پیام" })).toHaveCount(0);
       await page.getByRole("link", { name: "بازگشت به آخرین پیام‌ها" }).click();
       await expect(page.getByRole("button", { name: "ارسال پیام" })).toBeVisible();
+
+      const supportSigned = await serializeSignedCookie(
+        "better-auth.session_token", tokens.operator, process.env.BETTER_AUTH_SECRET!,
+      );
+      await page.context().addCookies([{
+        name: "better-auth.session_token", value: supportSigned.split(";")[0].split("=").slice(1).join("="),
+        domain: "localhost", path: "/", httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+      await page.goto("http://localhost:3000/support/" + id + "?inboxStatus=new&inboxPriority=normal");
+      await page.getByRole("link", { name: "مشاهدهٔ پیام‌های قدیمی‌تر" }).click();
+      await expect(page.getByText(initial, { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "بازگشت به صندوق ادمین", exact: true }))
+        .toHaveAttribute("href", "/admin/support?status=new&priority=normal");
+      await page.getByRole("link", { name: "بازگشت به آخرین پیام‌ها" }).click();
+      await expect(page).toHaveURL("http://localhost:3000/support/" + id + "?inboxStatus=new&inboxPriority=normal");
     } finally { await Promise.all([owner.dispose(), outsider.dispose(), operator.dispose()]); }
   });
 
