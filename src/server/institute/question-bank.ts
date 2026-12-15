@@ -1,5 +1,4 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { SelectedFields } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { getDb } from "../../db";
 import {
@@ -54,20 +53,19 @@ export async function getInstituteQuestionBank(userId: string, search?: string,
       lessonAssetId: privateMediaAssets.id,
       lessonTitle: privateMediaAssets.title,
     };
-  const scopedQuestions = <T extends SelectedFields>(fields: T) => db.select(fields).from(assessmentQuestionBankQuestions)
-      .innerJoin(assessmentQuestionBanks, and(
-        eq(assessmentQuestionBanks.id, assessmentQuestionBankQuestions.bankId),
-        eq(assessmentQuestionBanks.ownerType, "institute"),
-        eq(assessmentQuestionBanks.ownerId, assessmentQuestionBankQuestions.ownerId),
-      ))
-      .innerJoin(courses, and(
-        eq(courses.id, assessmentQuestionBankQuestions.courseId),
-        eq(courses.responsibleInstituteId, assessmentQuestionBankQuestions.ownerId),
-      ))
-      .innerJoin(privateMediaAssets, and(
-        eq(privateMediaAssets.id, assessmentQuestionBankQuestions.lessonAssetId),
-        eq(privateMediaAssets.courseId, courses.id),
-      ));
+  const bankMatches = and(
+    eq(assessmentQuestionBanks.id, assessmentQuestionBankQuestions.bankId),
+    eq(assessmentQuestionBanks.ownerType, "institute"),
+    eq(assessmentQuestionBanks.ownerId, assessmentQuestionBankQuestions.ownerId),
+  );
+  const courseMatches = and(
+    eq(courses.id, assessmentQuestionBankQuestions.courseId),
+    eq(courses.responsibleInstituteId, assessmentQuestionBankQuestions.ownerId),
+  );
+  const lessonMatches = and(
+    eq(privateMediaAssets.id, assessmentQuestionBankQuestions.lessonAssetId),
+    eq(privateMediaAssets.courseId, courses.id),
+  );
   const scopeFilter = and(
         eq(assessmentQuestionBankQuestions.ownerType, "institute"),
         inArray(assessmentQuestionBankQuestions.ownerId, scopes.map((scope) => scope.id)),
@@ -81,13 +79,22 @@ export async function getInstituteQuestionBank(userId: string, search?: string,
   );
   // Use the database timestamp rather than a JS Date to preserve microseconds.
   // An absent, foreign, or different-filter cursor yields the same empty page.
-  const anchor = page?.before ? scopedQuestions({ id: questionFields.id, createdAt: questionFields.createdAt }).where(and(scopeFilter,
-    eq(assessmentQuestionBankQuestions.id, page.before))).limit(1).as("question_bank_anchor") : null;
+  const anchor = page?.before ? db.select({ id: questionFields.id, createdAt: questionFields.createdAt })
+    .from(assessmentQuestionBankQuestions)
+    .innerJoin(assessmentQuestionBanks, bankMatches)
+    .innerJoin(courses, courseMatches)
+    .innerJoin(privateMediaAssets, lessonMatches)
+    .where(and(scopeFilter, eq(assessmentQuestionBankQuestions.id, page.before)))
+    .limit(1).as("question_bank_anchor") : null;
   const [questionRows, courseLessonRows] = await Promise.all([
-    scopedQuestions(questionFields).where(and(scopeFilter,
-      anchor ? sql<boolean>`(${assessmentQuestionBankQuestions.createdAt}, ${assessmentQuestionBankQuestions.id})
-        < (select ${anchor.createdAt}, ${anchor.id} from ${anchor})` : undefined,
-    )).orderBy(desc(assessmentQuestionBankQuestions.createdAt),
+    db.select(questionFields).from(assessmentQuestionBankQuestions)
+      .innerJoin(assessmentQuestionBanks, bankMatches)
+      .innerJoin(courses, courseMatches)
+      .innerJoin(privateMediaAssets, lessonMatches)
+      .where(and(scopeFilter,
+        anchor ? sql<boolean>`(${assessmentQuestionBankQuestions.createdAt}, ${assessmentQuestionBankQuestions.id})
+          < (select ${anchor.createdAt}, ${anchor.id} from ${anchor})` : undefined,
+      )).orderBy(desc(assessmentQuestionBankQuestions.createdAt),
       desc(assessmentQuestionBankQuestions.id)).limit(questionPageSize + (page ? 1 : 0)),
     db.select({
       courseId: courses.id,
