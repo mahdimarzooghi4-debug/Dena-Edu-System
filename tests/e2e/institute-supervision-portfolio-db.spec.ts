@@ -64,6 +64,7 @@ test("institute dashboard counts older actionable supervision and opens the seco
     await page.getByRole("link", { name: "درخواست‌های بعدی نظارت", exact: true }).click();
     const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: targetTitle, exact: true }) });
     await expect(card).toBeVisible();
+    await expectAuthenticatedRtlLayout(page, "institute/providers", "mobile", [320, 390, 1440]);
     await card.getByLabel("دلیل تصمیم").fill("تأیید آزمایشی دوره از صفحهٔ دوم.");
     await card.getByRole("button", { name: "تأیید نظارت همین دوره" }).click();
     await expect(page.getByText("تصمیم نظارتی فقط برای همان دوره ثبت و بلافاصله در دسترسی‌ها اعمال شد.")).toBeVisible();

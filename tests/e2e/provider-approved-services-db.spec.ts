@@ -51,6 +51,7 @@ test("provider services pages approved institutions independently of newer histo
     await expect(page.getByRole("heading", { name: "مؤسسه‌های ناظر تأییدشده" })).toBeVisible();
     const rows = page.getByText(/^Approved Fixture [0-9]+$/);
     await expect(rows).toHaveCount(20);
+    await expectAuthenticatedRtlLayout(page, "provider/services", "both", [320, 390, 1440]);
     const first = await rows.allTextContents();
     await expect(page.getByText("Newer History Fixture", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Foreign Approval Fixture", { exact: true })).toHaveCount(0);

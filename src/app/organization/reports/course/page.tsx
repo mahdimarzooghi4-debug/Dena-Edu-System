@@ -21,9 +21,11 @@ export default async function OrganizationCourseReport() {
         <ul className="space-y-2">{courses.map(({ title }, index) => <li className="break-words rounded-lg bg-dena-bg px-4 py-2" key={index}>{title}</li>)}</ul>}
       <p className="text-sm leading-7 text-dena-muted">نمایش نمره در نسخهٔ عملیاتی فعال نیست.</p>
     </Card>
-    {organizationGradePilotEnabled() && <Card className="space-y-3 overflow-x-auto">
-      <h2 className="font-extrabold">نتیجهٔ ثبت‌شدهٔ آزمون‌ها · فقط دادهٔ آزمایشی</h2>
+    {organizationGradePilotEnabled() && <Card className="min-w-0 space-y-3">
+      <h2 id="organization-exam-results" className="font-extrabold">نتیجهٔ ثبت‌شدهٔ آزمون‌ها · فقط دادهٔ آزمایشی</h2>
       {!grades.length ? <p className="text-sm text-dena-muted">نتیجهٔ آزمایشی واجد شرایطی ثبت نشده است.</p> :
+        <div role="region" aria-labelledby="organization-exam-results" tabIndex={0}
+          className="max-w-full overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dena-brand">
         <table className="w-full min-w-[32rem] text-right text-sm">
           <caption className="sr-only">نتیجهٔ ثبت‌شدهٔ آزمون‌ها</caption>
           <thead><tr>{["سازمان", "دوره", "آزمون", "دانش‌آموز", "نمره"].map((item) =>
@@ -35,7 +37,7 @@ export default async function OrganizationCourseReport() {
             <td className="px-3 py-2">{grade.first_name} {grade.last_name}</td>
             <td className="px-3 py-2">{grade.earned_points.toLocaleString("fa-IR")} از {grade.total_points.toLocaleString("fa-IR")}</td>
           </tr>)}</tbody>
-        </table>}
+        </table></div>}
     </Card>}
   </main>;
 }

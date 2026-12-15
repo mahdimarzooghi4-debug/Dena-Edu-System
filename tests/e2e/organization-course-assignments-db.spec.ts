@@ -44,6 +44,7 @@ test("admin assigns and revokes a published course; scoped organization sees tit
     await expectAuthenticatedRtlLayout(page, "admin", "both");
     await page.getByRole("navigation", { name: "منوی ادمین", exact: true })
       .getByRole("link", { name: "تخصیص دوره به سازمان" }).click();
+    await expectAuthenticatedRtlLayout(page, "admin/organization-course-assignments", "both", [320, 390, 1440]);
     const response = await page.request.post("http://localhost:3000/api/admin/organization-course-assignments", {
       headers: { Origin: "http://localhost:3000" }, data: { action: "assign", organizationId: organization, courseId: draft },
     });

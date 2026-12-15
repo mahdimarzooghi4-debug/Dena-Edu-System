@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { inArray, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { test, expect } from "@playwright/test";
@@ -106,6 +107,16 @@ test("synthetic organization report shows final grade only for a newly authored 
     })));
     await page.goto(report);
     const table = page.getByRole("table", { name: "نتیجهٔ ثبت‌شدهٔ آزمون‌ها" });
+    await expectAuthenticatedRtlLayout(page, "organization/reports/course", "text", [320, 390, 1440]);
+    const originalViewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 900 });
+    const scrollRegion = page.getByRole("region", { name: /نتیجهٔ ثبت‌شدهٔ آزمون‌ها/ });
+    await scrollRegion.focus();
+    await expect(scrollRegion).toBeFocused();
+    expect(await scrollRegion.evaluate((region) => region.scrollWidth > region.clientWidth)).toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => scrollRegion.evaluate((region) => Math.abs(region.scrollLeft))).toBeGreaterThan(0);
+    if (originalViewport) await page.setViewportSize(originalViewport);
     await expect(table.getByRole("cell", { name: "AuthorizedLearner Fixture", exact: true })).toBeVisible();
     await expect(table.getByRole("cell", { name: "۷ از ۱۰", exact: true })).toBeVisible();
     await expect(table.getByText("PreexistingLearner")).toHaveCount(0);
