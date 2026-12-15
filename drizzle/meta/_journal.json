@@ -547,6 +547,13 @@
       "when": 1797321923342,
       "tag": "0079_dena_org_grade_provenance",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797333579855,
+      "tag": "0080_dena_elite_club_services",
+      "breakpoints": true
     }
   ]
 }

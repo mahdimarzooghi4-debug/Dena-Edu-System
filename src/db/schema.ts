@@ -3,6 +3,7 @@ import {
   primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { eliteServiceCategories } from "../domain/access/elite-services";
 import { roles } from "../domain/access/contracts";
 
 // Better Auth core tables. Keep aligned with the installed Better Auth 1.7.x
@@ -1881,7 +1882,7 @@ export const auditEntityType = pgEnum("dena_audit_entity_type", [
   "SYSTEM", "USER", "COURSE", "PRACTICE", "MEDIA", "ROLE_APPLICATION",
   "ORGANIZATION_STUDENT", "ORGANIZATION_API_KEY", "ASSESSMENT_QUESTION",
   "ASSESSMENT_EXAM", "INSTITUTE_SERVICE", "SERVICE_ORDER",
-  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION",
+  "SERVICE_CALL", "PROVIDER_COLLABORATION", "EDUCATOR_AFFILIATION", "ELITE_CLUB_APPLICATION", "ELITE_CLUB_SERVICE", "ELITE_CLUB_SERVICE_REQUEST",
 ]);
 export const auditLogs = pgTable("dena_audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2417,6 +2418,39 @@ export const denaEliteIntake = pgTable("dena_elite_intake", {
     )
     AND (${table.status} <> 'submitted' OR ${table.reviewedAt} IS NULL)
     AND (${table.status} <> 'reviewed' OR ${table.reviewedAt} IS NOT NULL)`),
+]);
+
+/** Admin-maintained club catalogue. Publication does not promise a benefit. */
+export const eliteServiceOffers = pgTable("dena_elite_service_offers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  category: text("category", { enum: eliteServiceCategories }).notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  published: boolean("published").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => user.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("dena_elite_offer_category_ck", sql`category IN ('educational-support','business-support','welfare-support','teaching-support')`),
+  check("dena_elite_offer_title_ck", sql`char_length(btrim(title)) BETWEEN 1 AND 100`),
+  check("dena_elite_offer_desc_ck", sql`char_length(btrim(description)) BETWEEN 1 AND 800`),
+  index("dena_elite_offer_catalogue_idx").on(table.category, table.published, table.id),
+]);
+
+export const eliteServiceRequests = pgTable("dena_elite_service_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  offerId: uuid("offer_id").notNull().references(() => eliteServiceOffers.id, { onDelete: "restrict" }),
+  applicationId: uuid("application_id").notNull().references(() => denaEliteIntake.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["submitted", "reviewed", "declined"] }).notNull().default("submitted"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: uuid("reviewed_by").references(() => user.id, { onDelete: "restrict" }),
+}, (table) => [
+  uniqueIndex("dena_elite_req_member_offer_uidx").on(table.applicationId, table.offerId),
+  index("dena_elite_req_queue_idx").on(table.status, table.submittedAt, table.id),
+  check("dena_elite_service_request_state_ck", sql`
+    (status = 'submitted' AND reviewed_at IS NULL AND reviewed_by IS NULL)
+    OR (status IN ('reviewed','declined') AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL
+       AND reviewed_at >= submitted_at)`),
 ]);
 
 /** A named appointment is not a LiveKit call, payment, or consumption event. */

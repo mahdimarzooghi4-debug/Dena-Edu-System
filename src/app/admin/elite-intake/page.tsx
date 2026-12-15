@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EliteDecisionForm } from "@/components/admin/elite-decision-form";
 import { EliteIntakeAction } from "@/components/student/elite-intake-action";
 import { getServerAccessContext } from "@/server/access/actor";
 import { eliteIntakeEnabled, listPendingEliteIntake } from "@/server/elite/intake";
+import { eliteServicesEnabled } from "@/server/elite/services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export default async function AdminEliteIntakePage() {
     <AdminShell active="home" canHandleSupport={actor.memberships.some((m) => m.role === "admin" && m.canHandleTechnicalSupport)}>
       <main id="main-content" dir="rtl" className="mx-auto max-w-4xl space-y-4 p-5">
         <h1 className="text-xl font-extrabold">درخواست‌های باشگاه نخبگان</h1>
+        {eliteServicesEnabled() && <Link href="/admin/elite-intake/services" className="inline-flex min-h-11 items-center font-bold text-dena-brand">مدیریت فرصت‌های باشگاه</Link>}
         <p>درخواست‌های در انتظار تصمیم نهایی را بررسی کنید. پذیرش فقط عضویت باشگاه را ثبت می‌کند و حمایتی اختصاص نمی‌دهد.</p>
         {!queue.length ? <p>درخواستی در صف نیست.</p> : (
           <ul className="space-y-3">{queue.map((item) => (
