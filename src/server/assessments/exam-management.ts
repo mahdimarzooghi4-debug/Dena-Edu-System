@@ -9,6 +9,7 @@ import {
   supervisionGrants, user, verifiedEntities,
 } from "../../db/schema";
 import { auditLogRecord } from "../admin/audit";
+import { summarizeScheduledScoreHistory, type RecordedExamScore } from "./scheduled-score-history";
 
 const clean = z.string().trim();
 const dateTime = z.string().datetime({ offset: true });
@@ -444,7 +445,10 @@ export async function changeExamStatus(
   });
 }
 
-export async function getStudentExamCatalog(studentUserId: string) {
+export async function getStudentExamCatalog(
+  studentUserId: string,
+  options: { includeOwnScoreHistory?: boolean } = {},
+) {
   const db = getDb();
   const [student] = await db.select({ id: memberships.id }).from(memberships)
     .where(and(eq(memberships.userId, studentUserId),
@@ -459,8 +463,14 @@ export async function getStudentExamCatalog(studentUserId: string) {
         eq(studentEnrollments.status, "active"))),
   ]);
   const latestAttempt = new Map<string, typeof assessmentExamAttempts.$inferSelect>();
+  const recordedScores = new Map<string, RecordedExamScore[]>();
   for (const attempt of attemptRows) {
     if (!latestAttempt.has(attempt.examId)) latestAttempt.set(attempt.examId, attempt);
+    if (options.includeOwnScoreHistory && attempt.status === "submitted") {
+      const group = recordedScores.get(attempt.examId) ?? [];
+      if (group.length < 20) group.push(attempt);
+      recordedScores.set(attempt.examId, group);
+    }
   }
   const attemptedExamIds = [...latestAttempt.keys()];
   const enrollmentCourseIds = [...new Set(enrollmentRows.map((item) => item.courseId))];
@@ -532,6 +542,11 @@ export async function getStudentExamCatalog(studentUserId: string) {
       correctCount: attempt?.correctCount ?? null,
       totalPoints: attempt?.totalPoints ?? null, earnedPoints: attempt?.earnedPoints ?? null,
       eligible,
+      ...(options.includeOwnScoreHistory ? {
+        ownScoreHistory: eligible && exam.status === "published"
+          ? summarizeScheduledScoreHistory(recordedScores.get(exam.id) ?? [])
+          : null,
+      } : {}),
       canStart: eligible && exam.status === "published" && now >= exam.startsAt && now < exam.endsAt &&
         (inProgress || (attempt?.attemptNumber ?? 0) < exam.attemptLimit),
     };

@@ -1207,6 +1207,15 @@ test.describe("student learning assessment lifecycle", () => {
     const exhaustedStart = await post(student, startPath, {});
     expect(exhaustedStart.status()).toBe(409);
     expect(await exhaustedStart.json()).toMatchObject({ error: "attempt_limit" });
+    const officialGrowth = await student.get("/student/growth");
+    expect(officialGrowth.status()).toBe(200);
+    const officialGrowthHtml = await officialGrowth.text();
+    expect(officialGrowthHtml).toContain("روند امتیاز همین آزمون");
+    expect(officialGrowthHtml).toContain("افزایش · ۵۰ واحد درصد");
+    expect(await (await other.get("/student/growth")).text()).not.toContain("افزایش · ۵۰ واحد درصد");
+    const catalog = await student.get("/api/student/exams");
+    expect(catalog.status()).toBe(200);
+    expect(await catalog.text()).not.toContain("ownScoreHistory");
     await student.dispose();
     await other.dispose();
     await institute.dispose();
