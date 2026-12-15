@@ -7,6 +7,8 @@ import { eliteIntakeEnabled, getOwnEliteIntake } from "@/server/elite/intake";
 import { getServerAccessContext } from "@/server/access/actor";
 import { EliteServiceCommand } from "@/components/elite/service-command";
 import { eliteRequestStatuses, eliteServiceTitles, isEliteServiceCategory } from "@/domain/access/elite-services";
+import { eliteTehranZone } from "@/domain/access/elite-service-schedule";
+import { eliteSchedulesEnabled, listOwnEliteServiceSchedules } from "@/server/elite/schedules";
 import { eliteServicesEnabled, listMemberEliteServices } from "@/server/elite/services";
 
 export const runtime = "nodejs";
@@ -69,6 +71,11 @@ export default async function StudentEliteClubSection({ params, searchParams }: 
   if (eliteServicesEnabled() && section.length === 1 && isEliteServiceCategory(category)) {
     const { cursor } = await searchParams;
     const page = await listMemberEliteServices(actor.userId, category, typeof cursor === "string" ? cursor : undefined);
+    const timing = eliteSchedulesEnabled() && page
+      ? await listOwnEliteServiceSchedules(actor.userId, page.items.flatMap((offer) => offer.requestId ? [offer.requestId] : []))
+      : [];
+    const latest = new Map(timing.map((item) => [item.requestId, item]));
+    const clock = new Intl.DateTimeFormat("fa-IR", { dateStyle: "long", timeStyle: "short", timeZone: eliteTehranZone });
     const base = "/student/elite-club/" + category;
     return <StudentShell active="elite" title="باشگاه نخبگان">
       <section className="min-w-0 space-y-4 md:space-y-6">
@@ -79,7 +86,9 @@ export default async function StudentEliteClubSection({ params, searchParams }: 
             ? "اعلام علاقه، استخدام یا ارجاع به دانش‌آموز نیست و دسترسی پشتیبان تحصیلی ایجاد نمی‌کند."
             : "اعلام علاقه و بررسی آن به معنی ثبت‌نام قطعی، پرداخت یا دریافت خدمت نیست."}</p>
           {!page.items.length ? <p role="status">در این صفحه فرصتی برای نمایش نیست.</p> :
-            <ul className="space-y-3">{page.items.map((offer) => <li key={offer.id}>
+            <ul className="space-y-3">{page.items.map((offer) => {
+              const timing = offer.requestId ? latest.get(offer.requestId) : undefined;
+              return <li key={offer.id}>
               <Card className="min-w-0 space-y-3 p-4 [overflow-wrap:anywhere]">
                 <h3 className="font-bold">{offer.title}</h3>
                 <p className="whitespace-pre-wrap text-sm">{offer.description}</p>
@@ -87,9 +96,12 @@ export default async function StudentEliteClubSection({ params, searchParams }: 
                 {offer.status ? <>
                   <p role="status">{eliteRequestStatuses[offer.status]}</p>
                   <p className="text-sm">شمارهٔ درخواست: <bdi>{offer.requestId}</bdi></p>
+                  {timing?.startsAt && <p>زمان پیشنهادی: <time dateTime={timing.startsAt.toISOString()}>{clock.format(timing.startsAt)}</time> به وقت تهران</p>}
+                  {timing?.action === "cancel" && <p>زمان پیشنهادی لغو شده است.</p>}
+                  {timing && <p className="text-sm text-dena-muted">این وضعیت رزرو، ثبت حضور یا دریافت خدمت نیست.</p>}
                 </> : offer.published && <EliteServiceCommand target="student" fields={{ offerId: offer.id }} label="ثبت اعلام علاقه" />}
               </Card>
-            </li>)}</ul>}
+            </li>;})}</ul>}
           {page.next && <Link href={base + "?cursor=" + page.next} className="text-dena-brand">صفحهٔ بعد فرصت‌ها</Link>}
           {cursor && <Link href={base} className="block text-dena-brand">صفحهٔ اول فرصت‌ها</Link>}
         </>}

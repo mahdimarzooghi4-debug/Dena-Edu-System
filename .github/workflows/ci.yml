@@ -84,6 +84,7 @@ jobs:
       # Only the disposable authentication shard exercises the club intake pilot.
       DENA_ELITE_INTAKE_ENABLED: ${{ matrix.shard == 'auth' && '1' || '0' }}
       DENA_ELITE_SERVICES_ENABLED: ${{ matrix.shard == 'auth' && '1' || '0' }}
+      DENA_ELITE_SERVICE_SCHEDULING_ENABLED: ${{ matrix.shard == 'auth' && '1' || '0' }}
       DENA_SMS_ENABLED: "1"
       DENA_MEDIA_ENABLED: "1"
       DENA_INGEST_ENABLED: "1"

@@ -14,8 +14,8 @@ const errors: Record<number, string> = {
   409: "وضعیت تغییر کرده است؛ صفحه را تازه‌سازی کنید.",
 };
 
-export function EliteServiceCommand({ target, fields, label, children }: {
-  target: "student" | "admin"; fields?: Command; label: string; children?: ReactNode;
+export function EliteServiceCommand({ target, scope, fields, label, children }: {
+  target: "student" | "admin"; scope?: "schedules"; fields?: Command; label: string; children?: ReactNode;
 }) {
   const router = useRouter();
   const hydrated = useSyncExternalStore(subscribe, yes, no);
@@ -29,7 +29,7 @@ export function EliteServiceCommand({ target, fields, label, children }: {
     setMessage("");
     setPending(true);
     try {
-      const response = await fetch(`/api/${target}/elite-services`, {
+      const response = await fetch(scope === "schedules" ? "/api/admin/elite-service-schedules" : `/api/${target}/elite-services`, {
         method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...Object.fromEntries(entries), ...fields }),

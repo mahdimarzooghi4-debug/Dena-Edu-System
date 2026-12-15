@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { EliteServiceCommand } from "@/components/elite/service-command";
 import { eliteServiceCategories, eliteServiceTitles } from "@/domain/access/elite-services";
 import { getServerAccessContext } from "@/server/access/actor";
+import { eliteSchedulesEnabled } from "@/server/elite/schedules";
 import { eliteServicesEnabled, listAdminEliteServices } from "@/server/elite/services";
 
 export const runtime = "nodejs";
@@ -30,6 +31,7 @@ export default async function AdminEliteServicesPage({ searchParams }: {
     <main id="main-content" dir="rtl" className="mx-auto max-w-4xl space-y-5 p-4 md:p-6">
       <Link href="/admin/elite-intake" className="text-sm font-bold text-dena-brand">بازگشت به عضویت باشگاه</Link>
       <h1 className="text-xl font-extrabold">فرصت‌های باشگاه نخبگان</h1>
+      {eliteSchedulesEnabled() && <Link href="/admin/elite-intake/services/schedules" className="inline-flex min-h-11 items-center font-bold text-dena-brand">زمان پیشنهادی درخواست‌های بررسی‌شده</Link>}
       <p>انتشار فقط امکان اعلام علاقه را به اعضای تأییدشده می‌دهد؛ هیچ خدمت، پرداخت یا همکاری تخصیص پیدا نمی‌کند.</p>
       <section className={card} aria-labelledby="create-elite-service">
         <h2 className="font-bold" id="create-elite-service">فرصت جدید</h2>

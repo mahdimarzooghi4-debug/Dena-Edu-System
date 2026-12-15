@@ -19,17 +19,17 @@ export class EliteServiceError extends Error {
   constructor(readonly status: 403 | 404 | 409) { super("Elite service unavailable"); }
 }
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+export type EliteServiceTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 function requireEnabled() {
   if (!eliteServicesEnabled()) throw new EliteServiceError(404);
 }
-function activeRole(tx: Tx, userId: string, role: "student" | "admin") {
+export function activeEliteRole(tx: EliteServiceTx, userId: string, role: "student" | "admin") {
   return tx.select({ id: memberships.id }).from(memberships).where(and(
     eq(memberships.userId, userId), eq(memberships.role, role), eq(memberships.status, "active"),
   )).limit(1).for("share");
 }
-async function approvedMember(tx: Tx, userId: string) {
-  const [active] = await activeRole(tx, userId, "student");
+export async function approvedEliteMember(tx: EliteServiceTx, userId: string) {
+  const [active] = await activeEliteRole(tx, userId, "student");
   if (!active) return null;
   const [application] = await tx.select({ id: denaEliteIntake.id }).from(denaEliteIntake).where(and(
     eq(denaEliteIntake.studentUserId, userId), eq(denaEliteIntake.status, "approved"),
@@ -46,7 +46,7 @@ function pageOf<T extends { id: string }>(rows: T[]) {
 export async function listMemberEliteServices(userId: string, category: EliteServiceCategory, cursor?: string) {
   requireEnabled();
   return getDb().transaction(async (tx) => {
-    const member = await approvedMember(tx, userId);
+    const member = await approvedEliteMember(tx, userId);
     if (!member) return null;
     const before = knownCursor(cursor);
     const rows = await tx.select({
@@ -62,7 +62,7 @@ export async function listMemberEliteServices(userId: string, category: EliteSer
 export async function requestEliteService(userId: string, offerId: string) {
   requireEnabled();
   return getDb().transaction(async (tx) => {
-    const member = await approvedMember(tx, userId);
+    const member = await approvedEliteMember(tx, userId);
     if (!member) throw new EliteServiceError(403);
     const [offer] = await tx.select({ id: offers.id }).from(offers)
       .where(and(eq(offers.id, offerId), eq(offers.published, true))).limit(1).for("share");
@@ -82,7 +82,7 @@ export async function requestEliteService(userId: string, offerId: string) {
 export async function listAdminEliteServices(userId: string, cursor?: string) {
   requireEnabled();
   return getDb().transaction(async (tx) => {
-    const [admin] = await activeRole(tx, userId, "admin");
+    const [admin] = await activeEliteRole(tx, userId, "admin");
     if (!admin) return null;
     const before = knownCursor(cursor);
     const catalogue = await tx.select({ id: offers.id, category: offers.category, title: offers.title,
@@ -105,7 +105,7 @@ export async function listAdminEliteServices(userId: string, cursor?: string) {
 export async function administerEliteServices(userId: string, command: z.infer<typeof adminServiceCommand>) {
   requireEnabled();
   return getDb().transaction(async (tx) => {
-    const [admin] = await activeRole(tx, userId, "admin");
+    const [admin] = await activeEliteRole(tx, userId, "admin");
     if (!admin) throw new EliteServiceError(403);
     if (command.action === "create") {
       const [offer] = await tx.insert(offers).values({
@@ -122,7 +122,7 @@ export async function administerEliteServices(userId: string, command: z.infer<t
         .where(eq(requests.id, command.requestId)).limit(1);
       if (!request) throw new EliteServiceError(404);
       if (request.studentId === userId) throw new EliteServiceError(403);
-      const member = await approvedMember(tx, request.studentId);
+      const member = await approvedEliteMember(tx, request.studentId);
       if (!member || member.id !== request.applicationId) throw new EliteServiceError(409);
       const [reviewed] = await tx.update(requests).set({ status: command.decision, reviewedBy: userId,
         reviewedAt: sql`greatest(now(), ${requests.submittedAt})` })
