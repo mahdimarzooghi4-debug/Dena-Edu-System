@@ -419,6 +419,7 @@ test.describe("shared technical support tickets", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     const ticketUrl = page.url();
+    const inboxRow = page.locator(`a[href^="${new URL(ticketUrl).pathname}?inboxStatus="]`);
     await signInAs("operator");
     await page.goto("http://localhost:3000/admin/support");
     await page.locator('form[action="/admin/support"] select[name="status"]').selectOption("new");
@@ -426,13 +427,13 @@ test.describe("shared technical support tickets", () => {
     await page.getByLabel("فقط تیکت‌های من").check();
     await page.getByRole("button", { name: "اعمال فیلتر" }).click();
     await expect(page).toHaveURL(/\/admin\/support\?status=new&priority=normal&assigned=me$/);
-    await expect(page.getByRole("link", { name: subject, exact: true })).toHaveCount(0);
+    await expect(inboxRow).toHaveCount(0);
     await page.getByRole("link", { name: "درخواست‌های قدیمی‌تر", exact: true }).click();
     await expect(page).toHaveURL(/[?&]cursor=/);
     const inboxPage = new URL(page.url());
     expect(inboxPage.searchParams.get("cursor")).toBeTruthy();
     expect(inboxPage.searchParams.get("priority")).toBe("normal");
-    await page.getByRole("link", { name: subject }).click();
+    await inboxRow.click();
     await expect(page.getByRole("heading", { name: "رسیدگی به تیکت" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "منوی ادمین", exact: true })
       .getByRole("link", { name: "پشتیبانی فنی", exact: true })).toHaveAttribute("aria-current", "page");
