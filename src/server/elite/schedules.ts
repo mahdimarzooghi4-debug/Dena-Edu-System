@@ -133,10 +133,10 @@ export async function respondToEliteSchedule(studentId: string, command: z.infer
     if (!target) throw new EliteServiceError(404);
     const member = await approvedEliteMember(tx, studentId);
     if (!member || member.id !== target.applicationId) throw new EliteServiceError(403);
-    const [current] = await tx.select({ id: schedules.id, revision: schedules.revision,
+    const [current] = await tx.select({ id: schedules.id, revision: schedules.revision, startsAt: schedules.startsAt,
       actionable: sql<boolean>`coalesce(${schedules.startsAt} > clock_timestamp(), false)`,
     }).from(schedules).where(eq(schedules.requestId, target.id)).orderBy(desc(schedules.revision)).limit(1);
-    if (!current || !current.actionable || current.revision !== command.expectedRevision) throw new EliteServiceError(409);
+    if (!current?.startsAt || !current.actionable || current.revision !== command.expectedRevision) throw new EliteServiceError(409);
     const [existing] = await tx.select({ decision: responses.decision }).from(responses)
       .where(eq(responses.scheduleId, current.id)).limit(1);
     if (existing) {
@@ -144,11 +144,12 @@ export async function respondToEliteSchedule(studentId: string, command: z.infer
       return existing;
     }
     const [recorded] = await tx.insert(responses).values({ scheduleId: current.id, decision: command.decision,
-      respondedAt: sql`clock_timestamp()` }).returning({ decision: responses.decision });
+      respondedAt: sql`clock_timestamp()` }).returning({ decision: responses.decision, respondedAt: responses.respondedAt });
+    if (recorded.respondedAt.valueOf() >= current.startsAt.valueOf()) throw new EliteServiceError(409);
     await tx.insert(auditLogs).values(auditLogRecord({
       actorId: studentId, actorRole: "student", entityId: current.id, entityType: "ELITE_CLUB_SCHEDULE",
       action: command.decision === "accepted" ? "elite.service.schedule_accepted" : "elite.service.schedule_declined",
     }));
-    return recorded;
+    return { decision: recorded.decision };
   });
 }

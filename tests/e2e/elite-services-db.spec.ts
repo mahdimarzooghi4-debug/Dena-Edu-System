@@ -292,6 +292,13 @@ test("administrator records only private proposed Tehran times with revision-saf
     await expect(ownCard.getByRole("button", { name: "پذیرش زمان پیشنهادی", exact: true })).toHaveCount(0);
     expect((await ownResponse(member, education.id, 3)).status()).toBe(409);
     expect((await ownResponse(member, education.id, 2)).status()).toBe(409);
+    // Exercise the cutoff with a previously valid proposal that has already started.
+    await db.update(eliteServiceSchedules).set({ recordedAt: point(-120), startsAt: point(-60) })
+      .where(eq(eliteServiceSchedules.requestId, business.id));
+    expect((await ownResponse(member, business.id, 1)).status()).toBe(409);
+    await memberPage.goto(origin + "/student/elite-club/business-support");
+    await expect(memberPage.getByText("مهلت پاسخ به زمان پیشنهادی گذشته است.", { exact: true })).toBeVisible();
+    await memberPage.goto(origin + school);
     const history = await db.select().from(eliteServiceSchedules).where(eq(eliteServiceSchedules.requestId, education.id));
     expect(history.map((event) => [event.revision, event.action, event.startsAt?.toISOString() ?? null]).sort()).toEqual([
       [1, "schedule", start.toISOString()], [2, "reschedule", revised.toISOString()], [3, "cancel", null],
