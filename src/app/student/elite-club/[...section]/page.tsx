@@ -8,7 +8,7 @@ import { getServerAccessContext } from "@/server/access/actor";
 import { EliteServiceCommand } from "@/components/elite/service-command";
 import { eliteRequestStatuses, eliteServiceTitles, isEliteServiceCategory } from "@/domain/access/elite-services";
 import { eliteTehranZone } from "@/domain/access/elite-service-schedule";
-import { eliteSchedulesEnabled, listOwnEliteServiceSchedules } from "@/server/elite/schedules";
+import { eliteScheduleResponsesEnabled, eliteSchedulesEnabled, listOwnEliteServiceSchedules } from "@/server/elite/schedules";
 import { eliteServicesEnabled, listMemberEliteServices } from "@/server/elite/services";
 
 export const runtime = "nodejs";
@@ -97,6 +97,11 @@ export default async function StudentEliteClubSection({ params, searchParams }: 
                   <p role="status">{eliteRequestStatuses[offer.status]}</p>
                   <p className="text-sm">شمارهٔ درخواست: <bdi>{offer.requestId}</bdi></p>
                   {timing?.startsAt && <p>زمان پیشنهادی: <time dateTime={timing.startsAt.toISOString()}>{clock.format(timing.startsAt)}</time> به وقت تهران</p>}
+                  {eliteScheduleResponsesEnabled() && timing?.startsAt && (timing.decision ? <p role="status">{timing.decision === "accepted" ? "زمان پیشنهادی را پذیرفتید." : "زمان پیشنهادی را نپذیرفتید."}</p> :
+                    timing.canRespond ? <div className="flex flex-wrap gap-3">
+                      <EliteServiceCommand target="student" scope="schedules" fields={{ requestId: timing.requestId, expectedRevision: String(timing.revision), decision: "accepted" }} label="پذیرش زمان پیشنهادی" />
+                      <EliteServiceCommand target="student" scope="schedules" fields={{ requestId: timing.requestId, expectedRevision: String(timing.revision), decision: "declined" }} label="نپذیرفتن زمان پیشنهادی" />
+                    </div> : <p>مهلت پاسخ به زمان پیشنهادی گذشته است.</p>)}
                   {timing?.action === "cancel" && <p>زمان پیشنهادی لغو شده است.</p>}
                   {timing && <p className="text-sm text-dena-muted">این وضعیت رزرو، ثبت حضور یا دریافت خدمت نیست.</p>}
                 </> : offer.published && <EliteServiceCommand target="student" fields={{ offerId: offer.id }} label="ثبت اعلام علاقه" />}

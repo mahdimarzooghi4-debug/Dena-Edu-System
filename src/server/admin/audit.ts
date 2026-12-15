@@ -39,6 +39,8 @@ export const auditActions = [
   "elite.service.schedule_recorded",
   "elite.service.schedule_changed",
   "elite.service.schedule_cancelled",
+  "elite.service.schedule_accepted",
+  "elite.service.schedule_declined",
   "course.supervision.requested",
   "course.supervision.approved",
   "course.supervision.rejected",
