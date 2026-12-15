@@ -30,13 +30,15 @@ export class InstituteQuestionBankError extends Error {
   }
 }
 
-export async function getInstituteQuestionBank(userId: string, search?: string, filters: { courseId?: string; lessonId?: string } = {}) {
+const questionPageSize = 100;
+
+export async function getInstituteQuestionBank(userId: string, search?: string,
+  filters: { courseId?: string; lessonId?: string } = {}, page?: { before?: string }) {
   const scopes = await getInstituteScopes(userId);
-  if (!scopes.length) return { questions: [], courses: [] };
+  if (!scopes.length) return { questions: [], courses: [], next: null };
   const db = getDb();
   const cleanSearch = search?.trim().slice(0, 120);
-  const [questions, courseLessonRows] = await Promise.all([
-    db.select({
+  const questionFields = {
       id: assessmentQuestionBankQuestions.id,
       prompt: assessmentQuestionBankQuestions.prompt,
       option0: assessmentQuestionBankQuestions.option0,
@@ -50,21 +52,21 @@ export async function getInstituteQuestionBank(userId: string, search?: string, 
       courseTitle: courses.title,
       lessonAssetId: privateMediaAssets.id,
       lessonTitle: privateMediaAssets.title,
-    }).from(assessmentQuestionBankQuestions)
-      .innerJoin(assessmentQuestionBanks, and(
-        eq(assessmentQuestionBanks.id, assessmentQuestionBankQuestions.bankId),
-        eq(assessmentQuestionBanks.ownerType, "institute"),
-        eq(assessmentQuestionBanks.ownerId, assessmentQuestionBankQuestions.ownerId),
-      ))
-      .innerJoin(courses, and(
-        eq(courses.id, assessmentQuestionBankQuestions.courseId),
-        eq(courses.responsibleInstituteId, assessmentQuestionBankQuestions.ownerId),
-      ))
-      .innerJoin(privateMediaAssets, and(
-        eq(privateMediaAssets.id, assessmentQuestionBankQuestions.lessonAssetId),
-        eq(privateMediaAssets.courseId, courses.id),
-      ))
-      .where(and(
+    };
+  const bankMatches = and(
+    eq(assessmentQuestionBanks.id, assessmentQuestionBankQuestions.bankId),
+    eq(assessmentQuestionBanks.ownerType, "institute"),
+    eq(assessmentQuestionBanks.ownerId, assessmentQuestionBankQuestions.ownerId),
+  );
+  const courseMatches = and(
+    eq(courses.id, assessmentQuestionBankQuestions.courseId),
+    eq(courses.responsibleInstituteId, assessmentQuestionBankQuestions.ownerId),
+  );
+  const lessonMatches = and(
+    eq(privateMediaAssets.id, assessmentQuestionBankQuestions.lessonAssetId),
+    eq(privateMediaAssets.courseId, courses.id),
+  );
+  const scopeFilter = and(
         eq(assessmentQuestionBankQuestions.ownerType, "institute"),
         inArray(assessmentQuestionBankQuestions.ownerId, scopes.map((scope) => scope.id)),
         filters.courseId ? eq(assessmentQuestionBankQuestions.courseId, filters.courseId) : undefined,
@@ -74,8 +76,26 @@ export async function getInstituteQuestionBank(userId: string, search?: string, 
           where ${memberships.userId} = ${userId} and ${memberships.role} = 'institute'
             and ${memberships.status} = 'active'
             and ${memberships.instituteId} = ${assessmentQuestionBankQuestions.ownerId})`,
+  );
+  // Use the database timestamp rather than a JS Date to preserve microseconds.
+  // An absent, foreign, or different-filter cursor yields the same empty page.
+  const anchor = page?.before ? db.select({ id: questionFields.id, createdAt: questionFields.createdAt })
+    .from(assessmentQuestionBankQuestions)
+    .innerJoin(assessmentQuestionBanks, bankMatches)
+    .innerJoin(courses, courseMatches)
+    .innerJoin(privateMediaAssets, lessonMatches)
+    .where(and(scopeFilter, eq(assessmentQuestionBankQuestions.id, page.before)))
+    .limit(1).as("question_bank_anchor") : null;
+  const [questionRows, courseLessonRows] = await Promise.all([
+    db.select(questionFields).from(assessmentQuestionBankQuestions)
+      .innerJoin(assessmentQuestionBanks, bankMatches)
+      .innerJoin(courses, courseMatches)
+      .innerJoin(privateMediaAssets, lessonMatches)
+      .where(and(scopeFilter,
+        anchor ? sql<boolean>`(${assessmentQuestionBankQuestions.createdAt}, ${assessmentQuestionBankQuestions.id})
+          < (select ${anchor.createdAt}, ${anchor.id} from ${anchor})` : undefined,
       )).orderBy(desc(assessmentQuestionBankQuestions.createdAt),
-        desc(assessmentQuestionBankQuestions.id)).limit(100),
+      desc(assessmentQuestionBankQuestions.id)).limit(questionPageSize + (page ? 1 : 0)),
     db.select({
       courseId: courses.id,
       courseTitle: courses.title,
@@ -103,7 +123,9 @@ export async function getInstituteQuestionBank(userId: string, search?: string, 
     course.lessons.push({ id: row.lessonAssetId, title: row.lessonTitle });
     lessonMap.set(row.courseId, course);
   }
-  return { questions, courses: [...lessonMap.values()] };
+  const questions = questionRows.slice(0, questionPageSize);
+  const next = questionRows.length > questionPageSize ? questions.at(-1)?.id ?? null : null;
+  return { questions, courses: [...lessonMap.values()], next };
 }
 
 export async function getInstituteQuestionById(userId: string, questionId: string) {
