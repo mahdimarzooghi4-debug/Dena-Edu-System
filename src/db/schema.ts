@@ -1924,6 +1924,8 @@ export const organizationStudents = pgTable("dena_organization_students", {
   guardianConsentConfirmedAt: timestamp("guardian_consent_confirmed_at", { withTimezone: true }),
   guardianConsentConfirmedByUserId: uuid("guardian_consent_confirmed_by_user_id")
     .references(() => user.id, { onDelete: "restrict" }),
+  provisionedNewPrincipal: boolean("provisioned_new_principal").notNull().default(false),
+  reportPurposeNoticeVersion: text("report_purpose_notice_version"),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1933,6 +1935,10 @@ export const organizationStudents = pgTable("dena_organization_students", {
     table.organizationId, table.nationalCodeHash,
   ),
   index("dena_org_students_scope_created_idx").on(table.organizationId, table.createdAt),
+  check("dena_org_student_report_notice_ck", sql`
+    report_purpose_notice_version IS NULL OR
+    (provisioned_new_principal AND source = 'manual' AND report_purpose_notice_version = 'organization-grade-disclosure-v1')
+  `),
   check("dena_org_student_name_ck", sql`
     char_length(first_name) BETWEEN 1 AND 80 AND char_length(last_name) BETWEEN 1 AND 100
   `),
