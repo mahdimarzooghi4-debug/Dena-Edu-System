@@ -35,11 +35,13 @@ export default async function AdminAuditPage({
     admin: "مدیر", organization: "سازمان", benefactor: "خیر و حامی",
   };
   const entityLabels: Record<string, string> = {
+      ELITE_CLUB_APPLICATION: "درخواست باشگاه نخبگان",
     SYSTEM: "سامانه", USER: "حساب", COURSE: "دوره",
     PRACTICE: "ارزیابی آموزشی", MEDIA: "رسانه",
     ROLE_APPLICATION: "درخواست نقش",
   };
   const actionLabels: Record<string, string> = {
+    "admin.bootstrap.created": "ایجاد نخستین مدیر سامانه",
     "institute.service.created": "ایجاد خدمت مؤسسه",
     "institute.service.updated": "ویرایش خدمت مؤسسه",
     "student.service_order.created": "ثبت سفارش خدمت",
@@ -67,6 +69,10 @@ export default async function AdminAuditPage({
 
     "role_application.approved": "تأیید درخواست نقش",
     "role_application.rejected": "رد درخواست نقش",
+    "elite.membership.approved": "پذیرش عضویت باشگاه نخبگان",
+    "institute.counseling_case.assigned": "تخصیص پروندهٔ مشاوره",
+    "institute.counseling_case.assignment_ended": "پایان تخصیص پروندهٔ مشاوره",
+    "elite.membership.rejected": "رد عضویت باشگاه نخبگان",
     "course.supervision.requested": "درخواست نظارت دوره",
     "course.supervision.approved": "تأیید نظارت دوره",
     "course.supervision.rejected": "رد درخواست نظارت دوره",

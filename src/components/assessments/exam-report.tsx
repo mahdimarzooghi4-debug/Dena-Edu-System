@@ -44,7 +44,9 @@ export function ExamReport({ report, backHref }: {
           <p className="mt-2 text-sm text-dena-muted">
             {date(exam.startsAt)} · {exam.durationMinutes.toLocaleString("fa-IR")} دقیقه ·
             {" "}{exam.questionCount.toLocaleString("fa-IR")} سؤال
-          </p></div>
+          </p>
+          {exam.passingCorrectCount !== null && <p className="mt-1 text-sm text-dena-muted">حدنصاب: {exam.passingCorrectCount.toLocaleString("fa-IR")} پاسخ درست</p>}
+        </div>
         <span className="rounded-full bg-dena-lavender px-3 py-2 text-sm font-bold text-dena-brand">
           {exam.status === "draft" ? "پیش‌نویس" : exam.status === "published" ? "منتشرشده" : "لغوشده"}
         </span>
