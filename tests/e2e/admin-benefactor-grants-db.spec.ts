@@ -25,8 +25,8 @@ test("admin navigation grants and revokes existing support", async ({ page, cont
     await db.insert(studentEnrollments).values({ id: enrollment, studentUserId: learner, courseId: course });
     const signed = await serializeSignedCookie("better-auth.session_token", token, process.env.BETTER_AUTH_SECRET!);
     const cookie = signed.split(";")[0];
-    await context.addCookies([{ name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://127.0.0.1:3000" }]);
-    await page.goto("/admin");
+    await context.addCookies([{ name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://localhost:3000" }]);
+    await page.goto("http://localhost:3000/admin");
     await page.getByRole("navigation", { name: "منوی ادمین", exact: true })
       .getByRole("link", { name: "مجوز گزارش حامیان" }).click();
     await expect(page.getByRole("heading", { name: "دسترسی حامی به گزارش آموزشی ناشناس" })).toBeVisible();
