@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { and, eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, request, test, type APIRequestContext } from "@playwright/test";
@@ -615,6 +616,7 @@ test.describe("student learning assessment lifecycle", () => {
     }]);
     await page.setViewportSize({ width: 1440, height: 1517 });
     await page.goto("http://localhost:3000/student");
+    await expectAuthenticatedRtlLayout(page, "student", "both");
     await expect(page.getByRole("heading", { name: "معلم هوشمند" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "دوره‌های من" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "تمرین‌ها و آزمون‌ها" })).toBeVisible();
