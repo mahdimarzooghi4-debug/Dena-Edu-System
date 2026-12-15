@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { eq, inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, test } from "@playwright/test";
@@ -52,6 +53,7 @@ test("institute dashboard counts older actionable supervision and opens the seco
     const cookie = signed.split(";")[0];
     await context.addCookies([{ name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://localhost:3000" }]);
     await page.goto("http://localhost:3000/institute");
+    await expectAuthenticatedRtlLayout(page, "institute", "mobile");
     await expect(page.getByText("New approved 21", { exact: true })).toBeVisible();
     await expect(page.getByText(targetTitle, { exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: /۵۱ درخواست نظارت در انتظار تصمیم/ }).click();

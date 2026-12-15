@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { inArray, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { test, expect } from "@playwright/test";
@@ -40,6 +41,7 @@ test("admin assigns and revokes a published course; scoped organization sees tit
     ]);
     await signIn(adminToken);
     await page.goto("http://localhost:3000/admin");
+    await expectAuthenticatedRtlLayout(page, "admin", "both");
     await page.getByRole("navigation", { name: "منوی ادمین", exact: true })
       .getByRole("link", { name: "تخصیص دوره به سازمان" }).click();
     const response = await page.request.post("http://localhost:3000/api/admin/organization-course-assignments", {
@@ -55,6 +57,7 @@ test("admin assigns and revokes a published course; scoped organization sees tit
 
     await signIn(managerToken);
     await page.goto("http://localhost:3000/organization/reports/course");
+    await expectAuthenticatedRtlLayout(page, "organization", "text");
     await expect(page.getByRole("main").getByText("Assigned Course Fixture", { exact: true })).toBeVisible();
     const html = await page.locator("main").innerHTML();
     for (const id of [...users, ...entities, ...courseIds]) expect(html).not.toContain(id);

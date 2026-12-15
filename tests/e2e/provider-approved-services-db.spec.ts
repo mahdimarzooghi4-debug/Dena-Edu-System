@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { inArray } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { expect, test } from "@playwright/test";
@@ -45,6 +46,7 @@ test("provider services pages approved institutions independently of newer histo
     const cookie = signed.split(";")[0];
     await context.addCookies([{ name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://localhost:3000" }]);
     await page.goto("http://localhost:3000/provider");
+    await expectAuthenticatedRtlLayout(page, "provider", "both");
     await page.locator('a[href="/provider/services"]').first().click();
     await expect(page.getByRole("heading", { name: "مؤسسه‌های ناظر تأییدشده" })).toBeVisible();
     const rows = page.getByText(/^Approved Fixture [0-9]+$/);

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expectAuthenticatedRtlLayout } from "./authenticated-rtl-layout";
 import { eq, inArray, sql } from "drizzle-orm";
 import { serializeSignedCookie } from "better-call";
 import { test, expect } from "@playwright/test";
@@ -44,6 +45,7 @@ test("benefactor report pages show only funded enrollments and remove revoked re
     await context.addCookies([{ name: "better-auth.session_token", value: cookie.slice(cookie.indexOf("=") + 1), url: "http://127.0.0.1:3000" }]);
 
     await page.goto("/benefactor/reports");
+    await expectAuthenticatedRtlLayout(page, "benefactor", "both");
     const reportLink = page.getByRole("link", { name: "مشاهدهٔ گزارش", exact: true });
     await expect(reportLink).toHaveCount(3);
     await reportLink.nth(1).click();
