@@ -235,6 +235,120 @@ test.describe("student learning assessment lifecycle", () => {
     await db.delete(user).where(inArray(user.id, Object.values(users)));
   });
 
+  test("ended exam question analysis counts one consistent submitted attempt and keeps existing report scopes", async ({ page }) => {
+    const id = randomUUID(), national = randomUUID(), alien = randomUUID(), alienInstitute = randomUUID();
+    const adminToken = randomUUID(), alienToken = randomUUID(), origin = "http://localhost:3000";
+    const reference = Date.now();
+    const startsAt = new Date(reference - 3_600_000), endsAt = new Date(reference - 60_000);
+    const startedAt = new Date(reference - 1_800_000), deadlineAt = new Date(reference - 100_000);
+    const submittedAt = new Date(reference - 600_000), expiresAt = new Date(reference + 3_600_000);
+    const examPath = "/institute/exams/" + id, nationalPath = "/admin/exams/" + national;
+    const caption = "تحلیل پاسخ‌ها به تفکیک سؤال";
+    const tableName = "جدول تحلیل سؤال‌ها";
+    const analysis = page.getByRole("region", { name: caption });
+    const exactTable = page.getByRole("region", { name: tableName });
+    const prompt = "پرسش آزمایشی تحلیل مؤسسه چیست؟";
+    const fixedOptions = { option0: "کلید ساختگی پنهان", option1: "پاسخ ساختگی نادرست",
+      option2: "گزینه ساختگی دیگر", option3: "گزینه ساختگی آخر", correctOption: 0, points: 2, position: 0 };
+    async function signIn(token: string) {
+      const signed = await serializeSignedCookie("better-auth.session_token", token, process.env.BETTER_AUTH_SECRET!);
+      await page.context().clearCookies();
+      await page.context().addCookies([{
+        url: origin, name: "better-auth.session_token", value: signed.split(";")[0]!.slice("better-auth.session_token=".length),
+        httpOnly: true, secure: false, sameSite: "Lax",
+      }]);
+    }
+    try {
+      await db.insert(user).values({ id: alien, name: "Synthetic unrelated institute", email: alien + "@example.test" });
+      await db.insert(verifiedEntities).values({ id: alienInstitute, role: "institute", name: "Synthetic outside scope",
+        evidenceReference: "test/question-analysis-foreign", verifiedByUserId: users.admin });
+      await db.insert(memberships).values({ userId: alien, role: "institute", instituteId: alienInstitute });
+      await db.insert(session).values([{ userId: alien, token: alienToken, expiresAt }, { userId: users.admin, token: adminToken, expiresAt }]);
+      await db.insert(assessmentExams).values([
+        { id, examType: "institute_planned", ownerType: "institute", ownerId: instituteId, bankId: instituteBankId,
+          courseId, title: "آزمون بستهٔ مؤسسه", instructions: "نمونهٔ ساختگی برای آزمون", startsAt, endsAt, durationMinutes: 45,
+          attemptLimit: 3, status: "published", createdByUserId: users.institute },
+        { id: national, examType: "dena_coordinated", ownerType: "dena", ownerId: denaOwnerId, bankId: denaBankId,
+          courseId: null, title: "آزمون بستهٔ هماهنگ", instructions: "نمونهٔ ساختگی برای آزمون", startsAt, endsAt, durationMinutes: 45,
+          attemptLimit: 3, status: "published", createdByUserId: users.admin },
+      ]);
+      const snapshots = await db.insert(assessmentExamQuestions).values([
+        { examId: id, bankId: instituteBankId, ownerType: "institute", ownerId: instituteId, bankQuestionId: instituteExamQuestionId,
+          prompt, ...fixedOptions },
+        { examId: national, bankId: denaBankId, ownerType: "dena", ownerId: denaOwnerId, bankQuestionId: denaExamQuestionIds[0],
+          prompt: "پرسش آزمایشی تحلیل آزمون هماهنگ؟", ...fixedOptions },
+      ]).returning();
+      const instituteSnapshot = snapshots.find((item) => item.examId === id)!;
+      const nationalSnapshot = snapshots.find((item) => item.examId === national)!;
+      await signIn(tokens.institute);
+      await page.goto(origin + examPath);
+      await expect(analysis.getByText("هنوز تلاش ثبت‌شدهٔ معتبر برای تحلیل وجود ندارد.")).toBeVisible();
+      await expect(exactTable).toHaveCount(0);
+      await page.goto(origin + "/institute/exams/" + instituteExamId);
+      await expect(analysis.getByText("تحلیل سؤال‌ها پس از پایان آزمونِ منتشرشده در دسترس است.")).toBeVisible();
+      await expect(exactTable).toHaveCount(0);
+
+      async function seed(examId: string, questionId: string, studentUserId: string, attemptNumber: number,
+        selected: number | null | undefined, status: "submitted" | "expired" | "in_progress" = "submitted", correctCount = selected === 0 ? 1 : 0) {
+        const [attempt] = await db.insert(assessmentExamAttempts).values({
+          examId, studentUserId, attemptNumber, questionCount: 1, startedAt, deadlineAt, status,
+          ...(status === "in_progress" ? {} : { submittedAt, correctCount, totalPoints: 2, earnedPoints: correctCount * 2 }),
+        }).returning();
+        if (selected !== undefined) await db.insert(assessmentExamAttemptAnswers).values({
+          attemptId: attempt.id, examId, studentUserId, examQuestionId: questionId,
+          selectedOption: selected, answeredAt: selected === null ? null : startedAt,
+        });
+      }
+      const a = instituteSnapshot.id;
+      await seed(id, a, users.student, 1, 0);
+      await seed(id, a, users.student, 2, 1); // Later valid try must not double count.
+      await seed(id, a, users.other, 1, undefined); // Missing row is not a blank response.
+      await seed(id, a, users.other, 2, 1);
+      await seed(id, a, users.browserStudent, 1, 0, "expired");
+      await seed(id, a, users.browserStudent, 2, 0, "submitted", 0); // Stale/inconsistent score.
+      await seed(id, a, users.browserStudent, 3, null); // Actual blank.
+      await seed(national, nationalSnapshot.id, users.student, 1, 1);
+      await seed(national, nationalSnapshot.id, users.other, 1, 0, "in_progress");
+
+      await page.setViewportSize({ width: 320, height: 900 });
+      const expected = ["۱", "۱", "۱", "۳"];
+      await page.goto(origin + examPath);
+      const analyzed = exactTable.getByRole("row").filter({ hasText: prompt });
+      await expect(analyzed.getByRole("cell")).toHaveText(expected);
+      await expect(exactTable).toHaveAttribute("tabindex", "0");
+      await expect(exactTable).not.toContainText(fixedOptions.option0);
+      await expect(exactTable).not.toContainText(fixedOptions.option1);
+      await expect(exactTable).not.toContainText(users.student);
+      await page.getByLabel("وضعیت تلاش").selectOption("expired");
+      await page.getByRole("button", { name: "اعمال فیلتر" }).click();
+      await expect(page).toHaveURL(/[?&]status=expired/);
+      await expect(analyzed.getByRole("cell")).toHaveText(expected);
+      const csv = await page.request.get(origin + "/api/institute/exams/" + id + "/report.csv");
+      expect(csv.status()).toBe(200);
+      expect(await csv.text()).not.toContain(prompt);
+      expect((await page.goto(origin + nationalPath))?.status()).toBe(404);
+
+      await signIn(alienToken);
+      expect((await page.goto(origin + examPath))?.status()).toBe(404);
+      await expect(exactTable).toHaveCount(0);
+      await signIn(tokens.student);
+      expect((await page.goto(origin + examPath))?.status()).toBe(404);
+      await expect(exactTable).toHaveCount(0);
+      await signIn(adminToken);
+      expect((await page.goto(origin + examPath))?.status()).toBe(404);
+      expect((await page.goto(origin + nationalPath))?.status()).toBe(200);
+      await expect(exactTable.getByRole("row").filter({ hasText: "پرسش آزمایشی تحلیل آزمون هماهنگ" }).getByRole("cell"))
+        .toHaveText(["۰", "۱", "۰", "۱"]);
+    } finally {
+      await db.delete(assessmentExamAttempts).where(inArray(assessmentExamAttempts.examId, [id, national]));
+      await db.delete(assessmentExams).where(inArray(assessmentExams.id, [id, national]));
+      await db.delete(session).where(inArray(session.token, [alienToken, adminToken]));
+      await db.delete(memberships).where(eq(memberships.userId, alien));
+      await db.delete(verifiedEntities).where(eq(verifiedEntities.id, alienInstitute));
+      await db.delete(user).where(eq(user.id, alien));
+    }
+  });
+
   test("institute exam edit preserves scope and refuses started or cancelled exams", async ({ page }) => {
     const institute = await client("institute");
     const student = await client("student");
