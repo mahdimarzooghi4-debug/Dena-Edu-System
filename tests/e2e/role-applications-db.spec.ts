@@ -572,7 +572,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     const growth = await applicant.get("/benefactor/growth");
     expect(growth.status()).toBe(200);
     const growthHtml = await growth.text();
-    expect(growthHtml).toContain("گزارش رشد آموزشی هنوز برای این حساب در دسترس نیست.");
+    expect(growthHtml).toContain("ثبت‌نام فعالی با حمایت تأییدشده برای نمایش گزارش وجود ندارد.");
     expect(growthHtml).not.toContain("حامی دیگر خصوصی");
     expect(growthHtml).not.toContain("private-review/");
     expect(growthHtml).not.toContain("تومان");
@@ -609,7 +609,7 @@ test.describe("reviewed role requests, scoped grants and audit on PostgreSQL", (
     }]);
     const benefactorViewport = page.viewportSize();
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const [path, heading] of [["/benefactor/students", "دانش‌آموزان تحت حمایت شما"], ["/benefactor/growth", "رشد و پیشرفت دانش‌آموزان تحت حمایت"], ["/benefactor/reports", "گزارش‌های آموزشی"], ["/benefactor/reports/course", "گزارش دورهٔ آموزشی"], ["/benefactor/reports/student", "گزارش عملکرد ناشناس دانش‌آموزان"], ["/benefactor/reports/growth", "روند رشد دانش‌آموزان تحت حمایت"], ["/benefactor/access", "دامنهٔ دسترسی و حریم خصوصی"], ["/benefactor/notifications", "اعلان‌ها و پیگیری‌ها"], ["/benefactor/profile", "پروفایل خیر و حامی"]]) {
+    for (const [path, heading] of [["/benefactor/students", "دانش‌آموزان تحت حمایت شما"], ["/benefactor/growth", "پیشرفت آموزشی تحت حمایت"], ["/benefactor/reports", "گزارش‌های آموزشی"], ["/benefactor/reports/course", "گزارش دوره‌های آموزشی تحت حمایت"], ["/benefactor/reports/student", "گزارش عملکرد ناشناس دانش‌آموزان"], ["/benefactor/reports/growth", "پیشرفت آموزشی تحت حمایت"], ["/benefactor/access", "دامنهٔ دسترسی و حریم خصوصی"], ["/benefactor/notifications", "اعلان‌ها و پیگیری‌ها"], ["/benefactor/profile", "پروفایل خیر و حامی"]]) {
       await page.goto("http://localhost:3000" + path);
       await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
