@@ -395,6 +395,48 @@ test.describe("student learning assessment lifecycle", () => {
     }
   });
 
+  test("institute can reach older filtered questions without using a foreign or mismatched cursor", async ({ page }) => {
+    const group = "آزمون پیمایش بانک سؤال";
+    const ids = Array.from({ length: 101 }, () => randomUUID()).sort();
+    const path = "/institute/question-bank";
+    const query = new URLSearchParams({ courseId, lessonId: assetIds[0], search: group });
+    const cookie = await serializeSignedCookie("better-auth.session_token", tokens.institute, process.env.BETTER_AUTH_SECRET!);
+    await page.context().addCookies([{
+      name: "better-auth.session_token", value: cookie.split(";")[0].split("=").slice(1).join("="),
+      url: "http://localhost:3000", httpOnly: true, secure: false, sameSite: "Lax",
+    }]);
+    try {
+      await db.insert(assessmentQuestionBankQuestions).values(ids.map((id, index) => ({
+        id, bankId: instituteBankId, ownerType: "institute" as const, ownerId: instituteId,
+        courseId, lessonAssetId: assetIds[0], prompt: `${group} ${index}`,
+        option0: "یک", option1: "دو", option2: "سه", option3: "چهار", correctOption: 0,
+        createdAt: new Date("2026-01-02T03:04:05.001Z"), createdByUserId: users.institute,
+      })));
+      await page.goto("http://localhost:3000" + path + "?" + query);
+      await expect(page.getByText(group + " 0", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(100);
+      await page.getByRole("link", { name: "سؤال‌های قدیمی‌تر", exact: true }).click();
+      await expect(page.getByRole("cell", { name: group + " 0", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(1);
+      const pageQuery = new URL(page.url()).searchParams;
+      expect(pageQuery.get("before")).toBe(ids[1]);
+      for (const [key, value] of query) expect(pageQuery.get(key)).toBe(value);
+      await page.getByRole("link", { name: "تازه‌ترین سؤال‌ها" }).click();
+      await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(100);
+      for (const before of [denaExamQuestionIds[0], instituteExamQuestionId, randomUUID()]) {
+        const denied = new URLSearchParams(query);
+        denied.set("before", before);
+        await page.goto("http://localhost:3000" + path + "?" + denied);
+        await expect(page.getByRole("link", { name: "ویرایش", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("link", { name: "تازه‌ترین سؤال‌ها" })).toBeVisible();
+      }
+      const invalid = await page.goto("http://localhost:3000" + path + "?before=invalid");
+      expect(invalid?.status()).toBe(404);
+    } finally {
+      await db.delete(assessmentQuestionBankQuestions).where(inArray(assessmentQuestionBankQuestions.id, ids));
+    }
+  });
+
   test("institute question bank filters exact course and lesson with literal search", async () => {
     const institute = await client("institute");
     const student = await client("student");

@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   });
   const search = request.nextUrl.searchParams.get("search") ?? undefined;
   const result = await getInstituteQuestionBank(actor.userId, search);
-  return NextResponse.json(result, { headers: noStore });
+  return NextResponse.json({ questions: result.questions, courses: result.courses }, { headers: noStore });
 }
 
 export async function POST(request: NextRequest) {
