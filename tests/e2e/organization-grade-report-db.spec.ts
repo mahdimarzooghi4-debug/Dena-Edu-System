@@ -18,7 +18,7 @@ function nationalCode() {
   return digits + (n < 2 ? n : 11 - n);
 }
 
-test("synthetic organization report shows final grade only for a newly authored verified learner", async ({ page, context }) => {
+test("synthetic organization report compares only valid scores of a newly authored verified learner", async ({ page, context }) => {
   test.setTimeout(60_000);
   expect(organizationGradePilotEnabled()).toBe(true);
   expect(organizationGradePilotEnabled({ ...process.env, DENA_DB_INTEGRATION: "0" })).toBe(false);
@@ -98,11 +98,11 @@ test("synthetic organization report shows final grade only for a newly authored 
     await db.insert(assessmentExams).values({
       id: exam, examType: "institute_planned", ownerType: "institute", ownerId: institute, bankId: bank,
       courseId: course, title: "Recorded Stage Exam", instructions: "Synthetic only", startsAt,
-      endsAt: deadlineAt, durationMinutes: 30, status: "published", createdByUserId: admin,
+      endsAt: deadlineAt, durationMinutes: 30, attemptLimit: 3, status: "published", createdByUserId: admin,
     });
-    await db.insert(assessmentExamAttempts).values([created.user_id, existingStudent].map((studentUserId, i) => ({
+    await db.insert(assessmentExamAttempts).values([created.user_id, existingStudent].map((studentUserId) => ({
       studentUserId, examId: exam, attemptNumber: 1, status: "submitted" as const, questionCount: 10,
-      correctCount: i === 0 ? 7 : 4, earnedPoints: i === 0 ? 7 : 4, totalPoints: 10,
+      correctCount: 4, earnedPoints: 4, totalPoints: 10,
       startedAt: startsAt, deadlineAt, submittedAt: new Date(deadlineAt.getTime() - 30_000),
     })));
     await page.goto(report);
@@ -118,9 +118,26 @@ test("synthetic organization report shows final grade only for a newly authored 
     await expect.poll(() => scrollRegion.evaluate((region) => Math.abs(region.scrollLeft))).toBeGreaterThan(0);
     if (originalViewport) await page.setViewportSize(originalViewport);
     await expect(table.getByRole("cell", { name: "AuthorizedLearner Fixture", exact: true })).toBeVisible();
+    await expect(table.getByRole("cell", { name: "۴ از ۱۰", exact: true })).toBeVisible();
+    await expect(table.getByText("نتیجهٔ قابل‌مقایسه کافی نیست.")).toBeVisible();
+    const [later] = await db.insert(assessmentExamAttempts).values([
+      { studentUserId: created.user_id, examId: exam, attemptNumber: 2, status: "submitted",
+        questionCount: 10, correctCount: 7, earnedPoints: 7, totalPoints: 10, startedAt: startsAt,
+        deadlineAt, submittedAt: new Date(deadlineAt.getTime() - 20_000) },
+      { studentUserId: created.user_id, examId: exam, attemptNumber: 3, status: "expired",
+        questionCount: 10, correctCount: 10, earnedPoints: 10, totalPoints: 10, startedAt: startsAt,
+        deadlineAt, submittedAt: deadlineAt },
+    ]).returning({ id: assessmentExamAttempts.id });
+    await page.reload();
     await expect(table.getByRole("cell", { name: "۷ از ۱۰", exact: true })).toBeVisible();
+    await expect(table.getByText("تلاش اول · ۴۰٪")).toBeVisible();
+    await expect(table.getByText("آخرین تلاش · ۷۰٪")).toBeVisible();
+    await expect(table.getByText("افزایش · ۳۰ واحد درصد")).toBeVisible();
     await expect(table.getByText("PreexistingLearner")).toHaveCount(0);
-    expect(await table.innerHTML()).not.toContain(created.user_id);
+    const html = await table.innerHTML();
+    for (const hidden of [created.user_id, existingStudent, later.id, phones[0]]) {
+      expect(html).not.toContain(hidden);
+    }
 
     await signIn(foreignToken);
     await page.reload();
