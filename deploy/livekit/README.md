@@ -23,7 +23,9 @@ services forward public traffic to one HTTP port, while LiveKit media requires
 public WebRTC UDP ports, so the Dena app may remain on Render but the
 self-hosted LiveKit node should run on a VM that supports this network model.
 
-### Deploy
+### Qualify in isolated Stage (not user-facing)
+
+Keep both `DENA_LIVEKIT_ENABLED` and `DENA_LIVEKIT_ROOM_CONTROL_ENABLED` off wherever real users can reach Dena. The steps below are only for an isolated environment with synthetic accounts. The [admission contract](../../docs/implementation/dena-livekit-admission-contract.md) must pass on the pinned server before any user-facing enablement is reviewed.
 
 1. Allocate a public VM for Stage and a separate one for Production. Give each
    environment its own API key, API secret, and DNS names. Do not reuse keys.
@@ -50,7 +52,7 @@ self-hosted LiveKit node should run on a VM that supports this network model.
    proxy.
 5. Start the generated Compose stack and verify its health and TLS certificate.
    Set the matching `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the Dena app's
-   secret store, then set `LIVEKIT_URL` and `DENA_LIVEKIT_ENABLED=1`. The app
+   secret store and set `LIVEKIT_URL` in the isolated test app only. The app
    process must be able to reach the server's HTTPS API as well as browsers
    reaching the public WSS/media endpoints.
 6. Configure the LiveKit webhook destination as
@@ -69,13 +71,12 @@ self-hosted LiveKit node should run on a VM that supports this network model.
 8. Before enabling Stage for users, test two authorized accounts from separate
    networks: camera/microphone permission, both-way audio/video, reconnect,
    end-call disconnection, denied role/quota/consent, TLS, UDP and TURN/TLS
-   fallback. Do not enable Production until the same checks and an operational
-   recovery exercise pass there.
+   fallback. These checks do not qualify admission. Also prove denial before media, active-media cutoff, denial of prior and refreshed tokens on initial connections and reconnects, and fail-closed behavior on revocation-store loss. Use the complete acceptance matrix; reactive webhook removal is not a substitute. Keep user-facing access off unless qualification and separate release approval are complete.
 
 LiveKit's official VM deployment guide and generator are the source of truth
 for the generated version-specific configuration. Record the chosen server
 image version and config checksum in the deployment change. Upgrade Stage
-first, repeat the network tests, then promote the same pinned version.
+first and repeat both the network and admission matrices. A passing run does not authorize promotion.
 
 For higher production traffic, size through repeatable tests rather than
 extrapolating from the pilot VM. LiveKit's deployment guidance says CPU and
