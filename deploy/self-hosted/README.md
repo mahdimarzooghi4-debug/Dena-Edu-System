@@ -183,7 +183,11 @@ compose=(docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted
 
 دستور restore دقیق باید بر اساس نسخهٔ PostgreSQL، schema و نوع دسترسی دیتابیس مبدأ در پنجرهٔ انتقال نهایی شود. این راهنما هنوز به هیچ Render service یا VPS وصل نشده و هیچ داده‌ای را کپی/حذف نکرده است.
 
-پس از استقرار و آزمون LiveKit، `DENA_LIVEKIT_ENABLED=1` و `DENA_LIVEKIT_ROOM_CONTROL_ENABLED=1` را در `app.env` قرار دهید و worker را با `docker compose --env-file deploy/self-hosted/.env -f deploy/self-hosted/compose.yaml --profile livekit up -d livekit-quota-worker` اجرا کنید. تا پیش از آماده‌شدن webhook، سرور رسانه و تست تماس از دو شبکه، این flagها را روشن نکنید.
+### گیت فعال‌سازی تماس تصویری
+
+نصب پایه با `DENA_LIVEKIT_ENABLED=0` و `DENA_LIVEKIT_ROOM_CONTROL_ENABLED=0` انجام می‌شود. در Stage در دسترس کاربران و در محیط عملیاتی این دو گزینه را خاموش نگه دارید. راه‌اندازی سرور رسانه، webhook و تماس از دو شبکه به‌تنهایی مجوز فعال‌سازی نیستند.
+
+برای احراز صلاحیت، از محیط ایزوله با حساب‌های مصنوعی و نسخه و تنظیمات ثابت LiveKit استفاده کنید. طبق [قرارداد پذیرش و ابطال دسترسی](../../docs/implementation/dena-livekit-admission-contract.md) باید رد دسترسی **پیش از رسانه**، قطع رسانهٔ فعال، رد توکنِ قبلاً صادرشده یا تمدیدشده در اتصال اولیه و مجدد، و رد امن هنگام خرابی مخزن ابطال روی سرور واقعی ثابت شوند. حذف اتاق یا واکنش webhook جایگزین این گیت نیست. اگر هر مورد تأیید نشد، تماس برای کاربران خاموش بماند. این راهنما اجازهٔ فعال‌سازی نمی‌دهد.
 
 ## پشتیبان و بازیابی
 
