@@ -684,6 +684,25 @@ test.describe("Dena AI video permission authorization and revocation", () => {
     );
     await expect(page.getByText("این رونوشت آزمایشی نباید نمایش داده شود")).toHaveCount(0);
 
+    const altitude = figure.getByTestId("triangle-altitude");
+    await expect(altitude).toHaveAttribute("x2", "48");
+    await expect(altitude).toHaveAttribute("y2", "70");
+    await expect(figure.getByTestId("triangle-base-extension")).toHaveCount(0);
+
+    diagram = { ...triangle, left: { x: 30, y: 18 }, right: { x: 30, y: 75 }, apex: { x: 76, y: 44 } };
+    await ask.click();
+    await expect(altitude).toHaveAttribute("x2", "30");
+    await expect(altitude).toHaveAttribute("y2", "44");
+    await expect(figure.getByTestId("triangle-base-extension")).toHaveCount(0);
+
+    diagram = { ...triangle, left: { x: 38, y: 70 }, right: { x: 85, y: 70 }, apex: { x: 19, y: 22 } };
+    await ask.click();
+    await expect(altitude).toHaveAttribute("x2", "19");
+    const extension = figure.getByTestId("triangle-base-extension");
+    await expect(extension).toHaveAttribute("x1", "38");
+    await expect(extension).toHaveAttribute("x2", "19");
+    await expect(extension).toHaveAttribute("stroke-dasharray", "3 2");
+
     diagram = { kind: "percent_bars", bars: [{ label: "الف", percent: 40 }, { label: "ب", percent: 70 }] };
     await ask.click();
     await expect(figure.getByRole("img", { name: "نمودار میله‌ای درصدها" })).toBeVisible();
