@@ -4,13 +4,16 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { AiTutorPractice } from "./ai-tutor-practice";
 import { StudentCoursePractice } from "./course-practice";
+import { AiTutorVisualAnswer } from "./ai-tutor-visual-answer";
+import { VISUAL_ANSWER_MODE, visualAnswerSchema } from "./ai-tutor-visual-contract";
 import { DENA_LEARNING_CONCEPTS } from "../../server/ai-tutor/learning-concepts";
 import { applyFocusedReviewOutcome, getReviewPracticeTopic, getStudyPrompt, recommendNextStudyStep } from "../../server/ai-tutor/study-recommendation";
 
 type Course = { courseId: string; title: string };
 type TutorResponse = {
   answer?: string;
-  answerMode?: "local_qwen" | "approved_excerpt" | "starter_corpus";
+  answerMode?: "local_qwen" | "approved_excerpt" | "starter_corpus" | typeof VISUAL_ANSWER_MODE;
+  visualAnswer?: unknown;
   source?: { id: string; title: string; corpusVersion?: string; kind?: "video"; conceptId?: string | null };
   error?: string;
   code?: string;
@@ -72,7 +75,7 @@ export function AiTutorChat({ courses, initialTopics, initialGuidanceConceptIds,
       setResult(data);
       setVideoFeedbackResult(null);
       setVideoFeedbackMessage("");
-      if (data.topicRecorded && data.topicId) {
+      if (data.answerMode !== VISUAL_ANSWER_MODE && data.topicRecorded && data.topicId) {
         const topicId = data.topicId;
         const lastAskedAt = new Date().toISOString();
         setTopics((current) => {
@@ -206,6 +209,8 @@ export function AiTutorChat({ courses, initialTopics, initialGuidanceConceptIds,
 
   const recommendation = recommendNextStudyStep(topics);
   const reviewPracticeTopicId = getReviewPracticeTopic(topics);
+  const visual = result?.answerMode === VISUAL_ANSWER_MODE
+    ? visualAnswerSchema.safeParse(result.visualAnswer) : null;
 
   return (
     <section className="space-y-4 rounded-2xl border border-dena-line bg-white p-5" aria-labelledby="tutor-chat-title">
@@ -223,7 +228,7 @@ export function AiTutorChat({ courses, initialTopics, initialGuidanceConceptIds,
         <form className="space-y-3" onSubmit={ask}>
           <label className="block text-sm font-bold text-dena-ink">
             دوره
-            <select className="mt-2 block w-full rounded-xl border border-dena-line bg-white p-3" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+            <select className="mt-2 block w-full rounded-xl border border-dena-line bg-white p-3" value={courseId} disabled={busy} onChange={(event) => { setCourseId(event.target.value); setResult(null); }}>
               {courses.map((course) => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
             </select>
           </label>
@@ -328,7 +333,11 @@ export function AiTutorChat({ courses, initialTopics, initialGuidanceConceptIds,
       {profileMessage && <p role="status" className="text-sm text-dena-muted">{profileMessage}</p>}
       {result && (
         <div aria-live="polite" className="rounded-xl bg-dena-lavender p-4 text-sm leading-8 text-dena-ink">
-          {result.answer ? (
+          {visual ? (
+            visual.success && !result.error
+              ? <AiTutorVisualAnswer value={visual.data} courseId={courseId} />
+              : <p>برای این پرسش هنوز پاسخ تصویریِ تأییدشده آماده نیست.</p>
+          ) : result.answer ? (
             <>
               {result.answerMode === "local_qwen" && (
                 <p className="text-sm text-dena-muted">توضیح معلم هوشمند بر اساس منبع زیر</p>
