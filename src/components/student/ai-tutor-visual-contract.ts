@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getTriangleAltitude } from "./triangle-altitude";
 
 export const VISUAL_ANSWER_MODE = "reviewed_video_visual";
 const point = z.object({
@@ -11,10 +12,7 @@ const triangle = z.object({
   left: point,
   right: point,
   apex: point,
-}).strict().refine(({ left, right, apex }) =>
-  left.y === right.y && left.y - apex.y >= 12 &&
-  apex.x - left.x >= 8 && right.x - apex.x >= 8,
-);
+}).strict().refine((value) => getTriangleAltitude(value) !== null);
 
 const bar = z.object({
   label: z.string().trim().min(1).max(12).regex(/^[\p{L}\p{M}\p{N} -]+$/u),
