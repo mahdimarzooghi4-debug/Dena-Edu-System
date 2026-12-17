@@ -37,3 +37,20 @@ deploy this lab module or treat matching a checksum as a rights grant.
   student entitlement on a synthetic before/after fixture whose correct
   answer cannot be determined from narration. No external API or transcript
   substitute. Student UI and visual-model acceptance are not in this slice.
+
+## Local vision handoff acceptance
+
+The sibling private harness is off by default. Its fixed transport is a token-
+protected process at IPv4 loopback port 8000, not a configurable remote URL.
+It sends exactly two bounded images on one synthetic visual question. Tests
+mock the response while verifying that fixed-endpoint requests actually contain
+PNG data from the video in order and in reverse order. A redirect or malformed
+response yields no answer. This does not claim that a model can infer the answer.
+
+For a real model evaluation, run the chosen pinned local vision model without
+external egress and provision the lab's enable/model/token settings through the
+local operator environment. Use a held-out silent clip with rising chart,
+the same frames reversed in a second clip, and a no-chart control. Require
+rising, falling and unknown respectively before evaluating varied shapes,
+colours and timing against human-reviewed expected results. Do not copy
+course videos, private keys or learner identifiers into this evaluation.
