@@ -643,6 +643,60 @@ test.describe("Dena AI video permission authorization and revocation", () => {
     await expect(page.getByText("۱ پرسش")).toHaveCount(0);
   });
 
+  test("visual tutor renders only validated diagrams and never falls back to answer prose", async ({ page }) => {
+    const cookie = (await serializeSignedCookie(
+      "better-auth.session_token", tokens.student, process.env.BETTER_AUTH_SECRET!,
+    )).split(";")[0];
+    const separator = cookie.indexOf("=");
+    await page.context().addCookies([{
+      name: cookie.slice(0, separator), value: cookie.slice(separator + 1),
+      url: "http://localhost:3000", httpOnly: true, sameSite: "Lax",
+    }]);
+    // Inject only at the browser transport boundary, not the application server.
+    // The real API has no published producer of this experimental answer mode.
+    const source = {
+      kind: "reviewed_video_frame", assetId: assetIds.ready,
+      title: "منبع ساختگی آزمون", timestampSeconds: 42,
+    };
+    const triangle = {
+      kind: "triangle_altitude", left: { x: 15, y: 70 },
+      apex: { x: 48, y: 20 }, right: { x: 85, y: 70 },
+    };
+    let diagram: object = triangle;
+    await page.route("**/api/student/ai-tutor", (route) => route.fulfill({
+      json: {
+        answerMode: "reviewed_video_visual", visualAnswer: { source, diagram },
+        answer: "این رونوشت آزمایشی نباید نمایش داده شود",
+      },
+    }));
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto("http://localhost:3000/student/ai-tutor");
+    await page.getByLabel("دوره").selectOption(courseId);
+    await page.getByLabel("پرسشت").fill("ارتفاع مثلث کجاست؟");
+    const ask = page.getByRole("button", { name: "پرسیدن" });
+    await ask.click();
+    const figure = page.getByRole("figure");
+    await expect(figure.getByRole("img", { name: "ارتفاع مثلث" })).toBeVisible();
+    await expect(figure).toHaveAttribute("dir", "rtl");
+    await expect(figure).toContainText("ثانیهٔ ۴۲");
+    await expect(figure.getByRole("link")).toHaveAttribute(
+      "href", `/student/courses/${courseId}/watch#video-${assetIds.ready}`,
+    );
+    await expect(page.getByText("این رونوشت آزمایشی نباید نمایش داده شود")).toHaveCount(0);
+
+    diagram = { kind: "percent_bars", bars: [{ label: "الف", percent: 40 }, { label: "ب", percent: 70 }] };
+    await ask.click();
+    await expect(figure.getByRole("img", { name: "نمودار میله‌ای درصدها" })).toBeVisible();
+    await expect(figure.locator("rect")).toHaveCount(2);
+
+    diagram = { ...triangle, left: { x: 75, y: 70 } };
+    await ask.click();
+    await expect(page.getByText("برای این پرسش هنوز پاسخ تصویریِ تأییدشده آماده نیست.")).toBeVisible();
+    await expect(figure).toHaveCount(0);
+    await expect(page.getByText("این رونوشت آزمایشی نباید نمایش داده شود")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(322);
+  });
+
   test("tutor ranks the full permitted course rather than an arbitrary 100 chunks", async () => {
     const institute = await client("institute");
     const student = await client("student");
